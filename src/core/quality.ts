@@ -37,7 +37,8 @@ const TIERS = { low: LOW, medium: MEDIUM, high: HIGH };
 export type Tier = keyof typeof TIERS;
 const isTier = (s: string | null): s is Tier => !!s && s in TIERS;
 
-const CHOICE = 'f4r.quality', LEARNED = 'f4r.autoQuality';
+// The number changes when older measurements can no longer be trusted. The first ones counted pages in the background.
+const CHOICE = 'f4r.quality', LEARNED = 'f4r.autoQuality.2';
 export const qualityChoice = (): Tier | 'auto' => { const c = localStorage.getItem(CHOICE); return isTier(c) ? c : 'auto'; };
 export function chooseQuality(c: Tier | 'auto') { if (c === 'auto') { localStorage.removeItem(CHOICE); localStorage.removeItem(LEARNED); } else localStorage.setItem(CHOICE, c); }
 
