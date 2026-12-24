@@ -24,7 +24,7 @@ renderer.setSize(innerWidth, innerHeight); renderer.toneMapping = THREE.CustomTo
 document.body.append(renderer.domElement);
 setSharedNoise(bakeNoise2D(renderer));
 const sky = new Sky(renderer, { ...pickQuality(), skySize: 128, cloudSteps: 16, shadowSize: 1024 }), scene = new THREE.Scene();
-sky.setSun(num('lat', 45), 172, num('hour', 15)); sky.bakeNow();
+sky.setTime(num('lat', 45), 172, num('hour', 15)); sky.bakeNow();
 scene.environment = sky.environment.value;
 scene.background = new THREE.Color(q.get('bg') ?? '#5b6a6c');
 sky.sun.castShadow = false; scene.add(sky.sun, sky.sun.target);

@@ -18,6 +18,7 @@ import { IceKit } from './render/iceKit';
 import { IceSheet } from './sim/ice';
 import { AugerModel } from './render/auger';
 import { Flasher } from './render/flasher';
+import { Headlamp } from './render/headlamp';
 import { FIST, Hand, RELAXED } from './render/hands';
 import { bakeNoise2D } from './render/noise';
 import { Precipitation } from './render/precipitation';
@@ -61,7 +62,8 @@ export class Game {
   private auger: AugerModel | null = null; private flasher: Flasher | null = null;
   private stride = 0; private motor = 0;
   private falling: Precipitation;
-  private lamp = false;
+  readonly headlamp = new Headlamp();
+  private lamp = false; private dusky = false;
   /** How far the eyes have opened for the dark of a hole, 0..1. */
   private adapted = 0;
   private scatter: Scatter | null = null;
@@ -102,9 +104,10 @@ export class Game {
     this.drops = new SplashDrops((x, z, s) => this.water.ripples.add(x, z, 0.05, -s * 0.6));
     this.falling = new Precipitation(q);
     this.panel = new XRPanel(this);
-    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.drops.mesh, this.falling.group, this.panel.group);
+    this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.drops.mesh, this.falling.group, this.panel.group);
     this.scene.matrixWorldAutoUpdate = true;
     const { bus } = this;
+    this.desktop.onLamp = this.xr.onLamp = () => { this.headlamp.toggle(); this.xr.pulse(0.3, 15); this.audio.press(); };
     bus.on('splash', (e) => { this.water.ripples.add(e.x, e.z, 0.1 + e.strength * 0.1, -0.03 - e.strength * 0.05); this.drops.burst(e.x, e.z, e.strength * 0.4); });
     bus.on('jump', (e) => { this.water.ripples.add(e.x, e.z, 0.35, -0.14); this.drops.burst(e.x, e.z, clamp(0.4 + e.weight * 0.15)); });
     bus.on('hooked', () => { const p = this.session.hook; this.water.ripples.add(p.x, p.z, 0.3, -0.08); this.xr.pulse(1, 160); });
@@ -137,7 +140,7 @@ export class Game {
     if (def.snow) this.sky.groundAlbedo.setRGB(0.62, 0.66, 0.7);
     this.field = new Field(SPLAT_EXTENT, this.bed, def.flow);
     // Walking and casting need the same ground that is drawn, so both read the exact function near the player.
-    this.env = new Environment(def, this.sky, this.water);
+    this.env = new Environment(def, this.sky, this.water, this.progress.profile.day);
     this.water.configure(def.water, this.field);
     report('Laying stones', 0.25);
     const terrain = await buildTerrain(def, this.ground, backdrop, this.q, this.water.mirror);
@@ -206,6 +209,7 @@ export class Game {
     this.pose(dt, xr);
     for (const f of this.updaters) f(dt, this.time);
     this.scatter?.update(this.player.rig.position);
+    this.eyes(dt);
     this.sky.update(dt, this.player.rig.position);
     this.scene.environment = this.sky.environment.value;
     const t = s.tether, p = this.player.rig.position;
@@ -225,9 +229,21 @@ export class Game {
     this.audio.update(dt, input.angler, this.camera.getWorldDirection(new THREE.Vector3()), this.env.wind, this.env.rain, this.env.daylight, this.env.hour);
     this.panel.update(dt, xr);
     this.falling.update(dt, this.env.snow, this.env.rain, xr ? 0.0009 : (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / (innerHeight * this.renderer.getPixelRatio()));
-    if (this.lamp) G.uLampColor.value.setRGB(0.32, 0.175, 0.07).multiplyScalar((1 - smoothstep(-0.12, 0.06, G.uSunDir.value.y)) * (0.95 + 0.05 * Math.sin(this.time * 7.3) * Math.sin(this.time * 3.1)));
+    if (this.lamp) G.uLampColor.value.setRGB(0.32, 0.175, 0.07).multiplyScalar((1 - smoothstep(-0.12, 0.06, G.sun.value.y)) * (0.95 + 0.05 * Math.sin(this.time * 7.3) * Math.sin(this.time * 3.1)));
     this.adapt(dt);
     if (this.ice) this.camp(dt, input);
+  }
+
+  /** The headlamp, and how much the eyes close for lamps. */
+  private eyes(dt: number) {
+    const eye = this.camera.getWorldPosition(new THREE.Vector3());
+    this.headlamp.update(dt, eye, this.camera.getWorldDirection(new THREE.Vector3()));
+    const lantern = this.lamp ? (G.uLampColor.value.g * 0.3) / (eye.distanceToSquared(G.uLamp.value) + 2) : 0, want = this.headlamp.glare + lantern;
+    // Eyes close fast and open slowly.
+    this.sky.glare += (want - this.sky.glare) * damp(want > this.sky.glare ? 7 : 0.9, dt);
+    const dark = G.sun.value.y < -0.07;
+    if (dark && !this.dusky && this.playing && !this.headlamp.on) this.bus.emit('message', { text: this.renderer.xr.isPresenting ? 'Getting dark? Press the right stick for your headlamp' : 'It is getting dark. Press L for your headlamp' });
+    if (this.playing || !dark) this.dusky = dark;
   }
 
   /** The gear that goes with a hole: the auger, the sonar and steps in the snow. */
@@ -346,7 +362,7 @@ export class Game {
     const size = this.q.post ? this.post.target : r.getDrawingBufferSize(new THREE.Vector2());
     this.water.prepare(scene, camera, size.width, size.height);
     // One frame after the mirror, so that the two do not fall on the same frame.
-    r.shadowMap.needsUpdate = this.frames++ % this.q.shadowEvery === (this.q.shadowEvery > 1 ? 1 : 0);
+    r.shadowMap.needsUpdate = this.sky.shadows && this.frames++ % this.q.shadowEvery === (this.q.shadowEvery > 1 ? 1 : 0);
     if (xr || !this.q.post) { r.setRenderTarget(xr ? r.getRenderTarget() : null); r.render(scene, camera); return; }
     r.setRenderTarget(this.post.target);
     r.render(scene, camera);

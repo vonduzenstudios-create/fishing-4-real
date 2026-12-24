@@ -163,6 +163,7 @@ class Impostor {
           vec3 view = normalize(vWP - cameraPosition);
           float back = pow(max(dot(view, uSunDir), 0.0), 4.0) * 0.35;
           vec3 col = albedo * (uSunColor * (nl * nl * mix(0.5, 0.95, low) + back * low) / 3.14159 + uAmbient * mix(0.6, 1.0, low) * (0.65 + 0.35 * n.y));
+          if (uHeadColor.r > 0.0) { vec3 hl, he = headLight(vWP, hl); col += albedo * he * (0.3 + 0.7 * max(dot(n, hl), 0.0)) / 3.14159; }
           col = aerial(col, vWP, cameraPosition);
           gl_FragColor = vec4(col, cut);
           #include <tonemapping_fragment>

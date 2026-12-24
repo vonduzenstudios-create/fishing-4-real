@@ -145,6 +145,14 @@ void main() {
   float spec = D * (0.02 + 0.98 * pow(1.0 - vh, 5.0)) / (4.0 * max(nv, 0.12));
   refl += uSunColor * min(spec, 900.0) * sunVis * step(0.0, uSunDir.y) / max(F, 0.02);
 
+  vec3 hl = vec3(0.0, 1.0, 0.0), he = vec3(0.0);
+  if (uHeadColor.r > 0.0) {
+    // The headlamp glints on the few wave faces that look back at it.
+    he = headLight(vP, hl);
+    float hh = max(dot(N, normalize(hl + V)), 1e-3), h2 = hh * hh, ha = max(2.0 * var, 0.0006);
+    refl += he * min(exp(-(1.0 - h2) / (h2 * ha)) / (3.14159 * ha * h2 * h2) * 0.02 / (4.0 * max(nv, 0.12)), 40.0) / max(F, 0.02);
+  }
+
   // ---- Refraction: follow the bent ray to the bed, then find that point on screen.
   vec3 T = refract(-V, N, 0.7502);
   vec2 suv = ((gl_FragCoord.xy - uViewportPx.xy) / uViewportPx.zw - 0.5) / ${OVERSCAN.toFixed(3)} + 0.5;
@@ -177,6 +185,8 @@ void main() {
   inS *= uIce.y;
   // Light that has scattered more than once, which gives milky water its glow.
   inS *= 1.0 + 1.6 * uScat / max(sT, vec3(1e-4));
+  // The beam of the headlamp shows in cloudy water.
+  inS += uScat / max(2.0 * sT, vec3(1e-4)) * (1.0 - exp(-2.0 * sT * path)) * he * smoothstep(0.0, 0.35, hl.y) * 0.06;
   vec3 body = bed * tr + inS;
 
   // ---- Foam: streaks drawn out along the current.
@@ -193,7 +203,7 @@ void main() {
 
   float edge = smoothstep(0.0, 0.025, depth);
   vec3 col = mix(body, refl, F * edge);
-  vec3 foamCol = (uSunColor * max(uSunDir.y, 0.0) + uAmbient * 3.14) * 0.24;
+  vec3 foamCol = (uSunColor * max(uSunDir.y, 0.0) + uAmbient * 3.14 + he) * 0.24;
   col = mix(col, foamCol, foam * 0.85);
   col = aerial(col, vP, cameraPosition);
   gl_FragColor = vec4(col, 1.0);

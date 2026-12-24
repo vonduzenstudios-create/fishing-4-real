@@ -120,6 +120,20 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
           outgoingLight *= att * uIce.y * (1.0 + (c - 0.62) * uCaustics * (1.0 - uIce.x) * focusAmt * directPart);
         }` : ''}
         ${o.final ?? ''}
+        if (uHeadColor.r > 0.0) {
+          vec3 hl, he = headLight(vWP, hl);
+          float hn = dot(normal, (viewMatrix * vec4(hl, 0.0)).xyz);
+          hn = ${o.translucency ? 'max(hn * 0.7 + 0.3, 0.0)' : 'max(hn, 0.0)'};
+          // The lamp sits beside the eyes, so the light comes back along the view.
+          float ha = max(pow(roughnessFactor, 4.0), 3e-4), hd = hn * hn * (ha - 1.0) + 1.0;
+          vec3 hs = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor) * min(ha / (hd * hd), 60.0) * 0.25;
+          ${shore ? `if (vWP.y < 0.0) {
+            // In through the surface and down to here. The way back to the eye is up to the water.
+            he *= exp(-uWaterSigma * -vWP.y / sqrt(1.0 - (1.0 - hl.y * hl.y) * 0.5625)) * smoothstep(0.0, 0.35, hl.y);
+            hs = vec3(0.0);
+          }` : ''}
+          outgoingLight += he * hn * (diffuseColor.rgb * (1.0 - metalnessFactor) + hs) / 3.14159;
+        }
         #include <opaque_fragment>`)
       .replace('#include <tonemapping_fragment>', `gl_FragColor.rgb = aerial(gl_FragColor.rgb, vWP, cameraPosition);
         #include <tonemapping_fragment>`);
