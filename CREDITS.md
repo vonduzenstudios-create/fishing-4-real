@@ -50,6 +50,12 @@
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
 - `textures/seagrass`: drawn for this game by `tools/build_keys.mjs`
 - Barlow typeface: Jeremy Tribby, SIL Open Font License, https://github.com/jpt/barlow
+- `textures/autumn-leaves`: https://polyhaven.com/a/leaves_forest_ground
+- `textures/moss-floor`: https://polyhaven.com/a/forest_leaves_02
+- `models/mossy-rock-a.glb`: https://polyhaven.com/a/rock_moss_set_01
+- `models/mossy-rock-b.glb`: https://polyhaven.com/a/rock_moss_set_01
+- `models/mossy-rock-c.glb`: https://polyhaven.com/a/rock_moss_set_02
+- `models/fallen-log.glb`: https://polyhaven.com/a/dead_tree_trunk_02
 - `textures/leaf-litter`: https://polyhaven.com/a/dry_decay_leaves
 - `textures/dark-mud`: https://polyhaven.com/a/mud_forest
 - `textures/pale-sand`: https://polyhaven.com/a/damp_sand
@@ -85,3 +91,11 @@
 - `models/lava-c.glb`: https://polyhaven.com/a/moon_rock_05
 - `models/lava-d.glb`: https://polyhaven.com/a/moon_rock_06
 - `models/heath-shrub.glb`: https://polyhaven.com/a/shrub_04
+- `textures/swamp-mud`: https://polyhaven.com/a/brown_mud_02
+- `models/sunken-log.glb`: https://polyhaven.com/a/dead_tree_trunk
+- `models/cypress-*.glb`, `tupelo.glb`, `water-oak.glb`, `palmetto.glb`, `water-hyacinth*.glb`, `lily-pads.glb`, `lotus-dry.glb`, `marsh-grass.glb`, `bayou-dock.glb`, `bayou-camp.glb`, `jon-boat.glb`, `alligator.glb`, `great-blue-heron.glb`, `great-egret.glb`, `slider-turtle.glb`, `ibis-flying.glb`: made for this game by `tools/make_bayou_models.mjs`, with bark, wood and iron from https://polyhaven.com/a/metasequoia_bark, https://polyhaven.com/a/wood_planks_grey, https://polyhaven.com/a/weathered_brown_planks and https://polyhaven.com/a/rusty_corrugated_iron
+- `src/content/locations/atchafalaya-bayou/land.ts`: contains modified Copernicus Sentinel data, made by `tools/build_bayou.py`
+- `models/gamada-rock-a.glb`: https://polyhaven.com/a/namaqualand_boulder_05
+- `models/gamada-rock-b.glb`: https://polyhaven.com/a/namaqualand_boulder_04
+- `models/gamada-rock-c.glb`: https://polyhaven.com/a/namaqualand_boulder_02
+- `models/momiji-*.glb`, `katsura-gold.glb`, `autumn-bush.glb`, `sasa.glb`, `susuki.glb`, `leaf-litter.glb`: grown for this game by `tools/build_japan_plants.mjs`, with bark from https://polyhaven.com/a/trident_maple_bark (CC0)
