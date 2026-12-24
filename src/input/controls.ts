@@ -2,37 +2,56 @@ import * as THREE from 'three';
 import type { Session, AnglerInput } from '../sim/session';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { freesRod, holdKind, type HoldKind } from '../sim/hold';
+import { Comfort } from './comfort';
 import { IceStance } from './iceStance';
 import { MouseLook } from './look';
 import { REEL_DEFAULT, reelTurns } from './reel';
 
 const STRIDE = 0.35;
+/** How far a head can lean out before the feet follow, metres. */
+const LEAN = 0.24;
+/** Eyes of someone who stands, and of someone who kneels. */
+const STANDING = 1.62, KNEELING = 0.98;
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** The body of the player. The camera is a child of it, so a headset moves inside it. */
 export class Player {
   readonly rig = new THREE.Group();
+  /** Where the feet are, in the world. On the desktop that is the rig. In a headset the rig is the room, and the feet go with the head. */
+  readonly feet = new THREE.Vector3();
+  /** The way the player faces. */
   yaw = 0;
+  /** Raises the room for someone in a chair, metres. */
+  lift = 0;
   /** Set when the player was put somewhere, instead of walking there. */
   placed = true;
   private bob = 0;
   constructor(readonly camera: THREE.PerspectiveCamera, private ground: (x: number, z: number) => number) { this.rig.add(camera); }
-  place(x: number, z: number, heading: number) { this.placed = true; this.yaw = (-heading * Math.PI) / 180; this.rig.position.set(x, this.ground(x, z), z); this.rig.rotation.y = this.yaw; }
+  place(x: number, z: number, heading: number) { this.placed = true; this.yaw = (-heading * Math.PI) / 180; this.feet.set(x, this.ground(x, z), z); this.rig.position.copy(this.feet); this.rig.rotation.y = this.yaw; }
+  /** Judge the climb over a stride, not over one frame: a step onto a jetty is fine, a cliff is not. */
+  private open(x: number, z: number) {
+    const p = this.feet, d = Math.hypot(x - p.x, z - p.z);
+    if (d < 1e-6) return false;
+    const k = STRIDE / d, ahead = this.ground(p.x + (x - p.x) * k, p.z + (z - p.z) * k);
+    return this.ground(x, z) > -0.85 && ahead - this.ground(p.x, p.z) < STRIDE * 1.3 && Math.hypot(x, z) < 90;
+  }
   /** Walk on land and wade to the hips. */
   move(dx: number, dz: number, dt: number) {
-    const p = this.rig.position, h0 = this.ground(p.x, p.z), slow = clamp(1 + h0 * 0.7, 0.35, 1);
+    const p = this.feet, x0 = p.x, z0 = p.z, slow = clamp(1 + this.ground(p.x, p.z) * 0.7, 0.35, 1);
     const nx = p.x + dx * slow * dt, nz = p.z + dz * slow * dt;
-    // Judge the climb over a stride, not over one frame: a step onto a jetty is fine, a cliff is not.
-    const ok = (x: number, z: number) => {
-      const d = Math.hypot(x - p.x, z - p.z);
-      if (d < 1e-6) return false;
-      const k = STRIDE / d, ahead = this.ground(p.x + (x - p.x) * k, p.z + (z - p.z) * k);
-      return this.ground(x, z) > -0.85 && ahead - h0 < STRIDE * 1.3 && Math.hypot(x, z) < 90;
-    };
-    if (ok(nx, nz)) { p.x = nx; p.z = nz; } else if (ok(nx, p.z)) p.x = nx; else if (ok(p.x, nz)) p.z = nz;
+    if (this.open(nx, nz)) { p.x = nx; p.z = nz; } else if (this.open(nx, p.z)) p.x = nx; else if (this.open(p.x, nz)) p.z = nz;
     const sp = Math.hypot(dx, dz);
     this.bob += sp * dt * 5.2;
     p.y += (this.ground(p.x, p.z) - p.y) * damp(9, dt);
+    this.rig.position.x += p.x - x0; this.rig.position.z += p.z - z0; this.rig.position.y = p.y + this.lift;
     return sp > 0.1 ? Math.sin(this.bob) * 0.014 : 0;
+  }
+  /** The head has moved by itself, in the room of the player. The feet come along, but not over an edge: there one only leans out. */
+  follow(x: number, z: number) {
+    const p = this.feet, d = Math.hypot(x - p.x, z - p.z);
+    if (d <= LEAN) return;
+    const k = (d - LEAN) / d, nx = p.x + (x - p.x) * k, nz = p.z + (z - p.z) * k;
+    if (this.open(nx, nz) && this.ground(nx, nz) > this.ground(p.x, p.z) - STRIDE * 1.3) { p.x = nx; p.z = nz; }
   }
 }
 
@@ -42,11 +61,11 @@ const holding = (s: Session): HoldKind | null => (s.phase === 'landed' && s.hook
 /** The rod while both hands are busy: under the arm, or on the ground beside someone who kneels. */
 class Tuck {
   private weight = 0; private low = 0;
-  update(dt: number, kind: HoldKind | null, eye: THREE.Vector3, feet: number, yaw: number, out: AnglerInput) {
+  update(dt: number, kind: HoldKind | null, eye: THREE.Vector3, feet: number, yaw: number, out: AnglerInput, side = 1) {
     this.weight += ((kind && freesRod(kind) ? 1 : 0) - this.weight) * damp(9, dt);
     if (kind) this.low = kind === 'ground' ? 1 : 0;
     const k = smoothstep(0, 1, this.weight); if (k < 0.002) return;
-    const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const at = (x: number, y: number, z: number) => new THREE.Vector3(x * side, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     const base = this.low ? at(0.62, 0, -0.05).add(eye).setY(feet + 0.09) : at(0.25, -0.43, 0.02).add(eye);
     out.rodBase.lerp(base, k); out.rodAxis.lerp(this.low ? at(0.45, 0.02, -1).normalize() : at(0.42, 0.2, -1).normalize(), k).normalize();
   }
@@ -193,7 +212,7 @@ export class DesktopControls implements Controls {
     }
     out.action = this.pending; this.pending = null;
     cam.getWorldPosition(out.angler);
-    this.tuck.update(dt, hold, out.angler, player.rig.position.y, player.yaw, out);
+    this.tuck.update(dt, hold, out.angler, player.feet.y, player.yaw, out);
   }
 }
 
@@ -202,7 +221,15 @@ export class XRControls implements Controls {
   charge: number | null = null;
   readonly grips: THREE.Group[];
   /** Index of the controller that holds the rod. */
-  rodHand: 'left' | 'right' = 'right';
+  get rodHand() { return this.comfort.settings.rodHand; }
+  get freeHand() { return this.rodHand === 'right' ? 'left' as const : 'right' as const; }
+  readonly comfort = new Comfort();
+  /** How fast the stick carries the player, 0..1. Real steps do not count. */
+  gliding = 0;
+  /** The angle of the hand on the handle of the reel, in turns, or null when it is not there. */
+  handle: number | null = null;
+  /** Put the head over the feet in the next frame. */
+  private fresh = true;
   private tuck = new Tuck();
   private sources: (XRInputSource | null)[] = [null, null];
   private held = false; private snapReady = true;
@@ -220,6 +247,21 @@ export class XRControls implements Controls {
       return g;
     });
   }
+  /** Whoever puts on a headset stands anywhere in the room and looks anywhere. Start them at their place, facing the water. */
+  arrive() { this.fresh = true; }
+  private centre(s: Session) {
+    const { player } = this, { camera: cam, rig, feet } = player, d = cam.getWorldDirection(new THREE.Vector3());
+    if (Math.hypot(d.x, d.z) > 0.2) rig.rotation.y += player.yaw - Math.atan2(-d.x, -d.z);
+    this.chair = this.comfort.settings.seated ? clamp(STANDING - cam.position.y, 0, 1) : 0;
+    player.lift = this.lift(s);
+    rig.updateMatrixWorld(true);
+    const head = cam.getWorldPosition(new THREE.Vector3());
+    rig.position.x += feet.x - head.x; rig.position.z += feet.z - head.z; rig.position.y = feet.y + player.lift;
+  }
+  /** What a chair takes away from the height of the player, measured when they arrive. */
+  private chair = 0;
+  /** Beside a big fish one kneels, which a chair does not allow. */
+  private lift(s: Session) { return this.chair - (this.comfort.settings.seated && holding(s) === 'ground' ? STANDING - KNEELING : 0); }
   private find(hand: 'left' | 'right') { const i = this.sources.findIndex((s) => s?.handedness === hand); return i < 0 ? null : { grip: this.grips[i], pad: this.sources[i]!.gamepad ?? null }; }
   grip(hand: 'left' | 'right') { return this.find(hand)?.grip ?? null; }
   private pressed(key: string, now: boolean) { const old = this.buttons.get(key) ?? false; this.buttons.set(key, now); return now && !old; }
@@ -230,32 +272,48 @@ export class XRControls implements Controls {
   }
 
   update(dt: number, s: Session, out: AnglerInput) {
-    const off = this.rodHand === 'right' ? 'left' : 'right', rod = this.find(this.rodHand), other = this.find(off);
-    const cam = this.player.camera, rig = this.player.rig;
-    out.release = null; out.action = null; out.reel = 0;
+    const rod = this.find(this.rodHand), other = this.find(this.freeHand);
+    const { player } = this, { camera: cam, rig } = player, { smoothTurn } = this.comfort.settings;
+    out.release = null; out.action = null; out.reel = 0; this.handle = null;
+    const from = rig.position.clone(), yaw0 = rig.rotation.y, first = this.fresh;
+    if (this.fresh) { this.fresh = false; this.centre(s); }
+    else player.lift += (this.lift(s) - player.lift) * damp(1.5, dt);
+    rig.updateMatrixWorld(true);
+    const head = cam.getWorldPosition(new THREE.Vector3());
+    player.follow(head.x, head.z);
     const axes = (p: Gamepad | null | undefined) => (p ? [p.axes[2] ?? 0, p.axes[3] ?? 0] : [0, 0]);
     const dead = (v: number) => (Math.abs(v) < 0.15 ? 0 : v);
     const btn = (p: Gamepad | null | undefined, i: number) => p?.buttons[i]?.value ?? 0;
-    // Walk in the direction of the head. Turn in steps, which is the comfortable default.
-    const dir = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), [mx, my] = axes(other?.pad);
-    this.player.move((dir.x * -dead(my) - dir.z * dead(mx)) * 1.6, (dir.z * -dead(my) + dir.x * dead(mx)) * 1.6, dt);
+    // Walk in the direction of the head.
+    const dir = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), [mx, my] = axes(other?.pad).map(dead);
+    player.move((dir.x * -my - dir.z * mx) * 1.6, (dir.z * -my + dir.x * mx) * 1.6, dt);
     const [tx] = axes(rod?.pad);
-    if (Math.abs(tx) > 0.7 && this.snapReady) {
-      this.snapReady = false;
-      const head = cam.getWorldPosition(new THREE.Vector3()), a = -Math.sign(tx) * (Math.PI / 6);
-      rig.position.sub(head).applyAxisAngle(new THREE.Vector3(0, 1, 0), a).add(head);
-      rig.rotation.y += a; this.player.yaw = rig.rotation.y;
-    }
+    let turn = 0;
+    if (smoothTurn) turn = -dead(tx) * 1.7 * dt;
+    else if (Math.abs(tx) > 0.7 && this.snapReady) { this.snapReady = false; turn = -Math.sign(tx) * (Math.PI / 6); }
     if (Math.abs(tx) < 0.3) this.snapReady = true;
+    if (turn) { rig.updateMatrixWorld(true); cam.getWorldPosition(head); rig.position.sub(head).applyAxisAngle(UP, turn).add(head); rig.rotation.y += turn; dir.applyAxisAngle(UP, turn); }
+    const glide = Math.max(Math.hypot(mx, my), smoothTurn ? Math.abs(dead(tx)) : 0);
+    this.gliding += (Math.min(1, glide) - this.gliding) * damp(glide > this.gliding ? 8 : 4, dt);
     rig.updateMatrixWorld(true);
+    player.yaw = Math.atan2(-dir.x, -dir.z);
+    // The rod and what hangs from it go along. Otherwise a turn whips the tip, which counts as a strike and can break the line.
+    s.carry(from, rig.position, rig.rotation.y - yaw0);
     cam.getWorldPosition(out.angler);
-    if (!rod) return;
+    if (!rod) {
+      // The controller sleeps, or lies out of sight. The rod waits at the hip.
+      out.rodBase.set(this.rodHand === 'right' ? 0.24 : -0.24, -0.55, -0.3).applyAxisAngle(UP, player.yaw).add(out.angler);
+      out.rodAxis.set(0, 0.75, -0.66).applyAxisAngle(UP, player.yaw).normalize();
+      this.held = false; this.crank = null;
+      return;
+    }
     const q = rod.grip.getWorldQuaternion(new THREE.Quaternion());
     rod.grip.getWorldPosition(out.rodBase);
     // A rod is held at an angle to the fist.
     out.rodAxis.set(0, 0, -1).applyAxisAngle(new THREE.Vector3(1, 0, 0), 0.35).applyQuaternion(q).normalize();
 
-    this.tuck.update(dt, holding(s), out.angler, rig.position.y, Math.atan2(-dir.x, -dir.z), out);
+    if (first && s.phase === 'ready') { s.tether.base.copy(out.rodBase); s.tether.axis.copy(out.rodAxis); s.tether.reset(s.tether.lineOut); }
+    this.tuck.update(dt, holding(s), out.angler, player.feet.y, player.yaw, out, this.rodHand === 'right' ? 1 : -1);
 
     // Hold the trigger to pinch the line, swing, and let go.
     const pinch = btn(rod.pad, 0) > 0.5;
@@ -275,22 +333,22 @@ export class XRControls implements Controls {
     } else this.held = false;
 
     // Wind: the free hand goes round the axle of the reel while it squeezes.
-    let turn = 0;
+    let wind = 0;
     if (other) {
       const hand = other.grip.getWorldPosition(new THREE.Vector3()), axle = new THREE.Vector3(1, 0, 0).applyQuaternion(q), hub = out.rodBase.clone().addScaledVector(new THREE.Vector3(0, -1, 0).applyQuaternion(q), 0.09);
-      const rel = hand.sub(hub), near = rel.length() < 0.4;
-      if (near && btn(other.pad, 1) > 0.4) {
+      const rel = hand.sub(hub), near = rel.length() < (this.crank === null ? 0.3 : 0.45);
+      if (near && btn(other.pad, 1) > 0.4 && !(s.phase === 'landed')) {
         rel.addScaledVector(axle, -rel.dot(axle));
         const up = out.rodAxis, fwd = new THREE.Vector3().crossVectors(axle, up), a = Math.atan2(rel.dot(fwd), rel.dot(up));
-        if (this.crank !== null) { let d = a - this.crank; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; turn = Math.abs(d) / (2 * Math.PI) / dt; }
-        this.crank = a;
+        if (this.crank !== null) { let d = a - this.crank; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; wind = Math.abs(d) / (2 * Math.PI) / dt; }
+        this.crank = a; this.handle = -a / (2 * Math.PI);
       } else this.crank = null;
-      turn = Math.max(turn, btn(other.pad, 0) * 2.6);
+      wind = Math.max(wind, btn(other.pad, 0) * 2.6);
       if (this.pressed('x', btn(other.pad, 4) > 0.5)) s.tether.drag = clamp(s.tether.drag - 0.08, 0.03, 1);
       if (this.pressed('y', btn(other.pad, 5) > 0.5)) s.tether.drag = clamp(s.tether.drag + 0.08, 0.03, 1);
       if (this.pressed('stick', btn(other.pad, 3) > 0.5)) this.onMenu();
     }
-    this.spin += (turn - this.spin) * damp(14, dt);
+    this.spin += (wind - this.spin) * damp(14, dt);
     out.reel = this.spin > 0.05 ? Math.min(this.spin, 4) : 0;
     if (this.pressed('lamp', btn(rod.pad, 3) > 0.5)) this.onLamp();
     if (this.pressed('a', btn(rod.pad, 4) > 0.5)) out.action = s.phase === 'landed' ? 'keep' : 'land';

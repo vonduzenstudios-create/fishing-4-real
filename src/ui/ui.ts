@@ -13,6 +13,7 @@ export class UI {
   private toastEl = el('div', { class: 'toast', role: 'status' }); private queue: string[] = []; private toastTimer = 0;
   private f = { where: el('div', { class: 'where' }), out: el('span'), drag: el('span'), load: el('i'), dragMark: el('u'), speed: el('span'), lure: el('div'), hint: el('div', { class: 'hint' }), power: el('div', { class: 'power', hidden: true }), charge: el('i') };
   vr = false;
+  private loaded = false;
 
   constructor(private root: HTMLElement, private game: Game) {
     this.loading.append(el('h1', {}, 'Fishing 4 Real'), el('div', { class: 'bar' }, this.bar), this.part);
@@ -37,11 +38,11 @@ export class UI {
     game.renderer.xr.addEventListener('sessionstart', () => { this.root.hidden = true; });
     game.renderer.xr.addEventListener('sessionend', () => { this.root.hidden = false; this.open(true); });
     addEventListener('keydown', (e) => this.key(e));
-    void navigator.xr?.isSessionSupported('immersive-vr').then((ok) => { this.vr = ok; if (!this.menu.root.hidden) this.menu.render(); }).catch(() => {});
+    void navigator.xr?.isSessionSupported('immersive-vr').then((ok) => { this.vr = ok; if (ok && this.loaded) game.warmUp(); if (!this.menu.root.hidden) this.menu.render(); }).catch(() => {});
   }
 
   progress = (part: string, done: number) => { this.part.textContent = part; this.bar.style.width = `${done * 100}%`; };
-  ready() { this.loading.classList.add('gone'); this.open(true); }
+  ready() { this.loaded = true; if (this.vr) this.game.warmUp(); this.loading.classList.add('gone'); this.open(true); }
   fail(message: string) { this.part.textContent = message; }
 
   open(on: boolean) {

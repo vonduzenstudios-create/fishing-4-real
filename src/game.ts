@@ -25,6 +25,8 @@ import { mixPose } from './render/grip';
 import { Hold, type Angler } from './render/hold';
 import { bakeNoise2D } from './render/noise';
 import { Precipitation } from './render/precipitation';
+import { multisampledXR } from './render/xrContext';
+import { Veil } from './render/veil';
 import { Post } from './render/post';
 import { Scatter } from './render/scatter';
 import { Sky } from './render/sky';
@@ -66,6 +68,7 @@ export class Game {
   private stride = 0; private motor = 0;
   private falling: Precipitation;
   readonly headlamp = new Headlamp();
+  readonly veil = new Veil();
   private lamp = false; private dusky = false;
   /** How far the eyes have opened for the dark of a hole, 0..1. */
   private adapted = 0;
@@ -81,6 +84,8 @@ export class Game {
   private input: AnglerInput = { rodBase: new THREE.Vector3(), rodAxis: new THREE.Vector3(0, 1, 0), reel: 0, release: null, action: null, angler: new THREE.Vector3() };
   private panel: XRPanel;
   private last = 0;
+  /** Frames a second, averaged. */
+  fps = 60;
   readonly auto: AutoScale;
   private frames = 0;
   private wade = new THREE.Vector3();
@@ -90,7 +95,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, readonly q: Quality) {
     installToneMapping();
     this.auto = new AutoScale(q.name);
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !q.post, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, context: multisampledXR(canvas, !q.post) });
     const r = this.renderer;
     r.setPixelRatio(q.pixelRatio);
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false;
@@ -109,7 +114,7 @@ export class Game {
     this.drops = new SplashDrops((x, z, s) => this.water.ripples.add(x, z, 0.05, -s * 0.6));
     this.falling = new Precipitation(q);
     this.panel = new XRPanel(this);
-    this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.drops.mesh, this.falling.group, this.panel.group);
+    this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.drops.mesh, this.falling.group, this.panel.group, this.veil.mesh);
     this.scene.matrixWorldAutoUpdate = true;
     const { bus } = this;
     this.desktop.onLamp = this.xr.onLamp = () => { this.headlamp.toggle(); this.xr.pulse(0.3, 15); this.audio.press(); };
@@ -119,7 +124,7 @@ export class Game {
     bus.on('strike', () => { const p = this.session.hook; if (p.y > -0.6) { this.water.ripples.add(p.x, p.z, 0.25, 0.07); this.drops.burst(p.x, p.z, 0.25); } this.xr.pulse(0.8, 90); });
     bus.on('nibble', () => { const p = this.session.tether.pos; if (this.session.terminal.type === 'floatRig') this.water.ripples.add(p.x, p.z, 0.06, -0.02); this.xr.pulse(0.45, 45); });
     bus.on('drilled', ({ x, z }) => { this.kit?.rebuild(); this.xr.pulse(0.9, 200); this.drops.burst(x, z, 0.35); });
-    bus.on('reelClick', ({ slip }) => this.xr.pulse(slip ? 0.35 : 0.12, 12, slip ? this.xr.rodHand : 'left'));
+    bus.on('reelClick', ({ slip }) => this.xr.pulse(slip ? 0.35 : 0.12, 12, slip ? this.xr.rodHand : this.xr.freeHand));
     bus.on('kept', () => this.hold?.leave('keep', this.angler())); bus.on('released', () => this.hold?.leave('release', this.angler()));
     addEventListener('resize', () => this.resize());
     this.resize();
@@ -158,7 +163,7 @@ export class Game {
       this.flasher = new Flasher(this.bed, (x, z) => ice.surface(x, z));
       this.scene.add(this.kit.group, this.auger.group, this.flasher.group);
     }
-    this.updaters.push(() => terrain.update(this.player.rig.position));
+    this.updaters.push(() => terrain.update(this.player.feet));
     this.env.apply();
     report('Drawing the sky', 0.4);
     this.sky.bakeNow();
@@ -166,7 +171,7 @@ export class Game {
     this.scatter = new Scatter(this.renderer, this.q, this.ground, def.snow);
     for (const [i, s] of def.scatter.entries()) { report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
     this.scene.add(this.scatter.group);
-    await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), lamp: (x, y, z) => { G.uLamp.value.set(x, y, z); this.lamp = true; }, sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain), viewer: this.player.rig.position, density: this.q.density });
+    await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), lamp: (x, y, z) => { G.uLamp.value.set(x, y, z); this.lamp = true; }, sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain), viewer: this.player.feet, density: this.q.density });
     report('Rigging the rod', 0.9);
     [this.hand, this.offHand] = await Promise.all([Hand.load('right', this.renderer), Hand.load('left', this.renderer)]);
     this.hand.fist(); this.offHand.pose(RELAXED);
@@ -200,6 +205,7 @@ export class Game {
     // A page in the background gets few frames, which says nothing about the graphics card.
     if (!this.renderer.xr.isPresenting && document.hasFocus() && this.auto.update(real)) this.resize();
     this.last = now;
+    if (real > 0 && real < 0.4) this.fps += (1 / real - this.fps) * 0.03;
     this.step(dt); this.draw();
   }
 
@@ -208,19 +214,24 @@ export class Game {
     this.time += dt; G.uTime.value = this.time;
     this.env.update(dt);
     s.conditions = this.env.conditions();
-    if (xr) { renderer.xr.updateCamera(this.camera); this.xr.update(dt, s, input); } else this.desktop.update(dt, s, input);
+    // While the menu of the headset is in front, the fish wait.
+    const away = xr && ['hidden', 'visible-blurred'].includes(renderer.xr.getSession()?.visibilityState ?? '');
+    if (xr) { if (this.head()) this.xr.update(dt, s, input); } else this.desktop.update(dt, s, input);
     if (!this.playing) { input.reel = 0; input.release = null; input.action = null; }
     // Lowered into the water, it swims off.
     if (this.hold && this.hold.dipped > 0.45 && s.phase === 'landed') input.action = 'release';
-    s.update(dt, input);
-    this.turns += input.reel * dt;
+    if (!away) s.update(dt, input);
+    const { handle } = this.xr;
+    // A hand on the handle turns it by itself.
+    this.turns += xr && handle !== null ? THREE.MathUtils.euclideanModulo(handle - this.turns + 0.5, 1) - 0.5 : input.reel * dt;
+    this.veil.edge = xr && this.xr.comfort.settings.vignette ? this.xr.gliding : 0; this.veil.update();
     this.pose(dt, xr);
     for (const f of this.updaters) f(dt, this.time);
-    this.scatter?.update(this.player.rig.position);
+    this.scatter?.update(this.player.feet);
     this.eyes(dt);
-    this.sky.update(dt, this.player.rig.position);
+    this.sky.update(dt, this.player.feet);
     this.scene.environment = this.sky.environment.value;
-    const t = s.tether, p = this.player.rig.position;
+    const t = s.tether, p = this.player.feet;
     // Wading makes rings.
     if (p.y < -0.03 && p.distanceTo(this.wade) > 0.22) { this.wade.copy(p); this.water.ripples.add(p.x, p.z, 0.16, -0.018); }
     if (s.phase === 'fishing' && t.inWater && t.pos.y > -0.12 && t.reeling > 0) this.water.ripples.add(t.pos.x, t.pos.z, 0.07, 0.006);
@@ -234,12 +245,23 @@ export class Game {
     this.drops.update(dt);
     const focus = this.ice?.nearest(p.x, p.z) ?? (s.phase === 'ready' ? p : t.pos);
     this.water.update(dt, focus, this.camera.getWorldPosition(new THREE.Vector3()));
-    this.audio.update(dt, input.angler, this.camera.getWorldDirection(new THREE.Vector3()), this.env.wind, this.env.rain, this.env.daylight, this.env.hour);
+    this.audio.update(dt, input.angler, this.camera.getWorldDirection(new THREE.Vector3()), new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.getWorldQuaternion(new THREE.Quaternion())), input.rodBase, this.env.wind, this.env.rain, this.env.daylight, this.env.hour);
     this.panel.update(dt, xr);
     this.falling.update(dt, this.env.snow, this.env.rain, xr ? 0.0009 : (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / (innerHeight * this.renderer.getPixelRatio()));
     if (this.lamp) G.uLampColor.value.setRGB(0.32, 0.175, 0.07).multiplyScalar((1 - smoothstep(-0.12, 0.06, G.sun.value.y)) * (0.95 + 0.05 * Math.sin(this.time * 7.3) * Math.sin(this.time * 3.1)));
     this.adapt(dt);
     if (this.ice) this.camp(dt, input);
+  }
+
+  /** Put the camera where the head is. Three.js puts it in the left eye. False before the headset knows where it is. */
+  private head() {
+    const { xr } = this.renderer, { camera } = this;
+    xr.updateCamera(camera);
+    const eyes = xr.getCamera().cameras;
+    if (!eyes.length) return false;
+    camera.position.set(0, 0, 0); for (const e of eyes) camera.position.addScaledVector(e.position, 1 / eyes.length);
+    camera.updateMatrixWorld();
+    return true;
   }
 
   /** The headlamp, and how much the eyes close for lamps. */
@@ -250,13 +272,13 @@ export class Game {
     // Eyes close fast and open slowly.
     this.sky.glare += (want - this.sky.glare) * damp(want > this.sky.glare ? 7 : 0.9, dt);
     const dark = G.sun.value.y < -0.07;
-    if (dark && !this.dusky && this.playing && !this.headlamp.on) this.bus.emit('message', { text: this.renderer.xr.isPresenting ? 'Getting dark? Press the right stick for your headlamp' : 'It is getting dark. Press L for your headlamp' });
+    if (dark && !this.dusky && this.playing && !this.headlamp.on) this.bus.emit('message', { text: this.renderer.xr.isPresenting ? `Getting dark? Press the ${this.xr.rodHand} stick for your headlamp` : 'It is getting dark. Press L for your headlamp' });
     if (this.playing || !dark) this.dusky = dark;
   }
 
   /** The gear that goes with a hole: the auger, the sonar and steps in the snow. */
   private camp(dt: number, input: AnglerInput) {
-    const { session: s, ice, auger, player } = this, p = player.rig.position;
+    const { session: s, ice, auger, player } = this, p = player.feet;
     this.flasher?.update(dt, s, input.angler, this.exposure);
     this.kit?.bore(s.boring);
     const on = !!input.drill && !!s.boring && s.phase === 'ready';
@@ -300,6 +322,7 @@ export class Game {
     if (xr) { const g = this.xr.grip(this.xr.rodHand); if (g) down.set(0, -1, 0).applyQuaternion(g.getWorldQuaternion(new THREE.Quaternion())); }
     else if (Math.abs(t.axis.y) > 0.6) down.addScaledVector(new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.player.yaw), t.axis.y > 0 ? 1.2 : 0);
     down.normalize();
+    this.rod.handSide = xr && this.xr.rodHand === 'left' ? -1 : 1;
     this.rod.update(t, down, this.turns);
     const light = new THREE.Color().copy(G.uAmbient.value).multiplyScalar(0.7).add(new THREE.Color().copy(G.uSunColor.value).multiplyScalar(0.16));
     const float = s.terminal.type === 'floatRig';
@@ -318,7 +341,7 @@ export class Game {
       this.lure.update(t.pos, s.hook, new THREE.Vector3().subVectors(t.tip, t.pos).normalize(), t.vel.length(), t.inWater, dt, this.time);
       this.lure.group.visible = true;
     }
-    this.hands(xr);
+    this.hands(dt, xr);
 
     // Fish: only the nearest ones need a model.
     const eye = cam.getWorldPosition(new THREE.Vector3());
@@ -350,7 +373,7 @@ export class Game {
   /** The player, as someone who holds a fish. */
   private angler(): Angler {
     const { camera, player, ice, xr } = this, inside = this.renderer.xr.isPresenting, eye = camera.getWorldPosition(new THREE.Vector3()), d = camera.getWorldDirection(new THREE.Vector3());
-    const hole = ice?.nearest(eye.x, eye.z, 2.6), off = xr.rodHand === 'right' ? 'left' : 'right';
+    const hole = ice?.nearest(eye.x, eye.z, 2.6), off = xr.freeHand;
     return {
       eye, yaw: inside ? Math.atan2(-d.x, -d.z) : player.yaw, pitch: Math.asin(clamp(d.y, -1, 1)), rig: player.rig, real: inside ? [xr.grip(off), xr.grip(xr.rodHand)] : null,
       stand: (x, z) => this.location.floor?.(x, z) ?? this.ground(x, z), bed: (x, z) => this.bed(x, z), hole: hole && ice ? { x: hole.x, z: hole.z, y: ice.top } : null,
@@ -358,12 +381,13 @@ export class Game {
   }
   /** A fish has been landed: into the hands with it. */
   private take(f: Fish) {
-    if (!this.hand || !this.offHand) return;
-    const model = this.fishModels.get(f) ?? this.modelOf(f), free = this.xr.rodHand === 'right' ? 'left' : 'right';
-    this.hold = new Hold(f, model, [this.offHand.bones, this.hand.bones], this.angler(), {
+    const [held, rodded] = this.pair;
+    if (!held || !rodded) return;
+    const model = this.fishModels.get(f) ?? this.modelOf(f), free = this.xr.freeHand;
+    this.hold = new Hold(f, model, [held.bones, rodded.bones], this.angler(), {
       drip: (p, spray) => this.drops.drip(p, spray),
       struggle: (k) => { this.xr.pulse(0.3 + 0.6 * k, 120 + 260 * k, free); if (this.hold?.twoHands) this.xr.pulse(0.3 + 0.6 * k, 120 + 260 * k); },
-      splash: (x, z, strength) => { this.water.ripples.add(x, z, 0.2 + strength * 0.3, -0.05 - strength * 0.08); this.drops.burst(x, z, strength * 0.6); this.audio.splash(clamp(0.15 + strength * 0.5), 1000); },
+      splash: (x, z, strength) => { this.water.ripples.add(x, z, 0.2 + strength * 0.3, -0.05 - strength * 0.08); this.drops.burst(x, z, strength * 0.6); this.audio.splash(clamp(0.15 + strength * 0.5), 1000, { x, y: 0, z }); },
       touch: (i) => this.xr.pulse(0.25, 25, i ? this.xr.rodHand : free),
     });
   }
@@ -373,31 +397,42 @@ export class Game {
     hold.model.submerged(hold.stage === 'leave' && hold.pos.y < -0.25);
     if (hold.done) this.hold = null;
   }
-  /** Both hands: on the rod, on the fish, free in a headset, or on their way between those. */
-  private hands(xr: boolean) {
-    const { hold } = this, place = (hand: Hand | null, i: 0 | 1) => {
+  /** The free hand and the rod hand. On the desktop the rod is always in the right one. */
+  private get pair(): [Hand | null, Hand | null] { return this.renderer.xr.isPresenting && this.xr.rodHand === 'left' ? [this.hand, this.offHand] : [this.offHand, this.hand]; }
+  /** Both hands: on the rod, on the reel, on the fish, free in a headset, or on their way between those. */
+  private hands(dt: number, xr: boolean) {
+    const { hold } = this, winding = xr && this.xr.handle !== null;
+    this.onKnob += ((winding ? 1 : 0) - this.onKnob) * damp(22, dt);
+    const place = (hand: Hand | null, i: 0 | 1) => {
       if (!hand) return;
-      const h = hand.group, seat = this.rod.seat, busy = i === 0 || (hold?.twoHands && hold.stage !== 'leave'), real = xr && busy ? this.xr.grip(i === 1 ? this.xr.rodHand : this.xr.rodHand === 'right' ? 'left' : 'right') : null, on = hold?.hand(i), w = on?.weight ?? 0;
+      const h = hand.group, seat = this.rod.seat, busy = i === 0 || (hold?.twoHands && hold.stage !== 'leave'), real = xr && busy ? this.xr.grip(i === 1 ? this.xr.rodHand : this.xr.freeHand) : null, on = hold?.hand(i), w = on?.weight ?? 0;
       let pose = i ? hand.closed : RELAXED;
       h.visible = i === 1 || !!real || w > 0.01;
       if (!h.visible) return;
-      if (real) { real.getWorldPosition(h.position); real.getWorldQuaternion(h.quaternion); pose = RELAXED; }
-      else if (i === 1) { h.position.copy(HAND_POS).applyQuaternion(seat.quaternion).add(seat.position); h.quaternion.copy(seat.quaternion).multiply(HAND_ROT); }
+      if (real) {
+        real.getWorldPosition(h.position); real.getWorldQuaternion(h.quaternion); pose = RELAXED;
+        if (i === 0 && this.onKnob > 0.01) {
+          // The hand closes around the knob of the handle and goes round with it.
+          h.position.lerp(this.rod.knob(new THREE.Vector3()).sub(STICK.clone().applyQuaternion(h.quaternion)), this.onKnob); pose = mixPose(pose, hand.closed, this.onKnob);
+        }
+      } else if (i === 1) { h.position.copy(HAND_POS).applyQuaternion(seat.quaternion).add(seat.position); h.quaternion.copy(seat.quaternion).multiply(HAND_ROT); }
       if (on && w > 0) {
         const p = new THREE.Vector3(), q = new THREE.Quaternion(); on.matrix.decompose(p, q, new THREE.Vector3());
         if (i === 0 && !real) { h.position.set(-0.26, -0.85, -0.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.player.yaw).add(this.camera.getWorldPosition(new THREE.Vector3())); h.quaternion.copy(q); } // it hangs beside the body, out of sight
         h.position.lerp(p, w); h.quaternion.slerp(q, w); pose = mixPose(pose, on.pose, w);
       }
-      hand.pose(pose); h.updateMatrixWorld(); this.arm(hand, i ? 1 : -1);
+      hand.pose(pose); h.updateMatrixWorld(); this.arm(hand, hand.side === 'right' ? 1 : -1);
     };
-    place(this.offHand, 0); place(this.hand, 1);
+    const [free, holds] = this.pair;
+    place(free, 0); place(holds, 1);
   }
+  private onKnob = 0;
 
   /** The shoulders hang below the head. */
   private arm(hand: Hand, side: number) {
     const cam = this.camera, d = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
     const at = cam.getWorldPosition(new THREE.Vector3());
-    if (!this.renderer.xr.isPresenting) { at.x = this.player.rig.position.x; at.z = this.player.rig.position.z; } // a head that leans over a hole does not take the shoulders along
+    if (!this.renderer.xr.isPresenting) { at.x = this.player.feet.x; at.z = this.player.feet.z; } // a head that leans over a hole does not take the shoulders along
     const right = new THREE.Vector3(-d.z * side, 0, d.x * side);
     hand.arm(at.addScaledVector(d, -0.05).addScaledVector(right, 0.19).add(new THREE.Vector3(0, -0.25, 0)), right.multiplyScalar(0.55).add(new THREE.Vector3(0, -1, 0)));
   }
@@ -429,10 +464,25 @@ export class Game {
     return out;
   }
 
+  private warm: Promise<unknown> | null = null;
+  /**
+   * In a headset the film curve runs in every material, so each one needs a second shader there. Build them ahead: compiled during
+   * the first frame, they would hold up the headset for seconds.
+   */
+  warmUp() {
+    if (!this.q.post || this.renderer.xr.isPresenting) return;
+    this.warm ??= this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
+  }
+
   async enterVR() {
+    this.warmUp();
     const s = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'layers'] });
-    s.addEventListener('end', () => { this.camera.position.set(0, 1.66, 0); this.player.placed = true; this.resize(); });
+    s.addEventListener('visibilitychange', () => this.audio.mute(s.visibilityState === 'hidden'));
+    s.addEventListener('end', () => { this.camera.position.set(0, 1.66, 0); this.player.lift = 0; this.player.rig.position.copy(this.player.feet); this.player.placed = true; this.veil.black = this.veil.edge = 0; this.veil.update(); this.resize(); });
+    this.xr.arrive();
+    await this.warm;
     await this.renderer.xr.setSession(s);
+    this.renderer.xr.getReferenceSpace()?.addEventListener('reset', () => this.xr.arrive());
     this.renderer.xr.setFoveation(0.4);
     this.playing = true;
   }

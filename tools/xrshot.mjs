@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Take a picture of both eyes in an emulated headset, without a headset or a graphics card.
- *   node tools/xrshot.mjs out.jpg [--at bow-river] [--quality low] [--w 1000] [--h 540] [--yaw 20] [--pitch -10] [--js "right.updateButtonValue('trigger', 1); await run(0.2)"]
+ *   node tools/xrshot.mjs out.jpg [--at bow-river] [--quality low] [--w 1000] [--h 540] [--yaw 20] [--pitch -10] [--menu comfort] [--first 1] [--js "right.updateButtonValue('trigger', 1); await run(0.2)"]
  * Start `npx vite` first. --js runs in the session with `g` (the game), `device`, `left` and `right` (IWER controllers),
  * and `run(seconds)`, which plays without drawing. Buttons: trigger, squeeze, thumbstick, a-button, b-button, x-button, y-button.
  */
@@ -24,19 +24,23 @@ await p.waitForFunction(() => document.querySelector('.load.gone'), null, { time
 const picture = await p.evaluate(async (o) => {
   const g = window.game, d = window.device, left = d.controllers.left, right = d.controllers.right, r = g.renderer;
   const y = (-o.yaw * Math.PI) / 360, x = (o.pitch * Math.PI) / 360, { sin, cos } = Math;
-  d.quaternion.set(cos(y) * sin(x), sin(y) * cos(x), -sin(y) * sin(x), cos(y) * cos(x));
   left.position.set(-0.2, 1.1, -0.35); right.position.set(0.2, 1.1, -0.35);
+  if (o.first) { g.step(1 / 60); g.draw(); } // as if the player had looked at the flat screen before
   await g.enterVR();
   const frame = () => new Promise((done) => r.xr.getSession().requestAnimationFrame(done));
   const run = async (s) => { await frame(); for (let k = 0; k < s * 60; k++) g.step(1 / 60); };
   r.setAnimationLoop(() => g.step(1 / 60));
-  await run(0.7);
+  await run(0.1);
+  // The game turns the room so that a new player faces the water. Look around only after that.
+  d.quaternion.set(cos(y) * sin(x), sin(y) * cos(x), -sin(y) * sin(x), cos(y) * cos(x));
+  await run(0.6);
   const Run = Object.getPrototypeOf(async () => {}).constructor;
   await new Run('g', 'device', 'left', 'right', 'run', o.js)(g, d, left, right, run);
+  if (o.menu) { const m = g.panel.menu; m.open(true); m.page = o.menu; m.dirty = true; await run(0.1); }
   let n = 0, url = '';
   r.setAnimationLoop(() => { if (url) return; g.step(1 / 60); g.draw(); if (++n === 3) url = r.domElement.toDataURL('image/jpeg', 0.9); }); // the canvas is only readable inside the frame
   while (!url) await frame();
   return url;
-}, { yaw: +opt.yaw, pitch: +opt.pitch, js: opt.js });
+}, { yaw: +opt.yaw, pitch: +opt.pitch, js: opt.js, menu: opt.menu, first: opt.first });
 writeFileSync(a[0], Buffer.from(picture.split(',')[1], 'base64'));
 await b.close();
