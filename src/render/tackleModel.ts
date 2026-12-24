@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { FloatRigDef, LureDef, ReelDef, RodDef } from '../content/types';
 import type { Tether } from '../sim/tether';
 import { LAYER_REFLECT, LAYER_REFRACT } from './globals';
+import { mergeStatic } from './merge';
 import { surface } from './surface';
 import { lerp } from '../core/math';
 
@@ -18,7 +19,7 @@ export class RodModel {
   readonly rotor = new THREE.Group();
   readonly spool = new THREE.Vector3();
   private blank: THREE.Mesh<THREE.BufferGeometry>;
-  private rings: THREE.Mesh[] = [];
+  private rings: THREE.Group[] = [];
   private pos: Float32Array; private nor: Float32Array;
   private guideT: number[] = [];
 
@@ -36,12 +37,12 @@ export class RodModel {
     for (let i = 0; i < 8; i++) {
       const t = 1 - Math.pow(1 - i / 7, 1.0) * 0.72, r = lerp(0.0125, 0.0028, Math.pow(i / 7, 0.6));
       this.guideT.push(t); this.guides.push(new THREE.Vector3());
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0007 + r * 0.06, 8, 20), metal);
+      const ring = new THREE.Group(), loop = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0007 + r * 0.06, 8, 20), metal); loop.castShadow = true; ring.add(loop);
       const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.0005, 0.0007, r * 1.4, 6), metal);
       foot.position.y = r * 1.55; ring.add(foot);
       const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.0022 + (1 - t) * 0.0045, 0.0022 + (1 - t) * 0.0045, 0.016, 10), thread);
       wrap.rotation.x = Math.PI / 2; wrap.position.y = r * 2.2; ring.add(wrap);
-      ring.castShadow = true;
+      mergeStatic(ring);
       ring.userData.r = r;
       this.rings.push(ring); this.group.add(ring);
     }
@@ -70,6 +71,7 @@ export class RodModel {
     const crank = box(0.004, 0.056, 0.009, dark); crank.position.set(-0.018, 0.026, 0); this.handle.add(crank);
     const knob = new THREE.Mesh(new THREE.CapsuleGeometry(0.0085, 0.013, 6, 16), black); knob.rotation.z = Math.PI / 2; knob.position.set(-0.034, 0.052, 0); this.handle.add(knob);
     reel.traverse((o) => { (o as THREE.Mesh).castShadow = true; (o as THREE.Mesh).receiveShadow = true; });
+    mergeStatic(this.rotor); mergeStatic(this.handle); mergeStatic(this.seat, [this.rotor, this.handle]);
   }
 
   private a = new THREE.Vector3(); private d = new THREE.Vector3(); private side = new THREE.Vector3(); private up = new THREE.Vector3(); private tan = new THREE.Vector3();
@@ -231,6 +233,7 @@ export class LureModel {
       hook(0.007, -L * 0.3, g, 1);
     }
     for (const o of [g, this.bait]) o.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.layers.enable(LAYER_REFRACT); m.layers.enable(LAYER_REFLECT); } });
+    mergeStatic(this.group, this.spin ? [this.spin] : []); mergeStatic(this.bait);
   }
   private q = new THREE.Quaternion(); private y = new THREE.Vector3(0, 1, 0);
   update(pos: THREE.Vector3, hook: THREE.Vector3, toTip: THREE.Vector3, speed: number, inWater: boolean, dt: number, time: number) {

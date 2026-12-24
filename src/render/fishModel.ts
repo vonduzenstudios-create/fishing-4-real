@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { FishLook, SpeciesDef } from '../content/types';
 import { clamp, lerp, rng, smoothstep } from '../core/math';
 import { LAYER_REFLECT, LAYER_REFRACT } from './globals';
+import { joinGeometries } from './merge';
 import { surface } from './surface';
 
 const W = 1024, H = 512;
@@ -118,7 +119,7 @@ function finTexture(look: FishLook) {
   return t;
 }
 
-interface Kit { body: THREE.BufferGeometry; fins: THREE.BufferGeometry[]; tex: ReturnType<typeof paint>; fin: THREE.Texture }
+interface Kit { body: THREE.BufferGeometry; fins: THREE.BufferGeometry; eyes: THREE.BufferGeometry; pupils: THREE.BufferGeometry; tex: ReturnType<typeof paint>; fin: THREE.Texture }
 const kits = new Map<string, Kit>();
 
 function kit(s: SpeciesDef): Kit {
@@ -138,7 +139,9 @@ function kit(s: SpeciesDef): Kit {
     fins.push(fin([V(X(0.205), -D * 0.27, w(0.2) * 0.7), V(X(0.225), -D * 0.33, w(0.22) * 0.55)], [V(X(0.32), -D * 0.36, w(0.3) + z * 0.055), V(X(0.33), -D * 0.44, w(0.3) + z * 0.045), V(X(0.29), -D * 0.5, w(0.3) * 0.6 + z * 0.02)]));
     fins.push(fin([V(X(0.47), -top(0.47) * 0.97, w(0.47) * 0.25), V(X(0.5), -top(0.5) * 0.97, w(0.5) * 0.2)], [V(X(0.53), -top(0.5) - D * 0.16, w(0.5) * 0.45), V(X(0.56), -top(0.52) - D * 0.18, w(0.5) * 0.4), V(X(0.56), -top(0.54) - D * 0.05, w(0.5) * 0.2)]));
   }
-  k = { body: buildBody(L), fins, tex: paint(L, s.id.length * 77 + s.id.charCodeAt(0)), fin: finTexture(L) };
+  const eyeZ = (L.width / 2) * Math.pow(body(0.085 / 0.9, L), 0.85) * 0.86;
+  const both = (r: number, x: number, out: number, flat: number) => joinGeometries([1, -1].map((z) => ({ geometry: new THREE.SphereGeometry(r, 16, 12).scale(1, 1, flat).translate(x, D * 0.09, z * (eyeZ + out)) })));
+  k = { body: buildBody(L), fins: joinGeometries(fins.map((geometry) => ({ geometry }))), eyes: both(0.0155, 0.415, 0, 0.55), pupils: both(0.0095, 0.416, 0.0055, 0.5), tex: paint(L, s.id.length * 77 + s.id.charCodeAt(0)), fin: finTexture(L) };
   kits.set(s.id, k);
   return k;
 }
@@ -164,17 +167,12 @@ export class FishModel {
       clearcoat: 0.8, clearcoatRoughness: 0.18, iridescence: 0.35 * s.look.shine, iridescenceIOR: 1.35, iridescenceThicknessMaximum: 420, iridescenceThicknessMinimum: 150,
     }), opts);
     const web = surface(new THREE.MeshStandardMaterial({ map: k.fin, roughness: 0.45, side: THREE.DoubleSide, transparent: true }), { ...opts, translucency: 0.5, key: 'fin' });
-    const meshes = [new THREE.Mesh(k.body, skin), ...k.fins.map((g) => new THREE.Mesh(g, web))];
-    const eyeZ = (s.look.width / 2) * Math.pow(body(0.085 / 0.9, s.look), 0.85) * 0.86;
-    for (const z of [1, -1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0155, 16, 12), new THREE.MeshPhysicalMaterial({ color: '#b98f3d', roughness: 0.2, clearcoat: 1, metalness: 0.4 }));
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 12, 10), new THREE.MeshPhysicalMaterial({ color: '#050505', roughness: 0.05, clearcoat: 1 }));
-      eye.position.set(0.415, s.look.depth * 0.09, z * eyeZ); eye.scale.z = 0.55;
-      pupil.position.set(0.416, s.look.depth * 0.09, z * (eyeZ + 0.0055)); pupil.scale.z = 0.5;
-      surface(eye.material); surface(pupil.material);
-      meshes.push(eye as never, pupil as never);
-    }
-    for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; m.layers.enable(LAYER_REFRACT); m.layers.enable(LAYER_REFLECT); this.group.add(m); }
+    const glossy = (color: string, metalness: number) => surface(new THREE.MeshStandardMaterial({ color, roughness: 0.08, metalness }), { key: 'eye' });
+    const meshes = [new THREE.Mesh(k.body, skin), new THREE.Mesh(k.fins, web), new THREE.Mesh(k.eyes, glossy('#b98f3d', 0.4)), new THREE.Mesh(k.pupils, glossy('#050505', 0))];
+    meshes[0].castShadow = true;
+    for (const m of meshes) { m.receiveShadow = true; m.layers.enable(LAYER_REFRACT); m.layers.enable(LAYER_REFLECT); this.group.add(m); }
   }
+  /** A fish under water is only ever seen through the water surface, so the main view can skip it. */
+  submerged(on: boolean) { for (const m of this.group.children) if (on) m.layers.set(LAYER_REFRACT); else { m.layers.enable(0); m.layers.enable(LAYER_REFLECT); } }
   pose(beat: number, effort: number) { this.uniforms.uBeat.value = beat; this.uniforms.uEffort.value = clamp(effort); }
 }

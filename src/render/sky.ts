@@ -187,7 +187,12 @@ vec4 clouds(vec3 dir, float jitter, vec3 sunTop, vec3 amb) {
   }
   return vec4(L, T);
 }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+// Every 4 x 4 block holds 16 evenly spaced start points. The dome averages such a block, which removes the pattern.
+float bayer(vec2 p) {
+  ivec2 i = ivec2(p) & 3;
+  int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  return (float(m[i.x + i.y * 4]) + 0.5) / 16.0;
+}
 void main() {
   vec3 dir = faceDir(uFace, vUv);
   vec3 up = vec3(0.0, RE + uCamAlt, 0.0);
@@ -209,7 +214,7 @@ void main() {
     vec3 ciL = sunTop * (hg(m, 0.72) * 0.6 + 0.05) + amb * 0.5;
     sky = mix(sky, ciL, ci * 0.75);
     a *= 1.0 - ci * 0.6;
-    vec4 c = clouds(dir, hash(gl_FragCoord.xy + float(uFace) * 17.0) * 0.9, sunTop, amb);
+    vec4 c = clouds(dir, bayer(gl_FragCoord.xy), sunTop, amb);
     float far = exp(-exitDist(up, dir, RE + CB) * (1.6e-5 + uCloud.w * 0.4));
     c = mix(vec4(sky * (1.0 - c.a), c.a), c, far);
     sky = sky * c.a + c.rgb;
@@ -226,11 +231,12 @@ void main() {
 const DOME_FRAG = /* glsl */ `
 ${ATMOSPHERE_GLSL}
 varying vec3 vDir;
-uniform float uTime, uStars;
+uniform float uTime, uStars, uTexel;
 float h31(vec3 p) { p = fract(p * vec3(443.897, 441.423, 437.195)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
 void main() {
   vec3 d = normalize(vDir);
-  vec4 s = skyLod(d, 0.0);
+  vec3 side = normalize(cross(d, abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))) * uTexel, rise = normalize(cross(side, d)) * uTexel;
+  vec4 s = 0.25 * (skyLod(d + side + rise, 0.0) + skyLod(d + side - rise, 0.0) + skyLod(d - side + rise, 0.0) + skyLod(d - side - rise, 0.0));
   vec3 col = s.rgb;
   float m = dot(d, uSunDir);
   float ang = acos(clamp(m, -1.0, 1.0));
@@ -310,7 +316,7 @@ export class Sky {
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(1, 32, 16),
       new THREE.ShaderMaterial({
-        uniforms: { ...ATMOSPHERE_UNIFORMS, uTime: G.uTime, uStars: this.stars },
+        uniforms: { ...ATMOSPHERE_UNIFORMS, uTime: G.uTime, uStars: this.stars, uTexel: { value: 2 / q.skySize } },
         vertexShader: /* glsl */ `varying vec3 vDir;
           void main() { vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`,
         fragmentShader: DOME_FRAG, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth,

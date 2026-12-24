@@ -119,7 +119,9 @@ export class Game {
     this.env = new Environment(def, this.sky, this.water);
     this.water.configure(def.water, this.field);
     report('Laying stones', 0.25);
-    this.scene.add(await buildTerrain(def, this.ground, backdrop, this.q));
+    const terrain = await buildTerrain(def, this.ground, backdrop, this.q);
+    this.scene.add(terrain.group);
+    this.updaters.push(() => terrain.update(this.player.rig.position));
     this.env.apply();
     report('Drawing the sky', 0.4);
     this.sky.bakeNow();
@@ -226,7 +228,7 @@ export class Game {
     // Fish: only the nearest ones need a model.
     const eye = cam.getWorldPosition(new THREE.Vector3());
     s.fish.forEach((f, i) => {
-      const show = f === s.hooked || f.pos.distanceToSquared(eye) < 26 * 26;
+      const show = f === s.hooked || f.pos.distanceToSquared(eye) < 18 * 18;
       let e = this.fishModels.get(i);
       if (e && e.id !== f.species.id) { this.scene.remove(e.model.group); this.fishModels.delete(i); e = undefined; }
       if (!e && show) { e = { model: new FishModel(f.species), id: f.species.id }; this.fishModels.set(i, e); this.scene.add(e.model.group); }
@@ -235,6 +237,7 @@ export class Game {
       g.visible = show;
       if (!show) return;
       g.scale.setScalar(f.length);
+      e.model.submerged(!landed && f.pos.y < -0.25);
       if (landed && f === s.hooked) {
         // Hold the catch up in front of the angler.
         const side = new THREE.Vector3(-0.1, -0.2, -0.62 - f.length * 0.35).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.player.yaw + cam.rotation.y * (xr ? 1 : 0)).add(eye);
