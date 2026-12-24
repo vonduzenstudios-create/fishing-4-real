@@ -81,6 +81,59 @@ function patch(size: number, n: number, height: (x: number, z: number) => number
   return g;
 }
 
+/**
+ * The ground around the player: one grid of points and an index list that is rebuilt as the player walks. Tiles further away
+ * use every third or eighth point. Without this, thousands of slivers near the horizon cost more than the whole foreground.
+ */
+class NearGround {
+  readonly geometry = new THREE.BufferGeometry();
+  private index: THREE.BufferAttribute;
+  private last = new THREE.Vector2(1e9, 0);
+  constructor(private size: number, private tiles: number, height: (x: number, z: number) => number, private reach: [number, number]) {
+    const n = tiles * NearGround.CELLS, s = n + 1, cell = size / n, h = new Float32Array((s + 2) * (s + 2));
+    for (let j = 0; j < s + 2; j++) for (let i = 0; i < s + 2; i++) h[j * (s + 2) + i] = height((i - 1) * cell - size / 2, (j - 1) * cell - size / 2);
+    // Every point exists twice. The lower copy makes skirts, which hide the gaps between tiles of different detail.
+    const pos = new Float32Array(s * s * 6), nor = new Float32Array(s * s * 6);
+    for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
+      const k = (j + 1) * (s + 2) + i + 1, dx = (h[k - 1] - h[k + 1]) / (2 * cell), dz = (h[k - s - 2] - h[k + s + 2]) / (2 * cell), l = Math.hypot(dx, 1, dz);
+      for (const [o, drop] of [[0, 0], [s * s, 0.4]]) {
+        const v = (j * s + i + o) * 3;
+        pos[v] = i * cell - size / 2; pos[v + 1] = h[k] - drop; pos[v + 2] = j * cell - size / 2;
+        nor[v] = dx / l; nor[v + 1] = 1 / l; nor[v + 2] = dz / l;
+      }
+    }
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.geometry.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    this.index = new THREE.BufferAttribute(new Uint32Array(tiles * tiles * (16 * 16 * 6 + 16 * 48) + 16 * NearGround.CELLS * NearGround.CELLS * 6), 1).setUsage(THREE.DynamicDrawUsage);
+    this.geometry.setIndex(this.index);
+    this.geometry.computeBoundingSphere();
+    this.update(0, 0);
+  }
+  static readonly CELLS = 48;
+
+  update(x: number, z: number) {
+    if (Math.hypot(x - this.last.x, z - this.last.y) < 2) return;
+    this.last.set(x, z);
+    const { tiles, size, index } = this, C = NearGround.CELLS, s = tiles * C + 1, low = s * s, out = index.array as Uint32Array, tile = size / tiles;
+    let n = 0, fine = 0;
+    const put = (a: number, b: number, c: number) => { out[n++] = a; out[n++] = b; out[n++] = c; };
+    for (let tj = 0; tj < tiles; tj++) for (let ti = 0; ti < tiles; ti++) {
+      const x0 = ti * tile - size / 2, z0 = tj * tile - size / 2;
+      const d = Math.hypot(Math.max(x0 - x, x - x0 - tile, 0), Math.max(z0 - z, z - z0 - tile, 0));
+      const step = d < this.reach[0] && fine < 14 ? 1 : d < this.reach[1] ? 3 : 8;
+      if (step === 1) fine++;
+      const at = (i: number, j: number) => (tj * C + j) * s + ti * C + i;
+      for (let j = 0; j < C; j += step) for (let i = 0; i < C; i += step) {
+        const a = at(i, j), b = at(i + step, j), c = at(i, j + step), e = at(i + step, j + step);
+        put(a, c, b); put(b, c, e);
+      }
+      for (let i = 0; i < C; i += step) for (const [a, b] of [[at(i, 0), at(i + step, 0)], [at(i + step, C), at(i, C)], [at(0, i + step), at(0, i)], [at(C, i), at(C, i + step)]]) { put(a, b, a + low); put(b, b + low, a + low); }
+    }
+    index.needsUpdate = true;
+    this.geometry.setDrawRange(0, n);
+  }
+}
+
 export const SPLAT_EXTENT = 512;
 const SPLAT_N = 1024;
 const TEX = 1024;
@@ -235,7 +288,8 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
     return mesh;
   };
   const low = q.name === 'low';
-  add(patch(128, low ? 200 : 360, height), near, true);
+  const ground = new NearGround(128, 8, height, low ? [3, 26] : [7, 40]);
+  add(ground.geometry, near, true);
   add(patch(1100, low ? 160 : 240, height, 63, 0.7), near, true).castShadow = false;
   if (backdrop) {
     const far = surface(new THREE.MeshStandardMaterial({ roughness: 1 }), {
@@ -244,5 +298,5 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
     });
     add(patch(backdrop.meta.extent * 0.98, low ? 256 : 512, height, 540, 30), far, false).receiveShadow = false;
   }
-  return group;
+  return { group, update: (p: THREE.Vector3) => ground.update(p.x, p.z) };
 }
