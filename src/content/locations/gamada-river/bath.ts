@@ -13,8 +13,8 @@ export async function addBath({ scene, rng, ground, loadModel }: BuildContext) {
   const models = await Promise.all(['boulder', 'boulder-c', 'mossy-rock-c'].map(loadModel)), ring = 15;
   const lists = models.map(() => [] as THREE.Matrix4[]);
   for (let i = 0; i < ring; i++) {
-    const a = (i / ring) * 6.283 + (rng() - 0.5) * 0.14, r = BATH.radius + 0.22 + rng() * 0.16, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, s = 0.27 + rng() * 0.16;
-    lists[i % models.length].push(new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rng() * 0.3, rng() * 6.283, rng() * 0.3)), new THREE.Vector3(s, s * 0.9, s)));
+    const a = (i / ring) * 6.283 + (rng() - 0.5) * 0.14, r = BATH.radius + 0.24 + rng() * 0.14, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, s = (0.44 + rng() * 0.2) * [1.5, 0.75, 0.8][i % 3];
+    lists[i % models.length].push(new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.16, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rng() * 0.3, rng() * 6.283, rng() * 0.3)), new THREE.Vector3(s, s * 0.9, s)));
   }
   models.forEach((m, k) => {
     m.updateMatrixWorld(true);
@@ -38,7 +38,7 @@ export async function addBath({ scene, rng, ground, loadModel }: BuildContext) {
   }));
   water.position.set(cx, y, cz); water.renderOrder = 8; water.receiveShadow = true;
   scene.add(water);
-  scene.add(mist(rng, { count: 30, size: 0.95, rise: 1.9, life: 7, opacity: 0.3, at: (r) => { const a = r() * 6.283, d = Math.sqrt(r()) * BATH.radius * 0.9; return new THREE.Vector3(cx + Math.cos(a) * d, y + 0.12, cz + Math.sin(a) * d); } }));
+  scene.add(mist(rng, { count: 28, size: 1.0, rise: 2.0, life: 7, opacity: 0.19, at: (r) => { const a = r() * 6.283, d = Math.sqrt(r()) * BATH.radius * 0.9; return new THREE.Vector3(cx + Math.cos(a) * d, y + 0.12, cz + Math.sin(a) * d); } }));
 
   // Bamboo spout, lantern and a low fence behind the bath, away from the river.
   const b = new Build(), bamboo = weathered('#9a8a4e', 0.15, 0.5), cord = weathered('#2c241c', 0), stone = weathered('#8d8c86', 0.75);

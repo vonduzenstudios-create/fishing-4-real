@@ -42,9 +42,9 @@ export async function addBoulders(ctx: BuildContext) {
     const s = step - 1.3, w = halfWidth(s), low = level(step + 1), high = level(step - 1.7), edges = [-w - 1.6, ...CHUTES.flatMap(([c, half]) => [c * w - half, c * w + half]), w + 1.6];
     for (let i = 0; i < edges.length; i += 2) {
       const from = edges[i], to = edges[i + 1], gap = to - from, size = Math.min(1.5, Math.max(0.62, gap / 1.9));
-      put(s + 0.5 + rng() * 0.4, (from + to) / 2, size, rng() * 6.283, low + (high - low) * 0.28, 1.15);
-      put(s - 1.1, (from + to) / 2 + (rng() - 0.5) * 0.4, size * 0.85, rng() * 6.283, high - 0.35);
-      put(s + 1.7 + rng(), (from + to) / 2 + (rng() - 0.5) * 0.7, size * 0.62, rng() * 6.283, low - 0.25);
+      put(s + 0.35 + rng() * 0.3, (from + to) / 2, size * 1.12, rng() * 6.283, low + (high - low) * 0.42, 1.2);
+      put(s + 1.0 + rng() * 0.4, (from + to) / 2 + (rng() - 0.5) * 0.5, size, rng() * 6.283, low + 0.05, 1.1);
+      if (gap > 1.8) put(s - 1.1, (from + to) / 2 + (rng() - 0.5) * 0.4, size * 0.85, rng() * 6.283, high - 0.35);
     }
   }
   await Promise.all(['boulder', 'boulder-b', 'boulder-c'].map((m, i) => putStones(ctx, m, lists[i], 'river-boulder')));

@@ -53,6 +53,13 @@ function heart(r) {
   for (const s of [-1, 1]) for (const [k, u] of [[0.02, 0.5], [0.2, 0.66], [0.42, 0.8]]) veins += `M0 ${-k}Q${s * w * 0.5} ${-k - 0.12} ${s * w * (0.92 - k * 0.6)} ${-u}`;
   return { d: `M0 0C${-w * 0.5} 0.16 ${-w * 1.15} -0.1 ${-w} -0.42C${-w * 0.86} -0.74 ${-w * 0.3} -0.86 0 -1C${w * 0.3} -0.86 ${w * 0.86} -0.74 ${w} -0.42C${w * 1.15} -0.1 ${w * 0.5} 0.16 0 0Z`, veins };
 }
+/** Plain oval leaf. */
+function oval(r) {
+  const w = 0.26 + r() * 0.08;
+  let veins = 'M0 0L0 -0.95';
+  for (const s of [-1, 1]) for (const k of [0.2, 0.4, 0.6]) veins += `M0 ${-k}L${s * w * 0.8} ${-k - 0.16}`;
+  return { d: `M0 0C${-w * 1.4} -0.25 ${-w * 1.1} -0.75 0 -1C${w * 1.1} -0.75 ${w * 1.4} -0.25 0 0Z`, veins };
+}
 let ids = 0;
 function leaf(shape, r, x, y, deg, size, [heartTone, rim], shade) {
   const { d, veins } = shape(r), id = `g${ids++}`, squash = 0.62 + 0.38 * r(); // seen at an angle
@@ -151,7 +158,8 @@ function tree(k, seed) {
     if (level === 0) { // roots flare into the ground
       line[0][1] = rad * 1.55; line.splice(1, 0, [add(p, dir, Math.min(0.35, len / n / 2)), rad * 1.05]); line.unshift([add(p, dir, -0.5), rad * 1.9]);
     }
-    if (level < 3) tube(wood, line, L.sides, k.barkTile);
+    // Thin branches need few rings.
+    if (level < 3) tube(wood, level < 2 ? line : line.filter((_, i) => i % 3 === 0 || i === line.length - 1), L.sides, k.barkTile);
     const next = k.levels[level + 1];
     if (next) {
       let a = r() * 6.283;
@@ -178,23 +186,34 @@ const MAPLE = {
   shape: maple, twig: '#4a3428', leaf: 56, leafy: 0.42, spray: 0.56, cover: 1, barkTile: 0.7, bark: 'trident_maple_bark', cone: 0.35,
   trunk: 3.7, girth: 0.13, stems: 3,
   levels: [
-    { segments: 7, bend: 0.3, rise: 0.03, taper: 0.88, sides: 9, from: 0.38, children: 6 },
-    { segments: 6, bend: 0.36, rise: 0.05, taper: 0.7, sides: 6, from: 0.25, children: 7, angle: 0.85, flat: 0.6, length: 0.8, thick: 0.55 },
+    { segments: 7, bend: 0.3, rise: 0.03, taper: 0.88, sides: 8, from: 0.38, children: 6 },
+    { segments: 6, bend: 0.36, rise: 0.05, taper: 0.7, sides: 5, from: 0.25, children: 7, angle: 0.85, flat: 0.6, length: 0.8, thick: 0.55 },
     { segments: 5, bend: 0.4, rise: 0.0, taper: 0.8, sides: 3, from: 0.2, children: 4, angle: 0.8, flat: 0.45, length: 0.55, thick: 0.5 },
     { segments: 3, bend: 0.4, rise: -0.02, taper: 0.8, sides: 3, from: 0.3, children: 0, angle: 0.8, flat: 0.35, length: 0.6, thick: 0.5 },
   ],
 };
 const KATSURA = {
-  shape: heart, twig: '#4f4030', leaf: 46, leafy: 0.4, spray: 0.72, cover: 1, barkTile: 1.1, bark: 'trident_maple_bark', cone: 0.55,
+  shape: heart, twig: '#4f4030', leaf: 46, leafy: 0.4, spray: 0.78, cover: 0.8, barkTile: 1.1, bark: 'trident_maple_bark', cone: 0.55,
   trunk: 12.5, girth: 0.24,
   levels: [
-    { segments: 12, bend: 0.13, rise: 0.06, taper: 0.9, sides: 10, from: 0.2, children: 26 },
-    { segments: 6, bend: 0.22, rise: 0.09, taper: 0.8, sides: 5, from: 0.2, children: 8, angle: 0.8, flat: 1, length: 0.42, thick: 0.45 },
+    { segments: 10, bend: 0.13, rise: 0.06, taper: 0.9, sides: 9, from: 0.2, children: 26 },
+    { segments: 6, bend: 0.22, rise: 0.09, taper: 0.8, sides: 4, from: 0.2, children: 8, angle: 0.8, flat: 1, length: 0.42, thick: 0.45 },
     { segments: 4, bend: 0.35, rise: 0.02, taper: 0.8, sides: 3, from: 0.25, children: 3, angle: 0.8, flat: 0.6, length: 0.5, thick: 0.5 },
     { segments: 2, bend: 0.4, rise: 0, taper: 0.8, sides: 3, from: 0.4, children: 0, angle: 0.8, flat: 0.5, length: 0.6, thick: 0.5 },
   ],
 };
+/** Wild azalea and lacquer bushes along the bank. */
+const BUSH = {
+  shape: oval, twig: '#4a372c', leaf: 40, leafy: 0.5, spray: 0.42, cover: 1, barkTile: 0.5, bark: 'trident_maple_bark', cone: 0.2,
+  trunk: 0.75, girth: 0.02, stems: 6,
+  levels: [
+    { segments: 3, bend: 0.4, rise: 0.02, taper: 0.7, sides: 4, from: 0.3, children: 4 },
+    { segments: 3, bend: 0.4, rise: 0.05, taper: 0.8, sides: 3, from: 0.3, children: 2, angle: 0.75, flat: 0.8, length: 0.6, thick: 0.6 },
+    { segments: 3, bend: 0.4, rise: 0.03, taper: 0.8, sides: 3, from: 0.3, children: 0, angle: 0.7, flat: 0.7, length: 0.7, thick: 0.6 },
+  ],
+};
 const TREES = {
+  'autumn-bush': [{ ...BUSH, tones: [['#8a3a1e', '#5e1f14'], ['#a0602a', '#7a3a1c'], ['#6f7034', '#565020'], ['#7a2a1c', '#4a1612'], ['#a8843a', '#8a5a26']] }, 3],
   'momiji-red': [{ ...MAPLE, tones: [['#a8301c', '#741614'], ['#b23c1e', '#861a14'], ['#8f2219', '#5e1012'], ['#bb5a2c', '#93281a'], ['#7d2018', '#4a1010'], ['#a8762e', '#96361c']] }, 11],
   'momiji-orange': [{ ...MAPLE, trunk: 4.4, stems: 2, girth: 0.16, tones: [['#b8742c', '#9a441e'], ['#c08a38', '#ab5a24'], ['#a85e26', '#86341a'], ['#92883a', '#a8622a'], ['#7a7c34', '#94702c'], ['#8c4a24', '#66301c']] }, 23],
   'katsura-gold': [{ ...KATSURA, tones: [['#b89a42', '#9a7429'], ['#ab8c38', '#8a6426'], ['#8f8c42', '#76702e'], ['#b98d36', '#935f22'], ['#6f7636', '#5c5a28'], ['#93652c', '#6f4620']] }, 5],
@@ -215,31 +234,31 @@ function blade(m, p, dir, len, width, droop, segs, colour, side = null) {
 }
 /** Bamboo grass covers the floor of these woods. Its leaves turn pale at the rim in autumn. */
 function sasa() {
-  const m = new Mesh(), r = rng(4), pale = linear(hex('#cfc79a'));
-  for (let k = 0; k < 13; k++) {
+  const m = new Mesh(), r = rng(4), pale = linear(hex('#a89c68'));
+  for (let k = 0; k < 11; k++) {
     const a = r() * 6.283, d = Math.sqrt(r()) * 0.34, h = 0.32 + r() * 0.42, foot = [Math.cos(a) * d, -0.02, Math.sin(a) * d], lean = unit([Math.cos(a) * 0.35 + (r() - 0.5) * 0.3, 1, Math.sin(a) * 0.35 + (r() - 0.5) * 0.3]);
     const top = add(foot, lean, h), stem = linear(hex('#6d7440'));
     blade(m, foot, lean, h, 0.007, 0, 1, () => ({ rim: stem, rib: stem }), [1, 0, 0]);
     const n = 5 + Math.floor(r() * 3), turn = r() * 6.283;
     for (let i = 0; i < n; i++) {
-      const b = turn + i * 2.2 + r() * 0.5, green = linear(mix(hex('#2c4220'), hex('#4d6230'), r())), rim = mix(green, pale, 0.12 + 0.42 * r());
-      blade(m, add(top, lean, -0.05 * i), unit([Math.cos(b), 0.55 + r() * 0.35, Math.sin(b)]), 0.2 + r() * 0.1, 0.05 + r() * 0.018, 0.34, 3, (t) => ({ rib: mul(green, 0.65 + 0.35 * t), rim: mul(rim, 0.75 + 0.25 * t) }));
+      const b = turn + i * 2.2 + r() * 0.5, green = linear(mix(hex('#26381a'), hex('#435426'), r())), rim = mix(green, pale, 0.12 + 0.42 * r());
+      blade(m, add(top, lean, -0.05 * i), unit([Math.cos(b), 0.55 + r() * 0.35, Math.sin(b)]), 0.2 + r() * 0.1, 0.052 + r() * 0.018, 0.5, 2, (t) => ({ rib: mul(green, 0.65 + 0.35 * t), rim: mul(rim, 0.75 + 0.25 * t) }));
     }
   }
   return m;
 }
 /** Pampas grass on the gravel, with silver plumes. */
 function susuki() {
-  const m = new Mesh(), r = rng(9), root = linear(hex('#4d5324')), dry = linear(hex('#b79a55')), green = linear(hex('#8a8f45')), silk = linear(hex('#e3d3bd')), base = linear(hex('#b08d76'));
-  for (let k = 0; k < 46; k++) {
+  const m = new Mesh(), r = rng(9), root = linear(hex('#4d5324')), dry = linear(hex('#b79a55')), green = linear(hex('#8a8f45')), silk = linear(hex('#c9b79e')), base = linear(hex('#947260'));
+  for (let k = 0; k < 34; k++) {
     const a = r() * 6.283, d = Math.sqrt(r()) * 0.16, tip = mix(green, dry, r()), len = 0.75 + r() * 0.75;
-    blade(m, [Math.cos(a) * d, -0.03, Math.sin(a) * d], unit([Math.cos(a) * 0.34 + (r() - 0.5) * 0.3, 1, Math.sin(a) * 0.34 + (r() - 0.5) * 0.3]), len, 0.012, 0.16 + r() * 0.2, 5, (t) => { const c = mix(root, tip, Math.min(1, t * 1.5)); return { rib: mul(c, 1.15), rim: c }; });
+    blade(m, [Math.cos(a) * d, -0.03, Math.sin(a) * d], unit([Math.cos(a) * 0.34 + (r() - 0.5) * 0.3, 1, Math.sin(a) * 0.34 + (r() - 0.5) * 0.3]), len, 0.012, 0.19 + r() * 0.24, 4, (t) => { const c = mix(root, tip, Math.min(1, t * 1.5)); return { rib: mul(c, 1.15), rim: c }; });
   }
-  for (let k = 0; k < 9; k++) {
+  for (let k = 0; k < 7; k++) {
     const a = r() * 6.283, d = r() * 0.1, dir = unit([Math.cos(a) * 0.24, 1, Math.sin(a) * 0.24]), foot = [Math.cos(a) * d, 0, Math.sin(a) * d], h = 1.25 + r() * 0.5, top = add(foot, dir, h);
     blade(m, foot, dir, h, 0.007, 0, 1, (t) => { const c = mix(root, dry, t); return { rib: c, rim: c }; }, [0, 0, 1]);
     const wind = 0.5 + r() * 0.6; // all plumes hang to one side
-    for (let i = 0; i < 15; i++) { const b = wind + (r() - 0.5) * 1.1; blade(m, add(top, dir, -0.014 * i), unit([Math.cos(b) * 0.24, 1, Math.sin(b) * 0.24]), 0.2 + r() * 0.13, 0.011, 0.2 + r() * 0.16, 4, (t) => ({ rib: mix(base, silk, t), rim: mix(base, silk, 0.3 + 0.7 * t) })); }
+    for (let i = 0; i < 11; i++) { const b = wind + (r() - 0.5) * 1.1; blade(m, add(top, dir, -0.014 * i), unit([Math.cos(b) * 0.24, 1, Math.sin(b) * 0.24]), 0.2 + r() * 0.13, 0.014, 0.26 + r() * 0.2, 3, (t) => ({ rib: mix(base, silk, t), rim: mix(base, silk, 0.3 + 0.7 * t) })); }
   }
   return m;
 }
@@ -300,6 +319,6 @@ for (const [name, [kind, seed]] of Object.entries(TREES)) if (wants(name)) {
   const { wood, leaves } = tree(kind, seed);
   await save(name, [{ mesh: wood, colour: await bark(kind.bark, 'color'), normal: await bark(kind.bark, 'normal'), roughness: 0.9 }, { mesh: leaves, colour: await sprayAtlas(kind, seed), mask: true, roughness: 0.6 }]);
 }
-if (wants('sasa')) await save('sasa', [{ mesh: sasa(), roughness: 0.55 }]);
+if (wants('sasa')) await save('sasa', [{ mesh: sasa(), roughness: 0.9 }]);
 if (wants('susuki')) await save('susuki', [{ mesh: susuki(), roughness: 0.7 }]);
 if (wants('leaf-litter')) await save('leaf-litter', [{ mesh: litter(), colour: await leafAtlas(), mask: true, roughness: 0.65 }]);

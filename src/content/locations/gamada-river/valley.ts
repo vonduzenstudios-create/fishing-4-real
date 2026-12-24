@@ -11,6 +11,7 @@ export const place = (s: number, n: number): [x: number, z: number] => [s * DOWN
 
 /** The two rock steps above the pool. */
 export const FALL = -34, UPPER_FALL = -60;
+const RISE = [2.2, 1.5];
 /** Openings in the rock step, as fractions of the half width, with the half width of each in metres. */
 export const CHUTES = [[-0.52, 0.75], [0.08, 1.25], [0.66, 0.6]] as const;
 
@@ -22,7 +23,7 @@ export function halfWidth(s: number) {
 /** Height of the water. The big water surface of the game is at 0, and what lies above it is drawn by cascade.ts. */
 export function level(s: number) {
   if (s > FALL) return 0;
-  return 1.65 * smoothstep(FALL, FALL - 1.6, s) + 1.25 * smoothstep(UPPER_FALL, UPPER_FALL - 1.6, s) + 0.02 * Math.max(0, FALL - 2 - s);
+  return RISE[0] * smoothstep(FALL, FALL - 1.6, s) + RISE[1] * smoothstep(UPPER_FALL, UPPER_FALL - 1.6, s) + 0.02 * Math.max(0, FALL - 2 - s);
 }
 /** Depth of the main channel: a plunge pool, a long glide, a riffle at the tail and pocket water below. */
 export function deepest(s: number) {
@@ -48,7 +49,7 @@ export const clump = (x: number, z: number, scale: number, offset = 0) => noise2
 export const BATH = { s: 12.5, n: -8.2, radius: 1.75, floor: 0.72, water: 1.1, rim: 1.2 };
 export const BATH_AT = place(BATH.s, BATH.n);
 export const SHRINE = { s: -10, n: 23.5 };
-export const BRIDGE = { s: -92, from: -13, to: 36, deck: 8.2 };
+export const BRIDGE = { s: -92, from: -13, to: 36, deck: 9 };
 
 export function height(x: number, z: number) {
   const { s, w, off, t } = river(x, z);
@@ -60,7 +61,7 @@ export function height(x: number, z: number) {
     const profile = Math.pow(Math.sin(Math.PI * Math.pow(u, 1.5)), 1.1);
     h = top - deepest(s) * profile - 0.05 * smoothstep(0, -1, edge) + rough * 0.42 * smoothstep(0, -2.5, edge);
     // Rock steps: a sill across the river with openings for the water.
-    for (const [at, y] of [[FALL - 1.5, 1.65], [UPPER_FALL - 1.5, 2.9 + 0.02 * 25]] as const) {
+    for (const [at, y] of [[FALL - 1.5, RISE[0]], [UPPER_FALL - 1.5, RISE[0] + RISE[1] + 0.02 * 25]] as const) {
       const d = Math.abs(s - at + 0.5 * Math.sin(off * 1.3));
       if (d > 3) continue;
       let open = 0;

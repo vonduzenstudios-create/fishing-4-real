@@ -37,11 +37,11 @@ export function addCascade({ scene, rng, onUpdate, sound }: BuildContext) {
       falls.push(sheet(16, 26, (u, v) => {
         const x = (u - 0.5) * 2, run = v * 3.9, lip = 1.55, air = Math.max(0, run - lip), fan = half * (1.12 + 0.4 * smoothstep(0.35, 1, v));
         const y = high - 0.05 - 0.05 * run - drop * 1.07 * Math.min(1, (air / 1.85) ** 1.75) + 0.07 * (1 - x * x);
-        const [px, pz] = place(step - 3.1 + run + 0.22 * fbm2(x * 1.7 + c * 9, step, 2), mid + x * fan + 0.2 * v * Math.sin(v * 5 + c * 9));
+        const [px, pz] = place(step - 2.55 + run + 0.22 * fbm2(x * 1.7 + c * 9, step, 2), mid + x * fan + 0.2 * v * Math.sin(v * 5 + c * 9));
         return [px, y, pz];
       }));
       widths.push(half * 2.4);
-      landings.push([step + 0.7, mid, half, low]);
+      landings.push([step + 1.15, mid, half, low]);
     }
   }
   const white = surface(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35, transparent: true, side: THREE.DoubleSide, depthWrite: false }), {
@@ -89,8 +89,8 @@ export function addCascade({ scene, rng, onUpdate, sound }: BuildContext) {
   scene.add(upper);
 
   // White water that boils up and drifts out into the pool.
-  const boil = merge(landings.map(([s, n, half, y]) => sheet(8, 12, (u, v) => { const [x, z] = place(s - 1 + v * (y ? 3.4 : 6.2), n + (u - 0.5) * 2 * (half + 0.7) * (1 + 0.55 * v)); return [x, y + 0.035, z]; })), landings.map(([, , half]) => half));
-  const foam = new THREE.Mesh(boil, surface(new THREE.MeshStandardMaterial({ color: '#dfe8ea', roughness: 0.75, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), {
+  const boil = merge(landings.map(([s, n, half, y]) => sheet(8, 12, (u, v) => { const [x, z] = place(s - 1 + v * (y ? 3.4 : 6.2), n + (0.5 - u) * 2 * (half + 0.7) * (1 + 0.55 * v)); return [x, y + 0.06, z]; })), landings.map(([, , half]) => half));
+  const foam = new THREE.Mesh(boil, surface(new THREE.MeshStandardMaterial({ color: '#dfe8ea', roughness: 0.75, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 }), {
     shore: false, key: 'boil', vertexPars: 'varying vec2 vBoil;', normal: 'objectNormal = vec3(0.0, 1.0, 0.0);',
     vertex: 'vBoil = uv; transformed.y += 0.035 * (1.0 - uv.y) * (sin(uTime * 5.0 + position.x * 5.0) + sin(uTime * 7.0 + position.z * 6.0));',
     fragmentPars: 'varying vec2 vBoil;',
@@ -98,14 +98,14 @@ export function addCascade({ scene, rng, onUpdate, sound }: BuildContext) {
       vec2 q = vWP.xz - vec2(${(-0.695).toFixed(3)}, 0.719) * uTime * 0.55;
       float a = texture2D(uNoise2, q * 0.33).b, b = texture2D(uNoise2, q * 0.95 + a * 0.2).a, c = texture2D(uNoise2, vWP.xz * 0.6 + uTime * 0.09).r;
       float edge = smoothstep(0.0, 0.3, vBoil.x) * smoothstep(1.0, 0.7, vBoil.x) * smoothstep(0.0, 0.08, vBoil.y);
-      float want = edge * (1.0 - vBoil.y) * 1.15;
+      float want = edge * (1.0 - vBoil.y) * 1.35;
       diffuseColor.a = smoothstep(1.0 - want, 1.25 - want * 0.9, a * 0.5 + b * 0.35 + c * 0.35) * 0.95;
     }`,
   }));
   foam.renderOrder = 11; foam.frustumCulled = false; foam.receiveShadow = true;
   scene.add(foam);
 
-  scene.add(mist(rng, { count: 26, size: 0.75, rise: 0.9, life: 2.6, opacity: 0.2, at: (r, i) => { const [s, n, half, y] = landings[i % (landings.length / 2)], [x, z] = place(s + r() * 0.9, n + (r() - 0.5) * 2 * half); return new THREE.Vector3(x, y + 0.1, z); } }));
+  scene.add(mist(rng, { count: 24, size: 1.05, rise: 1.0, life: 2.8, opacity: 0.11, at: (r, i) => { const [s, n, half, y] = landings[i % (landings.length / 2)], [x, z] = place(s + r() * 0.9, n + (r() - 0.5) * 2 * half); return new THREE.Vector3(x, y + 0.1, z); } }));
 
   // The roar of the fall, in pieces that overlap.
   const [x, z] = place(FALL + 1, across(...place(FALL, centre(FALL))));
