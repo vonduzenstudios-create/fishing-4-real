@@ -8,6 +8,8 @@ export interface Profile {
   credits: number;
   owned: string[];
   loadout: Loadout;
+  /** Tackle for fishing through the ice, remembered on its own. */
+  iceLoadout?: Loadout;
   /** Best catch per species. */
   records: Record<string, CatchRecord>;
   caught: number;
@@ -51,6 +53,16 @@ export class Progression {
     if (this.profile.credits < t.price) return 'Not enough credits';
     this.profile.credits -= t.price; this.profile.owned.push(id); this.save();
     return null;
+  }
+  /** What the player last used at this kind of place. A location with `ice` set has its own tackle. */
+  loadoutFor(location: { ice?: unknown }): Loadout {
+    if (!location.ice) return this.profile.loadout;
+    const l = this.profile.iceLoadout ?? { rod: 'rod-ice-70', reel: 'reel-2500', line: 'line-mono-3', terminal: 'lure-ice-spoon-7' };
+    return [l.rod, l.reel, l.line, l.terminal].every((id) => tackle.has(id)) ? l : this.profile.loadout;
+  }
+  setLoadout(location: { ice?: unknown }, l: Loadout) {
+    this.profile[location.ice ? 'iceLoadout' : 'loadout'] = { ...l };
+    this.save();
   }
   save() {
     try { this.store.setItem(KEY, JSON.stringify(this.profile)); } catch { /* Private mode: play on without saving. */ }

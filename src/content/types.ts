@@ -107,6 +107,8 @@ export interface SpeciesDef {
   retrieve: { speed: number; tolerance: number };
   /** How easily it is scared off, 0..1. */
   wariness: number;
+  /** Sharp teeth, 0..1. They cut every leader that is not wire. Leave out for none. */
+  teeth?: number;
   fight: { /** Pull in newtons per kg^(2/3). */ power: number; stamina: number; /** m/s */ speed: number; jumps: number; headshake: number };
   /** Price per kg and experience per kg. */
   value: { credits: number; xp: number };
@@ -128,13 +130,20 @@ export interface FishLook {
 
 export type BaitKind = 'spinner' | 'spoon' | 'crankbait' | 'jig' | 'fly' | 'worm' | 'eggs' | 'insect' | 'baitfish' | 'dough' | 'cutbait' | 'crustacean';
 
-export type TackleDef = RodDef | ReelDef | LineDef | LureDef | FloatRigDef;
+export type TackleDef = RodDef | ReelDef | LineDef | LureDef | FloatRigDef | BaitDef | HookDef | LeaderDef | NetDef;
+/** `price` 0 means that every player has it from the start and that it never runs out. */
 interface TackleBase { id: string; name: string; price: number; unlockLevel: number; blurb: string }
-export interface RodDef extends TackleBase { type: 'rod'; length: number; /** Newtons per metre at the tip. */ stiffness: number; /** Newtons before it breaks. */ maxLoad: number; castWeight: [number, number]; /** 1 = bends all along, 4 = only at the tip. */ action: number; color: string }
-export interface ReelDef extends TackleBase { type: 'reel'; /** Metres of line per turn of the handle. */ retrieve: number; /** Maximum drag in newtons. */ maxDrag: number; capacity: number }
-export interface LineDef extends TackleBase { type: 'line'; /** Breaking load in newtons. */ strength: number; /** Millimetres. */ diameter: number; stretch: number; visibility: number; color: string }
-export interface LureDef extends TackleBase { type: 'lure'; kind: BaitKind; /** kg */ mass: number; /** Sink rate in m/s, negative floats. */ sink: number; /** Depth it dives to when pulled, metres. */ dive: number; size: number; flash: number; hook: number; look: 'spinner' | 'spoon' | 'crankbait' | 'jig'; color: string }
-export interface FloatRigDef extends TackleBase { type: 'floatRig'; kind: BaitKind; mass: number; leader: number; size: number; hook: number; color: string }
+export interface RodDef extends TackleBase { type: 'rod'; /** For the shop. */ use?: string; /** For fishing through a hole in the ice. */ ice?: true; length: number; /** Newtons per metre at the tip. */ stiffness: number; /** Newtons before it breaks. */ maxLoad: number; castWeight: [number, number]; /** 1 = bends all along, 4 = only at the tip. */ action: number; color: string }
+export interface ReelDef extends TackleBase { type: 'reel'; /** Metres of line per turn of the handle. */ retrieve: number; /** Maximum drag in newtons. */ maxDrag: number; /** Metres of line of `spoolFor` mm. Thicker line takes more room. */ capacity: number; /** Line diameter in mm that `capacity` is given for. Leave out if every line fits. */ spoolFor?: number; /** Size of the model, 1 = a 2500. */ size?: number }
+export interface LineDef extends TackleBase { type: 'line'; /** Breaking load in newtons. */ strength: number; /** Millimetres. */ diameter: number; stretch: number; visibility: number; color: string; /** Metres on a new spool. */ metres?: number; material?: 'mono' | 'fluoro' | 'braid' }
+export interface LureDef extends TackleBase { type: 'lure'; kind: BaitKind; /** kg */ mass: number; /** Sink rate in m/s, negative floats. */ sink: number; /** Depth it dives to when pulled, metres. */ dive: number; size: number; flash: number; /** Hook size: 10 is small, 1 is medium, -4 stands for 4/0. */ hook: number; look: 'spinner' | 'spoon' | 'crankbait' | 'jig' | 'soft' | 'popper'; ice?: true; color: string }
+/** Carries bait: below a float, or on the bed behind a sinker. A bait and a hook from the loadout replace its own. */
+export interface FloatRigDef extends TackleBase { type: 'floatRig'; kind: BaitKind; mass: number; /** Metres between the float or sinker and the hook. */ leader: number; size: number; hook: number; color: string; rig?: 'float' | 'bottom'; /** Sink rate in m/s of a bottom rig. */ sink?: number }
+/** Bait comes in packs. `count` is the number in one. */
+export interface BaitDef extends TackleBase { type: 'bait'; kind: BaitKind; size: number; count: number; look: 'worm' | 'eggs' | 'insect' | 'fly' | 'fish' | 'chunk' | 'dough' | 'shrimp'; color: string }
+export interface HookDef extends TackleBase { type: 'hook'; hook: number; count: number }
+export interface LeaderDef extends TackleBase { type: 'leader'; strength: number; visibility: number; /** Stands up to teeth. */ wire: boolean; count: number }
+export interface NetDef extends TackleBase { type: 'net'; /** Total kg. */ capacity: number; /** Heaviest single fish in kg. */ maxFish: number }
 
 export interface WeatherDef {
   id: string;

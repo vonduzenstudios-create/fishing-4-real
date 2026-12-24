@@ -50,7 +50,7 @@ export class UI {
     bus.on('message', ({ text }) => this.toast(text));
     bus.on('strike', () => this.toast(game.session.terminal.type === 'floatRig' ? 'It has the bait!' : 'A fish has it!'));
     bus.on('hooked', ({ quality }) => this.toast(quality > 0.6 ? 'Fish on' : 'Fish on, but lightly hooked'));
-    bus.on('lost', ({ reason }) => this.toast(reason === 'line' ? 'The line broke. Loosen the drag.' : reason === 'rod' ? 'The rod broke' : 'It threw the hook. Keep the line tight.'));
+    bus.on('lost', ({ reason }) => this.toast(reason === 'line' ? 'The line broke. Loosen the drag.' : reason === 'rod' ? 'The rod broke' : reason === 'teeth' ? 'It bit through the line' : 'It threw the hook. Keep the line tight.'));
     bus.on('landed', (r) => this.showCatch(r));
     const done = () => { this.card.hidden = true; };
     bus.on('kept', done); bus.on('released', done);

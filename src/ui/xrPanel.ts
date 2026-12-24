@@ -14,7 +14,7 @@ export class XRPanel {
     this.group.add(this.tag.mesh, this.catchCard.mesh);
     this.tag.mesh.visible = this.catchCard.mesh.visible = false;
     game.bus.on('message', ({ text }) => { this.note = text; this.noteTime = 5; });
-    game.bus.on('lost', ({ reason }) => { this.note = reason === 'line' ? 'The line broke' : reason === 'rod' ? 'The rod broke' : 'The hook came out'; this.noteTime = 5; });
+    game.bus.on('lost', ({ reason }) => { this.note = reason === 'line' ? 'The line broke' : reason === 'rod' ? 'The rod broke' : reason === 'teeth' ? 'It bit through the line' : 'The hook came out'; this.noteTime = 5; });
     game.bus.on('landed', (r) => {
       const s = species.get(r.speciesId)!, l = catchLines(r);
       this.catchCard.draw((g, w) => {

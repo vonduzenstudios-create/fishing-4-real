@@ -7,7 +7,7 @@ export interface GameEvents {
   nibble: { speciesId: string };
   strike: { speciesId: string };
   hooked: { speciesId: string; quality: number };
-  lost: { reason: 'line' | 'hook' | 'rod'; speciesId?: string };
+  lost: { reason: 'line' | 'hook' | 'rod' | 'teeth'; speciesId?: string; /** Metres of line that were out. */ lineOut?: number; weight?: number };
   jump: { x: number; z: number; weight: number };
   landed: CatchRecord;
   released: CatchRecord;
