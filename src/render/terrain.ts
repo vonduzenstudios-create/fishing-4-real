@@ -287,7 +287,7 @@ const ICE_FINAL = /* glsl */ `if (gIce > 0.0 && uPass < 0.5) {
   outgoingLight += (refl * F - reflectedLight.indirectSpecular) * gIce;
 }`;
 /** Grains of snow that flash when they happen to face between the sun and the eye. Coarser far away, so that they never crawl. */
-const SNOW_FINAL = /* glsl */ `if (uPass < 0.5 && uSunDir.y > 0.0) {
+const SNOW_FINAL = /* glsl */ `if (uPass < 0.5 && (uSunDir.y > 0.0 || uHeadColor.r > 0.0)) {
   float sd = distance(vWP, cameraPosition);
   if (sd < 40.0) {
     float cell = exp2(ceil(log2(max(length(fwidth(vWP.xz)) * 1.3, 0.0022))));
@@ -297,7 +297,12 @@ const SNOW_FINAL = /* glsl */ `if (uPass < 0.5 && uSunDir.y > 0.0) {
     vec3 r = fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))) * 43758.5453);
     vec3 fn = normalize(vec3((r.x - 0.5) * 2.2, 1.0, (r.y - 0.5) * 2.2));
     float hit = smoothstep(0.9975, 0.9997, dot(fn, H)) * smoothstep(0.5, 0.15, length(g - c - 0.5));
-    outgoingLight += uSunColor * hit * lit * (0.25 + r.z) * 0.9 * smoothstep(40.0, 15.0, sd) * (1.0 - SNOWLESS);
+    outgoingLight += uSunColor * step(0.0, uSunDir.y) * hit * lit * (0.25 + r.z) * 0.9 * smoothstep(40.0, 15.0, sd) * (1.0 - SNOWLESS);
+    if (uHeadColor.r > 0.0) {
+      vec3 hl, he = headLight(vWP, hl);
+      hit = smoothstep(0.996, 0.9995, dot(fn, normalize(hl + normalize(cameraPosition - vWP)))) * smoothstep(0.5, 0.15, length(g - c - 0.5));
+      outgoingLight += he * hit * (0.25 + r.z) * 6.0 * smoothstep(20.0, 8.0, sd) * (1.0 - SNOWLESS);
+    }
   }
 }`;
 
@@ -409,7 +414,7 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
       .replace('ICE_TAKE', ice < 0 ? '' : `for (int i = 0; i < 8; i++) if (uHoles[i].z > 0.0 && distance(vWP.xz, uHoles[i].xy) < uHoles[i].z) discard;
         float iceShare = w[${ice}]; w[${ice}] = 0.0;`)
       .replace('ICE_SHADE', ice < 0 ? '' : ICE_FRAG),
-    final: (snowy ? SNOW_FINAL.replace('SNOWLESS', ice < 0 ? '0.0' : 'gIce') : '') + (ice < 0 ? '' : ICE_FINAL),
+    final: (snowy ? SNOW_FINAL.replaceAll('SNOWLESS', ice < 0 ? '0.0' : 'gIce') : '') + (ice < 0 ? '' : ICE_FINAL),
     uniforms: {
       ...(ice < 0 ? {} : mirror), uHoles: { value: holes }, uSatReflectance: { value: backdrop?.meta.reflectance ? 1 : 0 },
       uTColor: { value: color }, uTNormal: { value: normal }, uTArm: { value: arm }, uSplat: { value: splatTex },

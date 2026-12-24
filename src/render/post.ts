@@ -32,7 +32,7 @@ void main() {
   c = mix(c, texture2D(tBloom, vUv).rgb, 0.035);
   vec2 q = vUv - 0.5;
   c *= 1.0 - dot(q, q) * 0.38;
-  c = filmCurve(c * uExposure);
+  c = develop(c, uExposure);
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
   float g = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453);

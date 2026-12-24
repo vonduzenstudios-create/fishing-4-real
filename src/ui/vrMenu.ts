@@ -158,9 +158,10 @@ export class VRMenu {
       text(`Day ${p.profile.day}`, 40, 246, 54, INK, 600);
       text(n ? `${n} fish in the net, worth ${p.catchValue} credits.` : 'Your net is empty.', 40, 306, 30, DIM);
       button(n ? 'Sell the catch and sleep' : 'Sleep until dawn', 40, 346, 420, 74, () => {
-        const r = p.endDay(); game.env.hour = 6.1; game.env.apply(); game.sky.bakeNow();
+        const r = p.endDay(); game.env.wake(p.profile.day);
         return r.fish ? `Sold for ${r.credits} credits. It is dawn.` : 'It is dawn.';
       });
+      if (game.env.dusk !== null) button('Rest until dark', 480, 346, 340, 74, () => { game.env.waitForDark(); return 'Press the right stick for your headlamp.'; });
       p.profile.catch.slice(-8).forEach((f, i) => text(`${kg(f.weight)}   ${species.get(f.speciesId)?.name ?? ''}   ${f.credits} credits`, 40, 490 + i * 44, 27, DIM));
     }
     this.texture.needsUpdate = true;

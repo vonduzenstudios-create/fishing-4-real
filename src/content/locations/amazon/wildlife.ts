@@ -6,7 +6,7 @@ import { dolphin, egret, fireflies, macaw, morphos } from './creatures';
 import { DECK, dry, forest, open } from './shape';
 
 /** 0 by day, 1 at night. */
-const dark = () => smoothstep(0.02, -0.1, G.uSunDir.value.y);
+const dark = () => smoothstep(0.02, -0.1, G.sun.value.y);
 
 export function buildWildlife(ctx: BuildContext) {
   macaws(ctx); boto(ctx); fisher(ctx); butterflies(ctx); lights(ctx);
