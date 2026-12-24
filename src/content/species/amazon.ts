@@ -1,0 +1,110 @@
+import type { SpeciesDef } from '../types';
+
+/** Fish of the flooded forest: warm, black water full of fruit, insects and smaller fish. */
+const amazon: SpeciesDef[] = [
+  {
+    id: 'peacock-bass', name: 'Speckled peacock bass', latin: 'Cichla temensis',
+    weight: { common: 1.9, trophy: 6.5, record: 13.2 }, lengthK: 0.375,
+    look: {
+      form: 'perch', depth: 0.29, width: 0.145, snout: 0.6, tailFork: 0.05, tail: 'round', jaw: 0.55, mouth: 0.13, back: '#4a5524', flank: '#a89a45', belly: '#e6d58a', finColor: '#4a6b66', finColors: { pelvic: '#c8552a', anal: '#b8603a', tail: '#6f6a3c' }, shine: 0.45, adipose: false, scales: 85, eye: { size: 0.042, color: '#c0341c' },
+      outline: [[0, 0.03, 0.03], [0.1, 0.27, 0.25], [0.2, 0.5, 0.4], [0.27, 0.62, 0.45], [0.36, 0.56, 0.47], [0.5, 0.5, 0.44], [0.65, 0.4, 0.34], [0.78, 0.26, 0.23], [0.87, 0.19, 0.18]],
+      marks: [{ type: 'patch', at: [0.2, 0.12], size: [0.22, 0.2], color: '#d8702e', strength: 0.7 }, { type: 'bars', color: '#1d2014', count: 3, width: 0.1, strength: 0.95, from: 0.33, to: 0.72, down: 0.3 }, { type: 'blotches', color: '#1f2215', size: 0.03, density: 0.35, strength: 0.6, down: 0.55 }, { type: 'eyespot', at: [0.855, 0.62], size: 0.05, color: '#12130e', ring: '#e2b83c' }],
+    },
+    depth: { min: 0.9, max: 5, column: 0.4 }, temp: { min: 25, max: 32 },
+    activity: { dawn: 1, day: 0.8, dusk: 0.95, night: 0.03 },
+    diet: { crankbait: 1, spoon: 0.95, spinner: 0.75, jig: 0.95, baitfish: 1, fly: 0.7 },
+    retrieve: { speed: 0.95, tolerance: 0.5 }, wariness: 0.25,
+    behaviour: { bite: 'slam', retrieves: { stopGo: 1.2, twitch: 1.35, steady: 1, crawl: 0.5 }, moves: { run: 1, jump: 0.7, shake: 0.7, dive: 0.4 }, mouth: 0.5, schooling: 0.35, curiosity: 0.75 },
+    fight: { power: 24, stamina: 42, speed: 4.4, jumps: 0.75, headshake: 0.8 }, value: { credits: 85, xp: 110 },
+  },
+  {
+    id: 'red-piranha', name: 'Red-bellied piranha', latin: 'Pygocentrus nattereri',
+    weight: { common: 0.55, trophy: 1.3, record: 2.4 }, lengthK: 0.31, teeth: 0.1,
+    look: {
+      form: 'deep', depth: 0.5, width: 0.16, snout: 0.05, tailFork: 0.3, jaw: 0.8, teeth: 0.6, back: '#3f494b', flank: '#8b9698', belly: '#a83a26', spots: { color: '#b9c4c2', density: 0.5, size: 0.02, from: 0.4 }, finColor: '#8a3726', finColors: { tail: '#2f3233', dorsal: '#3a4042' }, shine: 0.8, adipose: true, eye: { size: 0.062, color: '#b3301c' },
+      dorsal: [{ from: 0.45, to: 0.63, height: 0.12 }], anal: [{ from: 0.62, to: 0.84, height: 0.08 }],
+      marks: [{ type: 'patch', at: [0.24, 0.16], size: [0.3, 0.3], color: '#b43c26', strength: 0.85 }],
+    },
+    depth: { min: 0.7, max: 6, column: 0.32 }, temp: { min: 23, max: 32 },
+    activity: { dawn: 1, day: 0.9, dusk: 1, night: 0.2 },
+    diet: { cutbait: 1, baitfish: 1, worm: 0.95, spoon: 0.8, spinner: 0.8, jig: 0.65, crankbait: 0.5, insect: 0.4 },
+    retrieve: { speed: 0.75, tolerance: 0.5 }, wariness: 0.05,
+    behaviour: { bite: 'peck', moves: { shake: 1, circle: 0.6, run: 0.4 }, mouth: 0.9, schooling: 0.7, cruise: 0.45, curiosity: 0.95 },
+    fight: { power: 17, stamina: 20, speed: 3, jumps: 0.05, headshake: 1 }, value: { credits: 50, xp: 55 },
+  },
+  {
+    id: 'black-piranha', name: 'Black piranha', latin: 'Serrasalmus rhombeus',
+    weight: { common: 1, trophy: 2.4, record: 3.8 }, lengthK: 0.31, teeth: 1,
+    look: {
+      form: 'deep', depth: 0.47, width: 0.155, snout: 0.2, tailFork: 0.3, jaw: 0.75, teeth: 0.7, back: '#23292c', flank: '#59646a', belly: '#99a09c', finColor: '#26292a', shine: 0.75, adipose: true, eye: { size: 0.062, color: '#c22a18' },
+      dorsal: [{ from: 0.47, to: 0.64, height: 0.12 }], anal: [{ from: 0.62, to: 0.84, height: 0.08 }],
+      marks: [{ type: 'patch', at: [0.27, 0.55], size: [0.08, 0.2], color: '#15191b', strength: 0.5 }],
+    },
+    depth: { min: 1.5, max: 7, column: 0.75 }, temp: { min: 23, max: 32 },
+    activity: { dawn: 1, day: 0.55, dusk: 1, night: 0.45 },
+    diet: { cutbait: 1, baitfish: 1, jig: 0.8, spoon: 0.8, crankbait: 0.75, spinner: 0.5 },
+    retrieve: { speed: 0.65, tolerance: 0.4 }, wariness: 0.25,
+    behaviour: { bite: 'peck', moves: { shake: 1, dive: 0.7, bulldog: 0.6 }, mouth: 0.95, schooling: 0.1, curiosity: 0.6 },
+    fight: { power: 20, stamina: 30, speed: 3.2, jumps: 0.02, headshake: 1 }, value: { credits: 70, xp: 85 },
+  },
+  {
+    id: 'silver-arowana', name: 'Silver arowana', latin: 'Osteoglossum bicirrhosum',
+    weight: { common: 1.7, trophy: 3.6, record: 6 }, lengthK: 0.54,
+    look: {
+      form: 'arapaima', depth: 0.17, width: 0.06, snout: 0.75, tailFork: 0, tail: 'round', tailLength: 0.09, jaw: 1, mouth: 0.13, back: '#77857c', flank: '#c4cfc8', belly: '#eceee4', finColor: '#7d837c', shine: 1, adipose: false, scales: 26, scaleEdge: { color: '#c99a92', strength: 0.4, from: 0.2 }, eye: { size: 0.034, color: '#c9b05a' },
+      dorsal: [{ from: 0.6, to: 0.885, height: 0.055, shape: 'low' }], anal: [{ from: 0.5, to: 0.885, height: 0.06, shape: 'low' }], pectoral: 0.2, barbels: [{ at: 'chin', length: 0.07, color: '#8d948c' }],
+    },
+    depth: { min: 0.6, max: 4, column: 0.08 }, temp: { min: 24, max: 32 },
+    activity: { dawn: 1, day: 0.6, dusk: 1, night: 0.6 },
+    diet: { insect: 1, fly: 1, baitfish: 0.8, spinner: 0.65, spoon: 0.55, crankbait: 0.6, worm: 0.5 },
+    retrieve: { speed: 0.8, tolerance: 0.45 }, wariness: 0.5,
+    behaviour: { bite: 'slam', retrieves: { steady: 1.25, twitch: 1.2, liftDrop: 0.4 }, moves: { jump: 1, run: 0.7, shake: 0.6 }, mouth: 1, schooling: 0.2, curiosity: 0.6, cruise: 0.25 },
+    fight: { power: 14, stamina: 30, speed: 4.2, jumps: 1, headshake: 0.7 }, value: { credits: 75, xp: 100 },
+  },
+  {
+    id: 'tambaqui', name: 'Tambaqui', latin: 'Colossoma macropomum',
+    weight: { common: 5, trophy: 15, record: 32.4 }, lengthK: 0.32,
+    look: {
+      form: 'deep', depth: 0.45, width: 0.17, snout: 0.25, tailFork: 0.35, jaw: 0.1, back: '#6b6a3c', flank: '#7d7444', belly: '#211f19', finColor: '#1d1b17', shine: 0.35, adipose: true, eye: { size: 0.04, color: '#8a7436' },
+      dorsal: [{ from: 0.45, to: 0.6, height: 0.12 }], anal: [{ from: 0.66, to: 0.82, height: 0.1 }],
+      marks: [{ type: 'patch', at: [0.5, 0.1], size: [0.6, 0.35], color: '#1c1a15', strength: 0.75 }],
+    },
+    depth: { min: 1.6, max: 7, column: 0.5 }, temp: { min: 25, max: 34 },
+    activity: { dawn: 0.9, day: 0.8, dusk: 0.9, night: 0.3 },
+    // Eats the fruit and seeds that drop from the trees. Nuts and dough come closest.
+    diet: { dough: 1, eggs: 0.7, worm: 0.55, insect: 0.45, crustacean: 0.4 },
+    retrieve: { speed: 0.2, tolerance: 0.3 }, wariness: 0.6,
+    behaviour: { bite: 'inhale', retrieves: { still: 1.4 }, moves: { run: 1, circle: 0.7, bulldog: 0.6 }, mouth: 0.85, schooling: 0.45, curiosity: 0.5 },
+    fight: { power: 22, stamina: 85, speed: 3.6, jumps: 0.02, headshake: 0.4 }, value: { credits: 60, xp: 60 },
+  },
+  {
+    id: 'redtail-catfish', name: 'Redtail catfish', latin: 'Phractocephalus hemioliopterus',
+    weight: { common: 9, trophy: 28, record: 56 }, lengthK: 0.365,
+    look: {
+      form: 'catfish', depth: 0.21, width: 0.23, snout: 0.1, tailFork: 0.15, back: '#33353a', flank: '#ece2c8', belly: '#d9d2c0', finColor: '#3a3a3c', finColors: { tail: '#d0451f', dorsal: '#b8492a', pectoral: '#4a4744' }, shine: 0.2, adipose: true, eye: { size: 0.02, color: '#a88a3a' },
+      barbels: [{ at: 'lip', length: 0.38, color: '#3a3a3c' }, { at: 'chin', length: 0.2, color: '#e2dac4' }, { at: 'chin', length: 0.13, color: '#e2dac4' }],
+      marks: [{ type: 'patch', at: [0.15, 0.8], size: [0.26, 0.45], color: '#35373a', strength: 0.95 }, { type: 'blotches', color: '#1d1e20', size: 0.015, density: 0.4, strength: 0.6, down: 0.7 }],
+    },
+    depth: { min: 2, max: 9, column: 1 }, temp: { min: 22, max: 31 },
+    activity: { dawn: 0.8, day: 0.25, dusk: 1, night: 1 },
+    diet: { cutbait: 1, baitfish: 1, worm: 0.7, crustacean: 0.9, dough: 0.35, jig: 0.3 },
+    retrieve: { speed: 0.2, tolerance: 0.25 }, wariness: 0.3,
+    behaviour: { bite: 'run', retrieves: { still: 1.4, crawl: 1 }, moves: { bulldog: 1, dive: 0.9, run: 0.6 }, mouth: 0.6, schooling: 0 },
+    fight: { power: 23, stamina: 110, speed: 2.6, jumps: 0, headshake: 0.5 }, value: { credits: 45, xp: 50 },
+  },
+  {
+    id: 'arapaima', name: 'Arapaima', latin: 'Arapaima gigas',
+    weight: { common: 45, trophy: 95, record: 154 }, lengthK: 0.46,
+    look: {
+      form: 'arapaima', depth: 0.165, width: 0.15, snout: 0.45, tailFork: 0, tail: 'round', jaw: 0.5, back: '#414b40', flank: '#727d70', belly: '#c4b7a4', finColor: '#4a3531', shine: 0.45, adipose: false, scales: 30, scaleEdge: { color: '#8f2a20', strength: 0.85, from: 0.45 }, eye: { size: 0.018, color: '#b59a4a' },
+      marks: [{ type: 'patch', at: [0.82, 0.4], size: [0.3, 0.7], color: '#8e2a20', strength: 0.4 }],
+    },
+    depth: { min: 1.9, max: 8, column: 0.35 }, temp: { min: 24, max: 34 },
+    activity: { dawn: 1, day: 0.55, dusk: 0.9, night: 0.3 },
+    diet: { baitfish: 1, cutbait: 0.7, crankbait: 0.6, jig: 0.55, spoon: 0.5, fly: 0.3 },
+    retrieve: { speed: 0.45, tolerance: 0.3 }, wariness: 0.7,
+    behaviour: { bite: 'inhale', retrieves: { crawl: 1.3, stopGo: 1.1 }, moves: { run: 1, jump: 0.35, shake: 0.8, roll: 0.6 }, mouth: 1, schooling: 0.1, cruise: 0.3 },
+    fight: { power: 20, stamina: 190, speed: 4, jumps: 0.35, headshake: 0.9 }, value: { credits: 0, xp: 40 },
+  },
+];
+export default amazon;
