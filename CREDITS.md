@@ -50,6 +50,12 @@
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
 - `textures/seagrass`: drawn for this game by `tools/build_keys.mjs`
 - Barlow typeface: Jeremy Tribby, SIL Open Font License, https://github.com/jpt/barlow
+- `textures/autumn-leaves`: https://polyhaven.com/a/leaves_forest_ground
+- `textures/moss-floor`: https://polyhaven.com/a/forest_leaves_02
+- `models/mossy-rock-a.glb`: https://polyhaven.com/a/rock_moss_set_01
+- `models/mossy-rock-b.glb`: https://polyhaven.com/a/rock_moss_set_01
+- `models/mossy-rock-c.glb`: https://polyhaven.com/a/rock_moss_set_02
+- `models/fallen-log.glb`: https://polyhaven.com/a/dead_tree_trunk_02
 - `textures/leaf-litter`: https://polyhaven.com/a/dry_decay_leaves
 - `textures/dark-mud`: https://polyhaven.com/a/mud_forest
 - `textures/pale-sand`: https://polyhaven.com/a/damp_sand
@@ -79,3 +85,7 @@
 - `models/hatchet.glb`: https://polyhaven.com/a/hatchet
 - `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
 - `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`
+- `models/gamada-rock-a.glb`: https://polyhaven.com/a/namaqualand_boulder_05
+- `models/gamada-rock-b.glb`: https://polyhaven.com/a/namaqualand_boulder_04
+- `models/gamada-rock-c.glb`: https://polyhaven.com/a/namaqualand_boulder_02
+- `models/momiji-*.glb`, `katsura-gold.glb`, `autumn-bush.glb`, `sasa.glb`, `susuki.glb`, `leaf-litter.glb`: grown for this game by `tools/build_japan_plants.mjs`, with bark from https://polyhaven.com/a/trident_maple_bark (CC0)
