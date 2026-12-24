@@ -30,15 +30,40 @@ shallows, and a view worth sitting in front of.
 ## A fish
 
 Add a file in `src/content/species/`. Use real numbers: common and record weight, `lengthK` from a length-weight table
-(`length / weight^(1/3)`), depth and temperature. `look` shapes the procedural model. Fish that are not trout-shaped (catfish,
-flatfish, tarpon) may need new options in `render/fishModel.ts`: make them optional.
+(`length / weight^(1/3)`), depth and temperature.
+
+`look` shapes the model and paints its skin. `src/content/fishLook.ts` explains every field. Start with `form`, `depth`, `width` and
+the colours, then compare with photographs of a live fish and add what is missing (`marks`, `barbels`, fins, `scales`):
+
+`node tools/fish.mjs shots/fish.jpg nile-perch,nile-tilapia` (a few seconds, with `npx vite` running). `--view three|front|top|other`
+turns the fish, `--zoom 4 --u 0.1` looks closely at the head. `form:catfish` shows a plain example of a form.
 
 `activity`, `diet` and `retrieve` decide which tackle works. `tests/sim.test.ts` checks that every location has a fish that
 the tackle in the shop can catch.
 
+Its character follows from those numbers: how it bites, which retrieves it likes, how it fights. Say more in the optional
+`behaviour` where the real fish is known for something, and leave out the rest:
+
+- `bite`: `slam`, `inhale`, `peck` (taps first), `run` (swims off with the bait, wait before you strike) or `lift`
+- `retrieves`: `steady`, `stopGo`, `twitch`, `liftDrop`, `crawl`, `still`. 1 is neutral, 1.4 a favourite
+- `moves`: `run`, `dive`, `bulldog`, `shake`, `jump`, `roll`, `circle`, `charge`, each 0..1. A tarpon has `jump: 1`
+- `mouth`: 0 soft (the hook tears out) .. 1 bony (a weak strike does not go in)
+- `schooling`, `curiosity` (comes to a splash), and `cruise` in m/s for fish that patrol a lake or the sea
+
 ## Tackle and weather
 
 Add a file in `src/content/tackle/` or `src/content/weather/`. Forces are in newtons (1 kg of drag is 9.81 N), masses in kg.
+
+The shop, the menu in the headset, the jobs and the advice for each place all read the same lists, so new tackle and new
+locations show up in them on their own. Some rules:
+
+- `price: 0` means that everyone has it and that it never runs out. Give everything else a price. Lures, floats, hooks and
+  leaders are lost when the line breaks, a bait is gone after a bite, and rods and reels wear down.
+- `unlockLevel` belongs to tackle. A location's `unlockLevel` is only a hint in the menu: every place stays open.
+- `src/sim/rig.ts` combines the parts on the rod. Hook sizes: 10 is small, 1 is medium, -4 stands for 4/0.
+- A rod or lure with `ice: true` is only offered where people fish through the ice.
+- Give a species with sharp teeth `teeth` (0..1). It bites through every leader that is not wire. (`look.teeth` only draws them.)
+- `value.credits: 0` protects a species: it cannot be kept.
 
 ## Animal sounds
 

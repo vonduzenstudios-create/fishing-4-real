@@ -9,7 +9,7 @@
 | `src/content/tackle/*.ts` | Rods, reels, lines, lures, float rigs | `content/types` |
 | `src/content/weather/*.ts` | Weather states, one file per climate | `content/types` |
 | `src/sim/` | Rules: tether physics, fish behaviour, appeal, session | `content`, `core` |
-| `src/progression/` | Experience, money, saves | `content`, `core`, `sim/types` |
+| `src/progression/` | Experience, money, stock and wear of tackle, jobs, goals, advice, saves | `content`, `core`, `sim` |
 | `src/render/` | Sky, water, terrain, plants, fish, tackle, post | `core`, `content/types` |
 | `src/input/`, `src/audio/`, `src/ui/` | Controls, sound, menus | anything |
 | `src/game.ts` | Puts the parts together and runs the frame | everything |
@@ -28,9 +28,9 @@ These do not touch the same files:
 - **Species** files, as long as each thread uses its own file name
 - **Tackle** and **weather** files
 - **Progression and shop** (`src/progression`, `src/ui`)
-- **Fish behaviour and fight** (`src/sim/fish.ts`, `src/sim/appeal.ts`)
+- **Fish behaviour and fight** (`src/sim/fish.ts`, `fight.ts`, `appeal.ts`, `retrieve.ts`, `temper.ts`)
 - **Sound** (`src/audio`)
-- **Fish models** (`src/render/fishModel.ts`)
+- **Fish models** (`src/render/fishModel.ts`, `fishShape.ts`, `fishSkin.ts`, `src/content/fishLook.ts`)
 
 These are shared, so give each to one thread at a time: `src/render/water.ts`, `src/render/surface.ts`, `src/render/sky.ts`,
 `src/render/terrain.ts`, `src/render/scatter.ts`, `src/game.ts`, `src/sim/session.ts`, `src/input/controls.ts`, `src/content/types.ts`.
@@ -54,6 +54,14 @@ Metres. +x is east, -z is north, the water surface is y = 0. The player starts n
 
 WebXR owns layers 1 and 2. An object that should show under water or in reflections must enable `LAYER_REFRACT` or
 `LAYER_REFLECT`.
+
+## A fish
+
+`temper.ts` works out the character of a species. Each `Fish` watches the lure with its own `LureWatch` (`retrieve.ts`), which
+knows only the path of the lure, so anything a player does with the rod counts. `appeal()` turns that into how much the fish
+wants it. Interest builds from there: `hold`, `follow`, `peck` (bait only), `strike`, `mouth`. A fish that was fooled or that
+turned away is harder to fool with the same kind of lure for some minutes. `Session` only asks: does it take, how does it pull,
+how good was the strike. After the strike a `Fight` picks the moves, spends the stamina and decides if the hook holds.
 
 ## Light
 

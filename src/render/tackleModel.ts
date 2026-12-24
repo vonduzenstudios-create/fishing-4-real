@@ -1,10 +1,13 @@
 import * as THREE from 'three';
-import type { FloatRigDef, LureDef, ReelDef, RodDef } from '../content/types';
+import { tackle } from '../content/registry';
+import type { BaitDef, BaitKind, FloatRigDef, LureDef, ReelDef, RodDef } from '../content/types';
 import type { Tether } from '../sim/tether';
+import { baitModel, frogLure, popperLure, sinkerModel, softLure } from './baitModel';
 import { LAYER_REFLECT, LAYER_REFRACT } from './globals';
 import { mergeStatic } from './merge';
 import { surface } from './surface';
-import { lerp } from '../core/math';
+import { gape } from '../sim/rig';
+import { clamp, lerp } from '../core/math';
 
 const std = (p: THREE.MeshPhysicalMaterialParameters) => surface(new THREE.MeshPhysicalMaterial(p), { shore: true });
 const SEG = 40, SIDES = 10;
@@ -22,8 +25,14 @@ export class RodModel {
   private rings: THREE.Group[] = [];
   private pos: Float32Array; private nor: Float32Array;
   private guideT: number[] = [];
+  /** Thickness of the blank, 1 = a light rod. */
+  private thick = 1;
+  /** Size of the reel, 1 = a 2500. */
+  private reach = 1;
 
-  constructor(private rod: RodDef, _reel: ReelDef) {
+  constructor(private rod: RodDef, reelDef: ReelDef) {
+    const size = reelDef.size ?? 1, short = clamp((rod.length - 0.5) / 1.2, 0.35, 1);
+    this.thick = 0.8 * Math.pow(rod.maxLoad / 60, 0.18) + 0.2; this.reach = size;
     const g = new THREE.BufferGeometry(), idx: number[] = [], n = (SEG + 1) * (SIDES + 1);
     this.pos = new Float32Array(n * 3); this.nor = new Float32Array(n * 3);
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3));
@@ -34,13 +43,15 @@ export class RodModel {
     this.group.add(this.blank, this.seat);
     const metal = std({ color: '#c8ccd0', metalness: 1, roughness: 0.22 });
     const thread = std({ color: '#7d1f1b', roughness: 0.4, clearcoat: 1 });
-    for (let i = 0; i < 8; i++) {
-      const t = 1 - Math.pow(1 - i / 7, 1.0) * 0.72, r = lerp(0.0125, 0.0028, Math.pow(i / 7, 0.6));
+    // Short ice rods have few and small guides.
+    const last = Math.round(clamp(rod.length * 3.4, 3, 9));
+    for (let i = 0; i <= last; i++) {
+      const t = 1 - (1 - i / last) * (rod.length < 1.2 ? 0.55 : 0.72), r = lerp(0.0125 * (rod.length < 1.2 ? 0.55 : 0.6 + 0.4 * size), 0.0028, Math.pow(i / last, 0.6));
       this.guideT.push(t); this.guides.push(new THREE.Vector3());
       const ring = new THREE.Group(), loop = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0007 + r * 0.06, 8, 20), metal); loop.castShadow = true; ring.add(loop);
       const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.0005, 0.0007, r * 1.4, 6), metal);
       foot.position.y = r * 1.55; ring.add(foot);
-      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.0022 + (1 - t) * 0.0045, 0.0022 + (1 - t) * 0.0045, 0.016, 10), thread);
+      const wrap = new THREE.Mesh(new THREE.CylinderGeometry((0.0022 + (1 - t) * 0.0045) * this.thick, (0.0022 + (1 - t) * 0.0045) * this.thick, 0.016, 10), thread);
       wrap.rotation.x = Math.PI / 2; wrap.position.y = r * 2.2; ring.add(wrap);
       mergeStatic(ring);
       ring.userData.r = r;
@@ -49,12 +60,13 @@ export class RodModel {
     // Grip.
     const cork = corkMaterial(), black = std({ color: '#101214', roughness: 0.45 }), dark = std({ color: '#2a2e33', metalness: 0.8, roughness: 0.35, clearcoat: 0.6 });
     const lathe = (pts: [number, number][], m: THREE.Material) => { const o = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 28), m); o.castShadow = o.receiveShadow = true; this.seat.add(o); return o; };
-    lathe([[0, -0.3], [0.012, -0.3], [0.0145, -0.29], [0.0145, -0.27], [0.0125, -0.255], [0.0118, -0.16], [0.0125, -0.07]], cork);
+    const butt = 0.07 + 0.23 * short * (rod.length > 3 ? 1.25 : 1);
+    lathe([[0, -butt], [0.012, -butt], [0.0145, -butt + 0.01], [0.0145, -butt + 0.03], [0.0125, -butt + 0.04], [0.0118, -lerp(0.07, butt, 0.4)], [0.0125, -0.07]], cork);
     lathe([[0.0125, -0.07], [0.0128, -0.068], [0.0128, 0.055], [0.0115, 0.06]], black);
-    lathe([[0.0115, 0.06], [0.0138, 0.066], [0.0135, 0.09], [0.0115, 0.15], [0.0075, 0.165], [0.005, 0.166]], cork);
+    lathe([[0.0115, 0.06], [0.0138, 0.066], [0.0135, 0.09], [0.0115, 0.09 + 0.06 * short], [0.0075, 0.09 + 0.075 * short], [0.005, 0.091 + 0.075 * short]], cork);
     lathe([[0.0131, -0.07], [0.0146, -0.066], [0.0146, -0.052], [0.0131, -0.048]], metal);
     // Reel, below the rod.
-    const reel = new THREE.Group(); this.seat.add(reel);
+    const reel = new THREE.Group(); reel.scale.setScalar(size); reel.position.z = 0.0145 * (1 - size); this.seat.add(reel);
     const box = (w: number, h: number, d: number, m: THREE.Material, r = 0.4) => new THREE.Mesh(roundBox(w, h, d, r), m);
     const foot = box(0.011, 0.062, 0.005, dark); foot.position.z = 0.0145; reel.add(foot);
     const stem = box(0.009, 0.014, 0.05, dark); stem.position.set(0, -0.004, 0.038); stem.rotation.x = 0.22; reel.add(stem);
@@ -90,7 +102,7 @@ export class RodModel {
       const u = Math.pow(i / SEG, 0.9) * 0.95 + 0.05;
       this.at(t, u, c); this.at(t, u + 0.01, next); this.tan.subVectors(next, c).normalize();
       this.side.crossVectors(this.tan, down).normalize(); this.up.crossVectors(this.side, this.tan);
-      const r = lerp(0.0052, 0.0009, Math.pow(u, 0.85));
+      const r = lerp(0.0052, 0.0009, Math.pow(u, 0.85)) * this.thick;
       for (let j = 0; j <= SIDES; j++) {
         const a = (j / SIDES) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), k = (i * (SIDES + 1) + j) * 3;
         const nx = this.side.x * x + this.up.x * y, ny = this.side.y * x + this.up.y * y, nz = this.side.z * x + this.up.z * y;
@@ -117,7 +129,7 @@ export class RodModel {
     this.seat.quaternion.setFromRotationMatrix(m);
     this.handle.rotation.x = turns * Math.PI * 2;
     this.rotor.rotation.y = turns * Math.PI * 2 * 5.2;
-    this.spool.set(0, 0.06, 0.055).applyQuaternion(this.seat.quaternion).add(this.seat.position);
+    this.spool.set(0, 0.06 * this.reach, 0.0145 + 0.0405 * this.reach).applyQuaternion(this.seat.quaternion).add(this.seat.position);
   }
 }
 
@@ -198,22 +210,31 @@ export class LineModel {
   }
 }
 
+const LOOKS: Partial<Record<BaitKind, BaitDef['look']>> = { worm: 'worm', eggs: 'eggs', insect: 'insect', fly: 'fly', baitfish: 'fish', cutbait: 'chunk', dough: 'dough', crustacean: 'shrimp' };
+
 /** Lures at real size. Nose towards +y, which is where the line is tied. */
 export class LureModel {
   readonly group = new THREE.Group();
   /** Part that hangs from a float. */
   readonly bait = new THREE.Group();
   private spin: THREE.Object3D | null = null;
+  private lead = false;
   constructor(def: LureDef | FloatRigDef) {
     const metal = std({ color: '#d4d7da', metalness: 1, roughness: 0.2 }), paintM = std({ color: def.color, roughness: 0.3, clearcoat: 1, metalness: def.type === 'lure' && def.flash > 0.8 ? 0.9 : 0 });
+    this.lead = def.type === 'floatRig' && def.rig === 'bottom';
     const g = this.group, L = def.size;
-    const hook = (s: number, y: number, to: THREE.Group, n = 3) => { for (let i = 0; i < n; i++) { const c = new THREE.Mesh(new THREE.TorusGeometry(s, 0.00045, 6, 16, Math.PI * 1.15), metal); c.position.y = y; const p = new THREE.Group(); p.rotation.y = (i / n) * 6.283; c.position.x = s; c.rotation.z = Math.PI * 0.95; p.add(c); to.add(p); } };
+    // Hooks as large as their size number says, compared with the model they were drawn for.
+    const G = gape(def.hook) / 2000;
+    const hook = (s: number, y: number, to: THREE.Group, n = 3) => { s = G * (n === 1 ? 1.15 : 0.85) + s * 0.1; for (let i = 0; i < n; i++) { const c = new THREE.Mesh(new THREE.TorusGeometry(s, 0.00045, 6, 16, Math.PI * 1.15), metal); c.position.y = y; const p = new THREE.Group(); p.rotation.y = (i / n) * 6.283; c.position.x = s; c.rotation.z = Math.PI * 0.95; p.add(c); to.add(p); } };
     if (def.type === 'floatRig') {
-      const top = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 20, 14, 0, 6.3, 0, 1.6), paintM), low = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 20, 14, 0, 6.3, 1.5, 1.7), std({ color: '#f2efe6', roughness: 0.3, clearcoat: 1 }));
-      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.0013, 0.0013, 0.05, 8), paintM); stick.position.y = 0.014;
-      g.add(top, low, stick); g.scale.setScalar(1.5);
-      if (def.kind === 'worm') { const c = new THREE.CatmullRomCurve3([0, 1, 2, 3, 4].map((i) => new THREE.Vector3(Math.sin(i * 1.9) * 0.008, -i * 0.012, Math.cos(i * 1.4) * 0.007))); this.bait.add(new THREE.Mesh(new THREE.TubeGeometry(c, 30, 0.0024, 8), std({ color: '#8d4a3f', roughness: 0.35, clearcoat: 0.6 }))); }
-      else for (let i = 0; i < 5; i++) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 14, 10), std({ color: '#ee6a24', roughness: 0.15, clearcoat: 1 })); e.position.set(Math.sin(i * 2.4) * 0.005, -0.004 * i, Math.cos(i * 2.4) * 0.005); this.bait.add(e); }
+      if (def.rig === 'bottom') g.add(sinkerModel(def.mass, std));
+      else {
+        const top = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 20, 14, 0, 6.3, 0, 1.6), paintM), low = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 20, 14, 0, 6.3, 1.5, 1.7), std({ color: '#f2efe6', roughness: 0.3, clearcoat: 1 }));
+        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.0013, 0.0013, 0.05, 8), paintM); stick.position.y = 0.014;
+        g.add(top, low, stick); g.scale.setScalar(1.5 * Math.cbrt(def.mass / 0.009));
+      }
+      const b = [...tackle.values()].find((t): t is BaitDef => t.type === 'bait' && t.kind === def.kind && t.size === def.size);
+      this.bait.add(baitModel(b?.look ?? LOOKS[def.kind] ?? 'worm', def.size, b?.color ?? '#8d4a3f', std));
       hook(0.004, -0.006, this.bait, 1);
     } else if (def.look === 'spinner') {
       const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.0005, 0.0005, L, 6), metal); g.add(wire);
@@ -226,8 +247,14 @@ export class LureModel {
       const s = new THREE.Mesh(new THREE.LatheGeometry(Array.from({ length: 15 }, (_, i) => { const t = i / 14; return new THREE.Vector2(L * 0.095 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.75) + 1e-4, (0.5 - t) * L); }), 20), paintM); s.scale.z = 1.35; g.add(s);
       const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.001, 20), std({ color: '#eef4f6', transparent: true, opacity: 0.45, roughness: 0.05 })); lip.position.set(0, L * 0.47, -0.008); lip.rotation.x = 0.9; g.add(lip);
       const h1 = new THREE.Group(); h1.position.set(0, 0, -L * 0.13); hook(0.0045, 0, h1); g.add(h1); hook(0.0045, -L * 0.56, g);
+    } else if (def.look === 'popper') {
+      g.add(popperLure(L, paintM, std)); const h1 = new THREE.Group(); h1.position.set(0, 0, -L * 0.1); hook(0.0045, 0, h1); g.add(h1); hook(0.0045, -L * 0.56, g);
+    } else if (def.look === 'frog') {
+      g.add(frogLure(L, def.color, std)); const h1 = new THREE.Group(); h1.position.set(0, -L * 0.12, L * 0.1); hook(0.006, 0, h1, 2); g.add(h1);
+    } else if (def.look === 'soft') {
+      g.add(softLure(L, def.color, std)); const h1 = new THREE.Group(); h1.position.set(0, L * 0.1, -L * 0.06); hook(0.006, 0, h1, 1); g.add(h1);
     } else {
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 18, 12), std({ color: '#c23b2e', roughness: 0.25, clearcoat: 1 })); head.position.y = L * 0.3; g.add(head);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.0055 * Math.cbrt(def.mass / 0.01), 18, 12), std({ color: '#c23b2e', roughness: 0.25, clearcoat: 1 })); head.position.y = L * 0.3; g.add(head);
       const hair = std({ color: def.color, roughness: 0.8, side: THREE.DoubleSide });
       for (let i = 0; i < 46; i++) { const h = new THREE.Mesh(new THREE.ConeGeometry(0.0006, L * (0.6 + Math.random() * 0.35), 4), hair); const a = i * 2.4, r = 0.0035 * Math.random(); h.position.set(Math.cos(a) * r, -L * 0.1, Math.sin(a) * r); h.rotation.set(Math.PI + Math.sin(a) * 0.1, 0, Math.cos(a) * 0.1); g.add(h); }
       hook(0.007, -L * 0.3, g, 1);
@@ -239,7 +266,7 @@ export class LureModel {
   update(pos: THREE.Vector3, hook: THREE.Vector3, toTip: THREE.Vector3, speed: number, inWater: boolean, dt: number, time: number) {
     this.group.position.copy(pos);
     const floating = this.bait.children.length > 0;
-    const dir = floating && inWater ? this.y.clone().addScaledVector(toTip.clone().setY(0), 0.25).normalize() : toTip.clone().addScaledVector(this.y, 0.15).normalize();
+    const dir = floating && inWater && !this.lead ? this.y.clone().addScaledVector(toTip.clone().setY(0), 0.25).normalize() : toTip.clone().addScaledVector(this.y, 0.15).normalize();
     this.q.setFromUnitVectors(this.y, dir);
     this.group.quaternion.slerp(this.q, Math.min(1, dt * 9));
     if (!floating) this.group.rotateZ(Math.sin(time * 26) * Math.min(speed, 1.2) * 0.12);

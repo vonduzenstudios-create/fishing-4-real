@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { WaterParams } from '../render/water';
 import type { Rng } from '../core/math';
+import type { FishLook } from './fishLook';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Contracts between the engine and the content. Content lives in one file (or folder) per item and is found on its own:
@@ -97,6 +98,8 @@ export interface BuildContext {
   sound(id: string, x: number, y: number, z: number, gain?: number): void;
 }
 
+export type { FishLook };
+
 export interface SpeciesDef {
   id: string;
   name: string;
@@ -124,20 +127,34 @@ export interface SpeciesDef {
   fight: { /** Pull in newtons per kg^(2/3). */ power: number; stamina: number; /** m/s */ speed: number; jumps: number; headshake: number };
   /** Price per kg and experience per kg. */
   value: { credits: number; xp: number };
+  /** How it bites, moves and fights. What is left out is worked out from the numbers above. */
+  behaviour?: FishBehaviour;
 }
 
-export interface FishLook {
-  depth: number; // body height / length
-  width: number;
-  snout: number; // 0 blunt .. 1 pointed
-  tailFork: number; // 0 square .. 1 deep fork
-  back: string; flank: string; belly: string; // colours
-  spots?: { color: string; density: number; size: number; halo?: string };
-  stripe?: { color: string; width: number; strength: number };
-  finColor: string;
-  leadingEdge?: string; // white leading edge of a char's fins
-  shine: number; // 0..1
-  adipose: boolean;
+/** How a lure can be moved. Fish judge what they see, so these are recognised from its path through the water. */
+export type RetrieveStyle = 'steady' | 'stopGo' | 'twitch' | 'liftDrop' | 'crawl' | 'still';
+/**
+ * slam: hits hard and turns. inhale: sucks it in quietly. peck: taps several times first.
+ * run: picks the bait up and swims off with it, so give it time. lift: picks it up from the bed, and the float rises.
+ */
+export type BiteStyle = 'slam' | 'inhale' | 'peck' | 'run' | 'lift';
+/** bulldog: heavy thumps near the bed. charge: swims at the angler, so the line goes slack. */
+export type FightMove = 'run' | 'dive' | 'bulldog' | 'shake' | 'jump' | 'roll' | 'circle' | 'charge';
+
+export interface FishBehaviour {
+  bite?: BiteStyle;
+  /** Liking for each retrieve. 1 = neutral, 1.4 = favourite, 0.3 = ignores it. */
+  retrieves?: Partial<Record<RetrieveStyle, number>>;
+  /** How often it uses each move in a fight. 0 = never, 1 = its main weapon. */
+  moves?: Partial<Record<FightMove, number>>;
+  /** 0 = soft, the hook tears out under hard pressure. 1 = bony, a weak strike does not go in. */
+  mouth?: number;
+  /** 0 = loner, 1 = tight schools that feed and flee together. */
+  schooling?: number;
+  /** Comes to look at a splash instead of fleeing, 0..1. */
+  curiosity?: number;
+  /** Speed at which it patrols instead of holding one place, m/s. For lakes and the sea. */
+  cruise?: number;
 }
 
 export type BaitKind = 'spinner' | 'spoon' | 'crankbait' | 'jig' | 'fly' | 'worm' | 'eggs' | 'insect' | 'baitfish' | 'dough' | 'cutbait' | 'crustacean';
@@ -148,7 +165,7 @@ interface TackleBase { id: string; name: string; price: number; unlockLevel: num
 export interface RodDef extends TackleBase { type: 'rod'; /** For the shop. */ use?: string; /** For fishing through a hole in the ice. */ ice?: true; length: number; /** Newtons per metre at the tip. */ stiffness: number; /** Newtons before it breaks. */ maxLoad: number; castWeight: [number, number]; /** 1 = bends all along, 4 = only at the tip. */ action: number; color: string }
 export interface ReelDef extends TackleBase { type: 'reel'; /** Metres of line per turn of the handle. */ retrieve: number; /** Maximum drag in newtons. */ maxDrag: number; /** Metres of line of `spoolFor` mm. Thicker line takes more room. */ capacity: number; /** Line diameter in mm that `capacity` is given for. Leave out if every line fits. */ spoolFor?: number; /** Size of the model, 1 = a 2500. */ size?: number }
 export interface LineDef extends TackleBase { type: 'line'; /** Breaking load in newtons. */ strength: number; /** Millimetres. */ diameter: number; stretch: number; visibility: number; color: string; /** Metres on a new spool. */ metres?: number; material?: 'mono' | 'fluoro' | 'braid' }
-export interface LureDef extends TackleBase { type: 'lure'; kind: BaitKind; /** kg */ mass: number; /** Sink rate in m/s, negative floats. */ sink: number; /** Depth it dives to when pulled, metres. */ dive: number; size: number; flash: number; /** Hook size: 10 is small, 1 is medium, -4 stands for 4/0. */ hook: number; look: 'spinner' | 'spoon' | 'crankbait' | 'jig' | 'soft' | 'popper'; ice?: true; color: string }
+export interface LureDef extends TackleBase { type: 'lure'; kind: BaitKind; /** kg */ mass: number; /** Sink rate in m/s, negative floats. */ sink: number; /** Depth it dives to when pulled, metres. */ dive: number; size: number; flash: number; /** Hook size: 10 is small, 1 is medium, -4 stands for 4/0. */ hook: number; look: 'spinner' | 'spoon' | 'crankbait' | 'jig' | 'soft' | 'popper' | 'frog'; ice?: true; color: string }
 /** Carries bait: below a float, or on the bed behind a sinker. A bait and a hook from the loadout replace its own. */
 export interface FloatRigDef extends TackleBase { type: 'floatRig'; kind: BaitKind; mass: number; /** Metres between the float or sinker and the hook. */ leader: number; size: number; hook: number; color: string; rig?: 'float' | 'bottom'; /** Sink rate in m/s of a bottom rig. */ sink?: number }
 /** Bait comes in packs. `count` is the number in one. */
