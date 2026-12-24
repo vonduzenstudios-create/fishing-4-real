@@ -28,7 +28,7 @@ const collarMaterial = () => surface(new THREE.MeshStandardMaterial({ color: '#e
     float fa = smoothstep(0.012, 0.003, px), fb = smoothstep(0.004, 0.001, px);
     // A few large pieces lie in a mush of small ones.
     float big = step(0.55, a.z);
-    vec2 tilt = a.xy * (0.35 + 0.65 * big) * fa + b.xy * (1.0 - 0.7 * big) * fb;
+    vec2 tilt = a.xy * (0.3 + 0.35 * big) * fa + b.xy * (1.0 - 0.7 * big) * fb;
     normal = normalize(normal + (viewMatrix * vec4(tilt.x, 0.0, tilt.y, 0.0)).xyz);
     diffuseColor.rgb *= mix(0.93, (0.86 + 0.14 * a.z) * mix(1.0, mix(0.7, 1.0, a.w), big), fa) * mix(0.95, (0.88 + 0.14 * b.z) * mix(1.0, mix(0.82, 1.0, b.w), 1.0 - big), fb);
     roughnessFactor = mix(roughnessFactor, 0.25 + 0.5 * a.z, fa);

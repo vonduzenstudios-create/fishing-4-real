@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { locations, species } from '../src/content/registry';
 import { EventBus } from '../src/core/events';
 import { IceSheet } from '../src/sim/ice';
+import { IceStance } from '../src/input/iceStance';
 import { reelTurns, REEL_DEFAULT } from '../src/input/reel';
-import { Session, type AnglerInput } from '../src/sim/session';
+import { HOLE_REACH, Session, type AnglerInput } from '../src/sim/session';
 
 const loc = locations.get('chelatna-ice')!;
 /** An angler beside a hole, with the tip of the rod over it. `lift` raises the tip in metres. */
@@ -94,3 +95,16 @@ it('a beginner catches something through the ice', () => {
   const firsts = runs.map((r) => r.first || 9999).sort((a, b) => a - b);
   expect(firsts[2]).toBeLessThan(240);
 }, 60000);
+
+describe('holding the rod over a hole', () => {
+  it('keeps the tip over the hole while the player looks around', () => {
+    const { ice } = camp(), feet = new Vector3(0, ice.top, 0), stance = new IceStance(), h = ice.nearest(0, 0)!;
+    const base = new Vector3(), axis = new Vector3();
+    const hold = (yaw: number) => { for (let i = 0; i < 90; i++) { base.set(0.27, 1.3, -0.5); axis.set(0, 0.5, -0.8).normalize(); stance.update(1 / 60, ice, feet, yaw, 0.7, 0.15, base, axis); } return base.clone().addScaledVector(axis, 0.7); };
+    const straight = hold(0), aside = hold(0.9);
+    expect(Math.hypot(straight.x - h.x, straight.z - h.z)).toBeLessThan(HOLE_REACH);
+    expect(straight.distanceTo(aside)).toBeLessThan(0.02);
+    hold(Math.PI);
+    expect(stance.weight).toBeLessThan(0.05);
+  });
+});

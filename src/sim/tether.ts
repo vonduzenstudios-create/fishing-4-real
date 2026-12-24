@@ -74,6 +74,8 @@ export class Tether {
     return true;
   }
   private rim = 0;
+  /** The point where the line goes over the edge of the ice, or null when it runs straight. */
+  get bend(): Vector3 | null { return this.through() ? this.eye : null; }
 
   reset(lineOut: number) {
     this.tip.copy(this.base).addScaledVector(this.axis, this.rod.length);

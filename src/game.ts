@@ -238,7 +238,7 @@ export class Game {
     const light = new THREE.Color().copy(G.uAmbient.value).multiplyScalar(0.7).add(new THREE.Color().copy(G.uSunColor.value).multiplyScalar(0.16));
     const float = s.terminal.type === 'floatRig';
     const landed = s.phase === 'landed';
-    this.line.update(this.rod, t.tip, t.pos, t.slack, float && !s.hooked ? s.hook : null, (x, z) => this.ground(x, z), light);
+    this.line.update(this.rod, t.tip, t.pos, t.slack, float && !s.hooked ? s.hook : null, (x, z) => this.ground(x, z), light, t.bend);
     this.lure.update(t.pos, s.hook, new THREE.Vector3().subVectors(t.tip, t.pos).normalize(), t.vel.length(), t.inWater, dt, this.time);
     this.lure.group.visible = !landed;
 
@@ -258,8 +258,10 @@ export class Game {
 
     // Fish: only the nearest ones need a model.
     const eye = cam.getWorldPosition(new THREE.Vector3());
+    // Under the ice they can only be seen through a hole.
+    const opening = this.ice?.nearest(eye.x, eye.z, 4);
     s.fish.forEach((f, i) => {
-      const show = f === s.hooked || f.pos.distanceToSquared(eye) < 18 * 18;
+      const show = f === s.hooked || (opening ? Math.hypot(f.pos.x - opening.x, f.pos.z - opening.z) < 1.2 - f.pos.y * 0.5 : !this.ice && f.pos.distanceToSquared(eye) < 18 * 18);
       let e = this.fishModels.get(i);
       if (e && e.id !== f.species.id) { this.scene.remove(e.model.group); this.fishModels.delete(i); e = undefined; }
       if (!e && show) { e = { model: new FishModel(f.species), id: f.species.id }; this.fishModels.set(i, e); this.scene.add(e.model.group); }

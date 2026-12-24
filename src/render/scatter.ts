@@ -20,7 +20,7 @@ interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMat
 const CROWN_NORMAL = 'objectNormal = normalize(vec3(position.x, 0.45 * length(position.xz) + 0.15, position.z) + objectNormal * 0.35);';
 
 /** Snow that lies on whatever looks up. `n.y` is 1 for a level surface. */
-const SNOW = 'smoothstep(0.25, 0.75, n.y + (lump - 0.5) * 1.1)';
+const SNOW = 'smoothstep(0.3, 0.6, n.y + (lump - 0.5) * 1.3)';
 const snowOn = (amount: number) => (amount > 0 ? `{ vec3 n = inverseTransformDirection(normal, viewMatrix);
   float lump = texture2D(uNoise2, vWP.xz / 1.9 + vWP.y * 0.23).r * 0.6 + texture2D(uNoise2, vWP.zx / 0.47 - vWP.y * 0.61).g * 0.4;
   float s = ${SNOW} * ${amount.toFixed(3)};
@@ -105,11 +105,11 @@ class Impostor {
       }
       rt.scissorTest = false;
     };
-    // The clear colour bleeds into the mip chain at the edges, so use the tone of dark foliage.
-    renderer.setClearColor(new THREE.Color(0.18, 0.21, 0.14), 0);
+    // Empty texels hold nothing at all. The mip chain then holds colour times cover, and the shader divides by the cover, so
+    // that nothing bleeds into the edges.
+    renderer.setClearColor(new THREE.Color(0, 0, 0), 0);
     swap(`${snow > 0 ? `vec3 n = normalize(vN); float lump = 0.5 + 0.25 * (sin(vP.x * 9.1 + vP.y * 5.3) + sin(vP.z * 8.3 - vP.y * 7.1)); col = mix(col, vec3(0.84, 0.87, 0.9), ${SNOW} * ${snow.toFixed(3)});` : ''} gl_FragColor = vec4(sqrt(col), 1.0);`); shoot(this.color);
     renderer.autoClear = auto;
-    renderer.setClearColor(new THREE.Color(0.5, 0.75, 0.5), 0);
     swap('vec3 n = normalize(vN); if (n.y < -0.2) n = -n; gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);'); shoot(this.normal);
     renderer.autoClear = auto; renderer.setRenderTarget(old); renderer.setClearColor(oldC, oldA);
   }
@@ -148,10 +148,14 @@ class Impostor {
           vec4 c = mix(texture2D(uC, u0), texture2D(uC, u1), b);
           float cut = clamp((c.a - 0.38) / max(fwidth(c.a), 1e-3) + 0.5, 0.0, 1.0);
           if (cut < 0.02) discard;
-          vec3 n = mix(texture2D(uN, u0), texture2D(uN, u1), b).xyz * 2.0 - 1.0;
+          c.rgb /= c.a;
+          vec4 nm = mix(texture2D(uN, u0), texture2D(uN, u1), b);
+          vec3 n = nm.xyz / max(nm.a, 0.01) * 2.0 - 1.0;
           float ca = cos(vA), sa = sin(vA);
           n = normalize(vec3(ca * n.x - sa * n.z, n.y, sa * n.x + ca * n.z));
           vec3 albedo = c.rgb * c.rgb * vTone;
+          // Needles shade each other, and more so deep in the crown. Snow on them does not.
+          albedo *= mix(mix(0.36, 0.66, smoothstep(0.1, 0.95, vUv.y)), 1.0, smoothstep(0.3, 0.6, albedo.b));
           float nl = clamp(dot(n, uSunDir) * 0.62 + 0.38, 0.0, 1.0);
           float low = smoothstep(0.0, 0.75, vUv.y);
           vec3 view = normalize(vWP - cameraPosition);

@@ -41,9 +41,9 @@ const chelatna: LocationDef = {
     },
   },
   scatter: [
-    { model: 'spruce-a', kind: 'tree', spacing: 7, radius: [30, 300], density: (x, z) => wood(x, z) * 0.7, scale: [0.35, 0.8], sink: 0.35 },
-    { model: 'spruce-b', kind: 'tree', spacing: 7.5, radius: [30, 300], density: (x, z) => wood(x, z) * 0.6, scale: [0.35, 0.75], sink: 0.35 },
-    { model: 'spruce-c', kind: 'tree', spacing: 5, radius: [30, 260], density: (x, z) => wood(x, z) * 0.6 + 0.05 * smoothstep(3, 12, -offshore(x, z)), scale: [0.4, 1.3], sink: 0.25 },
+    { model: 'spruce-a', kind: 'tree', spacing: 5.2, radius: [30, 300], density: (x, z) => wood(x, z) * 0.7, scale: [0.35, 0.8], sink: 0.35 },
+    { model: 'spruce-b', kind: 'tree', spacing: 5.6, radius: [30, 300], density: (x, z) => wood(x, z) * 0.6, scale: [0.35, 0.75], sink: 0.35 },
+    { model: 'spruce-c', kind: 'tree', spacing: 4.2, radius: [30, 260], density: (x, z) => wood(x, z) * 0.6 + 0.05 * smoothstep(3, 12, -offshore(x, z)), scale: [0.4, 1.3], sink: 0.25 },
     { model: 'willow', kind: 'plant', spacing: 4, radius: [20, 140], density: (x, z) => { const d = -offshore(x, z); return 0.35 * smoothstep(0.5, 2, d) * smoothstep(18, 6, d) * smoothstep(0.45, 0.7, noise2(x / 6, z / 6)); }, scale: [0.6, 1.2], sink: 0.3, align: 0.2, impostor: true, tint: [0.55, 0.42, 0.34], castShadow: true },
   ],
   fish: [

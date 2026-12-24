@@ -129,10 +129,12 @@ export class Session {
   /**
    * The player walked and turned. The rod goes along as a whole, so that looking around does not whip its tip.
    * A lure that hangs from the rod goes along too. One that is out in the water stays there.
+   * `share` is below 1 when the hand holds the rod in place while the body moves.
    */
-  carry(from: Vector3, to: Vector3, turn: number) {
+  carry(from: Vector3, to: Vector3, turn: number, share = 1) {
     const t = this.tether, up = new Vector3(0, 1, 0);
-    const go = (p: Vector3) => p.sub(from).applyAxisAngle(up, turn).add(to);
+    turn *= share;
+    const step = to.clone().sub(from).multiplyScalar(share), go = (p: Vector3) => p.sub(from).applyAxisAngle(up, turn).add(from).add(step);
     go(t.tip); t.tipVel.applyAxisAngle(up, turn); this.prevAxis.applyAxisAngle(up, turn);
     if (this.phase === 'ready') { go(t.pos); t.vel.applyAxisAngle(up, turn); }
   }
@@ -195,6 +197,7 @@ export class Session {
     if (this.phase === 'landed' && (input.action === 'keep' || input.action === 'release')) this.finish(input.action);
   }
 
+  get ice() { return this.world.ice ?? null; }
   private get leader() { return this.world.ice ? ICE_LEADER : LEADER; }
 
   /** Drilling, dropping the lure down a hole, and what the edge of the ice does to the line. */
