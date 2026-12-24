@@ -191,7 +191,7 @@ export class Session {
     this.checkBreak(dt);
     this.reelSound(dt, input.reel);
 
-    if (this.phase === 'fishing' && input.reel > 0 && (ice ? t.pos.y > ice.top + 0.02 : t.lineOut <= LEADER + 0.35)) { this.phase = 'ready'; t.hole = null; t.lineOut = Math.min(t.lineOut, LEADER + 0.35); }
+    if (this.phase === 'fishing' && input.reel > 0 && (ice ? t.pos.y > ice.top + 0.02 : t.lineOut <= LEADER + 0.35)) { this.phase = 'ready'; t.hole = null; t.lineOut = ice ? Math.min(t.lineOut, LEADER + 0.35) : LEADER; }
     if (this.phase === 'ready') t.lineOut += (this.leader - t.lineOut) * damp(6, dt);
     if (this.phase === 'fight' && input.action === 'land' && this.canLand(input.angler)) this.land();
     if (this.phase === 'landed' && (input.action === 'keep' || input.action === 'release')) this.finish(input.action);

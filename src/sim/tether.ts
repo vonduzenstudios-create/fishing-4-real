@@ -120,7 +120,7 @@ export class Tether {
       if (ext > 0) {
         const real = line.strength / (line.stretch * Math.max(this.lineOut, 1) + 0.02);
         const k = Math.min(real, (0.16 * body.mass) / (h * h), 900);
-        const rate = this.tipVel.dot(atTip) - this.vel.dot(toTip);
+        const rate = bent ? this.tipVel.dot(atTip) - this.vel.dot(toTip) : this.b.subVectors(this.tipVel, this.vel).dot(toTip);
         T = Math.max(0, k * ext + rate * 0.35 * Math.sqrt(k * body.mass));
         const limit = this.dragForce;
         if (T > limit) {

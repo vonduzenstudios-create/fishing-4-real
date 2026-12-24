@@ -20,12 +20,26 @@
      scattering. Silty rivers scatter about `[0.5, 0.35, 0.15]`. Sea water absorbs about `[0.35, 0.05, 0.03]`.
      `windExposure` is 0.3 for a sheltered river and 1 for open sea.
    - `build(ctx)`: anything special, such as an ice sheet, a boat, ruins or animals. Use `surface()` for its materials.
+   - `ice`, optional: a frozen lake. See below.
 4. **Look at it.** Take pictures at dawn, noon, dusk and in rain, along the water, down into it, and back at the shore:
    `node tools/shot.mjs shots/dawn.jpg --at <id> --js "g.env.hour = 6.3; look(338, -3)"`
    Compare with photographs of the real place.
 
 Bow River is the bar: no visible texture repeats, no bare edges between ground types, plants down to the bank, stones in the
 shallows, and a view worth sitting in front of.
+
+### A frozen lake
+
+Copy `src/content/locations/chelatna-ice/`. `height` stays the bed of the lake. `ice` lays a sheet over all of the water: its
+thickness, how far it stands out (about 8 % of the thickness), the snow on it, and the holes that are there from the start. The
+game then walks on the ice, drops the line down a hole, and lets the player drill more.
+
+- A ground layer with `ice: true` is clear ice. Use the texture set `lake-ice`: it holds cracks, bubbles and frost, not a colour.
+- `snow` (0..1) covers trees and stones. `exposure` corrects the camera where white ground would come out grey or burnt.
+- `python3 tools/build_backdrop.py <id> <lat> <lon> --month 2021-04 --snow` keeps the brightness of snow in the satellite picture
+  and takes out the shadows of the mountains. Pick a day with a high sun.
+- `tools/make_snow_ice.py` draws the textures of snow and ice.
+- Give the rods and lures for it `ice: true`.
 
 ## A fish
 
