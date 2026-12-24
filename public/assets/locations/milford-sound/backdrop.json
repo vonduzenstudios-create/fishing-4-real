@@ -1,0 +1,17 @@
+{
+  "lat": -44.67007,
+  "lon": 167.92358,
+  "extent": 24000,
+  "heightSize": 1024,
+  "scale": 0.041957064182068744,
+  "offset": -40.0,
+  "waterElevation": 0.0,
+  "scenes": [
+    "S2B_58GGR_20210111_1_L2A",
+    "S2B_58GGR_20230322_0_L2A",
+    "S2B_58GGR_20230223_0_L2A",
+    "S2B_58GGR_20230210_0_L2A",
+    "S2B_58GGR_20231217_0_L2A"
+  ],
+  "credit": "Contains modified Copernicus Sentinel data 2021-2023. Elevation: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA."
+}
