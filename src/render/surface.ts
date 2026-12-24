@@ -92,6 +92,7 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
           #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
             sh = clamp(length(reflectedLight.directDiffuse) / max(length(uSunColor * diffuseColor.rgb * 0.25), 1e-4), 0.15, 1.0);
           #endif
+          if (vWP.y < 0.0) sh *= smoothstep(0.0, 0.4, uSunDir.y); // a low sun glances off the water
           outgoingLight += diffuseColor.rgb * uSunColor * thru * sh * ${(o.translucency * 0.22).toFixed(4)};
         }` : ''}
         ${shore ? `if (vWP.y < 0.0) {

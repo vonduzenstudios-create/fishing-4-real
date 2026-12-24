@@ -162,6 +162,37 @@ def snow_imagery(lat, lon, extent, n, month, h):
     return (np.sqrt(out) * 255).round().astype(np.uint8), [name]
 
 
+def lift_shadows(img, h, extent, floor):
+    """Steep slopes that the sun did not reach are black or deep blue in the true-colour picture, and the game would light
+    them a second time. Fill them with the colour of the lit ground around them, and make shaded snow white again."""
+    n = img.shape[0]
+    im = img.astype(np.float32)
+    k = (np.arange(n) + 0.5) / n * h.shape[0] - 0.5
+    h = map_coordinates(h.astype(np.float32), np.meshgrid(k, k, indexing="ij"), order=1, mode="nearest")
+    gy, gx = np.gradient(gaussian_filter(h, 1), extent / n)
+    slope = np.hypot(gx, gy)
+    lum = im.mean(-1)
+    # Lakes are dark too, but they are flat.
+    steep = np.clip((h - floor - 4) / 6, 0, 1) * np.clip((gaussian_filter(slope, 2) - 0.18) / 0.12, 0, 1)
+    blue = np.clip((im[..., 2] - im[..., 0]) / (im[..., 2] + 6) / 0.22, 0, 1)
+    dark = np.clip((34 - lum) / 14, 0, 1) * (im[..., 2] >= im[..., 0] - 2)
+    shade = np.clip(gaussian_filter(np.maximum(blue, dark) * steep, 1.2) * 1.5, 0, 1)
+    lit = (1 - shade) * (h > floor + 3) * (lum > 25) * (lum < 170)
+
+    def around(s):
+        w = gaussian_filter(lit, s) + 1e-5
+        return np.stack([gaussian_filter(im[..., i] * lit, s) / w for i in range(3)], -1), w
+
+    (close, w), (wide, _) = around(10), around(45)
+    t = np.clip(w / 0.15, 0, 1)[..., None]
+    grain = gaussian_filter(np.random.default_rng(3).standard_normal((n, n)), 1.3)
+    ground = (close * t + wide * (1 - t)) * (1 + 0.12 * grain / grain.std())[..., None] * 0.85
+    snow = np.clip((lum - 70) / 60, 0, 1)[..., None]
+    fill = ground * (1 - snow) + np.clip(lum * 1.35, 0, 235)[..., None] * np.array([0.97, 1.0, 1.03]) * snow
+    m = shade[..., None]
+    return np.clip(im * (1 - m) + fill * m, 0, 255).astype(np.uint8)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("id"); p.add_argument("lat", type=float); p.add_argument("lon", type=float)
@@ -171,6 +202,7 @@ def main():
     p.add_argument("--image-size", type=int, default=2048)
     p.add_argument("--zoom", type=int, help="tile zoom of the elevation: 14 is sharper than the default 12 where the source is good (Norway, Alps, USA)")
     p.add_argument("--sea", action="store_true", help="the water is the sea: y = 0 is sea level, and the sea gets a bed")
+    p.add_argument("--lift-shadows", action="store_true", help="take black mountain shadows out of the picture")
     p.add_argument("--snow", action="store_true", help="winter picture, stored as reflectance without shadows")
     a = p.parse_args()
     out = Path(__file__).parent.parent / "public/assets/locations" / a.id
@@ -184,6 +216,8 @@ def main():
     scale = max(hi - lo, 1) / 65535
     ((h - lo) / scale).round().astype("<u2").tofile(out / "height.bin")
     img, used = snow_imagery(a.lat, a.lon, a.extent, a.image_size, a.month, h) if a.snow else imagery(a.lat, a.lon, a.extent, a.image_size, a.month)
+    if a.lift_shadows:
+        img = lift_shadows(img, h, a.extent, 0.0 if a.sea else float(np.percentile(near, 10)))
     Image.fromarray(img).save(out / "satellite.webp", quality=82, method=6)
     meta = dict(lat=a.lat, lon=a.lon, extent=a.extent, heightSize=a.height_size, scale=scale, offset=lo,
                 waterElevation=0.0 if a.sea else float(np.percentile(near, 10)), scenes=used,

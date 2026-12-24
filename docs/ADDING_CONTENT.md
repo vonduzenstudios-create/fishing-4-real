@@ -8,6 +8,7 @@
    Skip this for open sea, and leave out `backdrop`.
    By the sea, add `--sea`: y = 0 is sea level, and the sea gets a bed. Set `backdrop.minHeight` to -60 to match. Where the
    elevation data is good (Norway, the Alps, the USA), `--zoom 14 --extent 14000 --height-size 1536` gives much sharper peaks.
+   Steep mountains leave black shadows in the satellite picture: `--lift-shadows` fills them.
    For a wide river with islands, `tools/build_nile.py` also reads the real shorelines, plants and current from the satellite.
 2. **Ground and models.** Browse https://polyhaven.com (CC0), then
    `node tools/polyhaven.mjs texture desert-sand sand_01`

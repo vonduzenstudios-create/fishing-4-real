@@ -64,11 +64,11 @@ function weeds(ctx: BuildContext) {
       const s = lerp(scale[0], scale[1], r());
       items.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h, z), new THREE.Quaternion().setFromUnitVectors(up, nrm).multiply(new THREE.Quaternion().setFromAxisAngle(up, r() * 6.283)), new THREE.Vector3(s, s * (0.8 + 0.4 * r()), s)));
     }
-    const m = new THREE.InstancedMesh(g, plain(0.4, { key: name, vertex: SURGE(height, reach), translucency: 0.5, normal: 'objectNormal = normal;' }, { side: THREE.DoubleSide }), items.length);
+    const m = new THREE.InstancedMesh(g, plain(0.4, { key: name, vertex: SURGE(height, reach), translucency: 0.35, normal: 'objectNormal = normal;' }, { side: THREE.DoubleSide }), items.length);
     items.forEach((q, i) => m.setMatrixAt(i, q));
     m.receiveShadow = true; m.castShadow = false; m.computeBoundingSphere();
     if (dry) m.layers.enable(LAYER_REFRACT); else m.layers.set(LAYER_REFRACT);
-    nearOnly(ctx, m, items, items.map(() => new THREE.Color(0.8 + 0.4 * r(), 0.8 + 0.35 * r(), 0.8 + 0.3 * r())), range * (0.6 + 0.4 * ctx.density));
+    nearOnly(ctx, m, items, items.map(() => new THREE.Color(0.8 + 0.4 * r(), 0.8 + 0.35 * r(), 0.8 + 0.3 * r())), range * (0.2 + 0.8 * ctx.density));
     scene.add(m);
   };
   const s = rng(5), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
