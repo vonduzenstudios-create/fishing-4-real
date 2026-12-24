@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { IceSheet } from '../sim/ice';
 import { clamp, damp, lerp } from '../core/math';
 
-const STAND = 1.66, KNEEL = 0.95;
+const UP = new THREE.Vector3(0, 1, 0);
+const STAND = 1.66, KNEEL = 0.84;
 
 /**
  * How one holds a short rod on the ice. Close to a hole the tip stays over it while the player looks around, because the
@@ -17,6 +18,8 @@ export class IceStance {
   private base = new THREE.Vector3();
   private axis = new THREE.Vector3();
 
+  /** How far the head leans forward over the hole when one kneels, in the frame of the body. */
+  readonly lean = new THREE.Vector3();
   get eye() { return lerp(STAND, KNEEL, this.low); }
 
   /** `lift` is the angle of the rod above level. Changes `base` and `axis`, which hold the free pose. */
@@ -26,6 +29,8 @@ export class IceStance {
     const h = ice.nearest(feet.x, feet.z, 1.9);
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const facing = h ? (h.x - feet.x) * fx + (h.z - feet.z) * fz : -1;
+    const reach = h ? Math.hypot(h.x - feet.x, h.z - feet.z) : 0, k = h && facing > 0 ? (Math.min(Math.max(reach - 0.13, 0), 1.2) / Math.max(reach, 1e-3)) * this.low : 0;
+    this.lean.set(h ? (h.x - feet.x) * k : 0, 0, h ? (h.z - feet.z) * k : 0).applyAxisAngle(UP, -yaw);
     const want = h && facing > -0.25 ? 1 : 0;
     this.weight += (want - this.weight) * damp(want ? 5 : 8, dt);
     if (this.weight < 0.002 || !h) return;

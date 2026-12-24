@@ -51,5 +51,11 @@
 - `models/fallen-trunk.glb`: https://polyhaven.com/a/dead_tree_trunk_02
 - `models/wicker-basket.glb`: https://polyhaven.com/a/wicker_basket_01
 - `models/machete.glb`: https://polyhaven.com/a/machete
+- `models/camp-stool.glb`: https://polyhaven.com/a/folding_wooden_stool
+- `models/thermos.glb`: https://polyhaven.com/a/plastic_thermos
+- `models/bucket.glb`: https://polyhaven.com/a/wooden_bucket_02
+- `models/lantern.glb`: https://polyhaven.com/a/Lantern_01
+- `models/wood-crate.glb`: https://polyhaven.com/a/wooden_crate_02
+- `models/hatchet.glb`: https://polyhaven.com/a/hatchet
 - `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
 - `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`

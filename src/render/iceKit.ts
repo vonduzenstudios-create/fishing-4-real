@@ -43,7 +43,7 @@ const wallMaterial = () => surface(new THREE.MeshStandardMaterial({ color: '#fff
     float a = atan(normal.x, normal.z);
     vec2 q = vec2(vWP.x + vWP.z, vWP.y);
     // Grooves of the auger, and bubbles in the ice.
-    float g = sin(vWP.y * 210.0 + (vWP.x - vWP.z) * 9.0) * 0.16 + (texture2D(uNoise2, q * 3.1).r - 0.5) * 0.8;
+    float g = sin(vWP.y * 130.0 + (vWP.x - vWP.z) * 9.0) * 0.14 * smoothstep(0.03, 0.008, fwidth(vWP.y)) + (texture2D(uNoise2, q * 3.1).r - 0.5) * 0.8;
     normal = normalize(normal + (viewMatrix * vec4(0.0, g, 0.0, 0.0)).xyz);
     diffuseColor.rgb *= 0.8 + 0.5 * texture2D(uNoise2, q * 1.7).g;
   }`,
@@ -57,6 +57,8 @@ export class IceKit {
   private collars = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(new THREE.BufferGeometry(), collarMaterial());
   private walls = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(new THREE.BufferGeometry(), wallMaterial());
 
+  private spoil: THREE.Mesh;
+  private boredAt: { x: number; z: number } | null = null;
   constructor(private ice: IceSheet, bed: (x: number, z: number) => number, q: Quality, private onChange: (holes: Hole[], cut: Hole[]) => void) {
     this.collars.castShadow = this.collars.receiveShadow = true;
     this.walls.layers.enable(LAYER_REFRACT);
@@ -69,8 +71,19 @@ export class IceKit {
       }`,
     }));
     floor.layers.set(LAYER_REFRACT);
-    this.group.add(floor, this.collars, this.walls);
+    this.spoil = new THREE.Mesh(new THREE.BufferGeometry(), this.collars.material); this.spoil.castShadow = this.spoil.receiveShadow = true; this.spoil.matrixAutoUpdate = false; this.spoil.visible = false;
+    this.group.add(floor, this.collars, this.walls, this.spoil);
     this.rebuild();
+  }
+
+  /** The heap that grows while a hole is made. */
+  bore(b: { x: number; z: number; depth: number } | null) {
+    this.spoil.visible = !!b;
+    if (!b) { this.boredAt = null; return; }
+    const { ice } = this, h = { x: b.x, z: b.z, r: ice.def.holeRadius };
+    if (this.boredAt?.x !== b.x || this.boredAt.z !== b.z) { this.boredAt = { x: b.x, z: b.z }; this.spoil.geometry.dispose(); this.spoil.geometry = merge([collar(h, ice)]); }
+    const t = Math.sqrt(Math.min(b.depth / ice.def.thickness, 1)), wide = lerp(0.35, 1, t), y = ice.surface(b.x, b.z);
+    this.spoil.matrix.makeScale(wide, t, wide).setPosition(b.x * (1 - wide), y * (1 - t), b.z * (1 - wide)); this.spoil.matrixWorldNeedsUpdate = true;
   }
 
   /** Call after a hole was made. */
