@@ -22,6 +22,8 @@ export interface EndBody {
 export interface World {
   ground(x: number, z: number): number;
   flow(x: number, z: number, out: Vector3): Vector3;
+  /** Height of the underside of the ice, where there is any. Fish stay below it. */
+  roof?: number;
 }
 
 /**

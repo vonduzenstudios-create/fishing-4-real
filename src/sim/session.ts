@@ -43,6 +43,8 @@ export class Session {
   private r: Rng;
   private force = new Vector3();
   private strikeTime = 0;
+  /** The player struck with a slack line. */
+  private loose = false;
   private speed = 0;
   private speedVar = 0;
   private prevAxis = new Vector3(0, 1, 0);
@@ -136,7 +138,7 @@ export class Session {
     if (input.reel > 0.05 && t.bail) t.bail = false;
 
     if (this.hooked) {
-      const lost = this.hooked.fight(dt, this.world, input.angler, t.tension, t.slack, this.force);
+      const lost = this.hooked.fight(dt, this.world, input.angler, t.tension, t.slack, this.force, t.tip);
       t.body.force.copy(this.force);
       if (lost) this.lose('hook');
     }
@@ -181,41 +183,48 @@ export class Session {
   }
 
   private think(dt: number, bang: Vector3 | null, turn: number) {
-    const t = this.tether, active = this.phase === 'fishing' && t.inWater && !this.biter;
+    const t = this.tether, wet = t.inWater || (t.pos.y < 0.06 && this.world.ground(t.pos.x, t.pos.z) < -0.1); // a float bobs out of the water
+    const active = this.phase === 'fishing' && wet && !this.biter;
     const p = active ? this.presentation() : null;
     for (const f of this.fish) {
       if (f === this.hooked || f === this.biter || f.state === 'landed') continue;
       const near = this.phase === 'fishing' && f.pos.distanceToSquared(this.hook) < 121;
-      if (f.think(dt, this.world, near && active ? this.hook : null, p, this.conditions, bang) && !this.biter) {
+      if (f.think(dt, this.world, near && active ? this.hook : null, p, this.conditions, bang, this.fish) && !this.biter) {
         this.biter = f;
-        this.strikeTime = this.terminal.type === 'floatRig' ? 3 : 1.7;
-        this.nibble = 0;
+        this.strikeTime = f.keepTime(this.terminal.type === 'floatRig');
+        this.nibble = 0; this.loose = false;
         this.bus.emit('strike', { speciesId: f.species.id });
+      }
+      if (f.nudge > 0) {
+        t.vel.y -= Math.min(0.7, (f.nudge * 0.05) / t.body.mass);
+        this.bus.emit('nibble', { speciesId: f.species.id });
       }
     }
     const b = this.biter;
     if (!b) return;
     // The fish has it: it tugs, and the player has a moment to set the hook.
     this.strikeTime -= dt; this.nibble -= dt;
-    const pull = b.maxPull * 0.3;
-    this.force.copy(b.dir).multiplyScalar(pull).setY(-pull * 0.6);
-    t.body.force.copy(this.force).clampLength(0, 1.2);
+    t.body.force.copy(b.tug(dt, this.force));
     b.pos.copy(this.hook).addScaledVector(b.dir, -b.length * 0.46);
     if (this.nibble <= 0) { this.nibble = 0.35; this.bus.emit('nibble', { speciesId: b.species.id }); }
     const jerk = turn > 1.3 || t.tipVel.length() > 3.2;
     const tight = t.slack < 0.6;
+    if (jerk && !tight) this.loose = true;
     if (jerk && tight) return this.setHook(b, clamp(0.55 + turn * 0.12 + (t.line.stretch < 0.1 ? 0.12 : 0)));
     // A lure that is being wound in can hook the fish by itself, but only lightly.
-    if (this.terminal.type === 'lure' && t.reeling > 0.4 && tight && this.r() < 0.9 * dt) return this.setHook(b, 0.35);
-    if (this.strikeTime <= 0) {
-      this.biter = null; b.state = 'flee'; b.timer = 2; b.wary = 25; t.body.force.set(0, 0, 0);
-      this.bus.emit('message', { text: 'It let go. Strike sooner next time.' });
-    }
+    if (this.terminal.type === 'lure' && t.reeling > 0.4 && tight && this.r() < 0.9 * b.feel.self * dt) return this.setHook(b, 0.35);
+    if (this.strikeTime <= 0) this.letGo(b, this.loose ? 'Your line was slack, so the strike did not reach it. Wind in the loose line first.' : 'It let go. Strike sooner next time.');
+  }
+
+  private letGo(b: Fish, text: string) {
+    this.biter = null; b.state = 'flee'; b.timer = 2; b.wary = 25; this.tether.body.force.set(0, 0, 0);
+    this.bus.emit('message', { text });
   }
 
   private setHook(f: Fish, quality: number) {
     const t = this.tether;
-    quality *= hookHold(this.terminal.hook, f.length);
+    quality = f.hookUp(quality * hookHold(this.terminal.hook, f.length), this.terminal.type === 'floatRig');
+    if (quality <= 0) return this.letGo(f, 'You pulled it out of its mouth. Give this one a moment longer.');
     this.biter = null; this.hooked = f; f.state = 'hooked'; f.hookQuality = quality;
     t.pos.copy(this.hook); t.lineOut = Math.min(t.lineOut + 0.2, t.pos.distanceTo(t.tip) + 0.1);
     t.body = f.body(this.force.clone());

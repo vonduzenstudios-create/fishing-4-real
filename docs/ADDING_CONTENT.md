@@ -36,6 +36,15 @@ flatfish, tarpon) may need new options in `render/fishModel.ts`: make them optio
 `activity`, `diet` and `retrieve` decide which tackle works. `tests/sim.test.ts` checks that every location has a fish that
 the tackle in the shop can catch.
 
+Its character follows from those numbers: how it bites, which retrieves it likes, how it fights. Say more in the optional
+`behaviour` where the real fish is known for something, and leave out the rest:
+
+- `bite`: `slam`, `inhale`, `peck` (taps first), `run` (swims off with the bait, wait before you strike) or `lift`
+- `retrieves`: `steady`, `stopGo`, `twitch`, `liftDrop`, `crawl`, `still`. 1 is neutral, 1.4 a favourite
+- `moves`: `run`, `dive`, `bulldog`, `shake`, `jump`, `roll`, `circle`, `charge`, each 0..1. A tarpon has `jump: 1`
+- `mouth`: 0 soft (the hook tears out) .. 1 bony (a weak strike does not go in)
+- `schooling`, `curiosity` (comes to a splash), and `cruise` in m/s for fish that patrol a lake or the sea
+
 ## Tackle and weather
 
 Add a file in `src/content/tackle/` or `src/content/weather/`. Forces are in newtons (1 kg of drag is 9.81 N), masses in kg.
