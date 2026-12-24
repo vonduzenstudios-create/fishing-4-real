@@ -204,6 +204,7 @@ def main():
     p.add_argument("--sea", action="store_true", help="the water is the sea: y = 0 is sea level, and the sea gets a bed")
     p.add_argument("--lift-shadows", action="store_true", help="take black mountain shadows out of the picture")
     p.add_argument("--snow", action="store_true", help="winter picture, stored as reflectance without shadows")
+    p.add_argument("--snow-peaks", action="store_true", help="like --snow for the white peaks, but keep the true colours of the forest below them")
     a = p.parse_args()
     out = Path(__file__).parent.parent / "public/assets/locations" / a.id
     out.mkdir(parents=True, exist_ok=True)
@@ -215,13 +216,19 @@ def main():
     lo, hi = float(h.min()), float(h.max())
     scale = max(hi - lo, 1) / 65535
     ((h - lo) / scale).round().astype("<u2").tofile(out / "height.bin")
-    img, used = snow_imagery(a.lat, a.lon, a.extent, a.image_size, a.month, h) if a.snow else imagery(a.lat, a.lon, a.extent, a.image_size, a.month)
+    snowy = a.snow or a.snow_peaks
+    img, used = snow_imagery(a.lat, a.lon, a.extent, a.image_size, a.month, h) if snowy else imagery(a.lat, a.lon, a.extent, a.image_size, a.month)
+    if a.snow_peaks:
+        land = imagery(a.lat, a.lon, a.extent, a.image_size, a.month)[0] / 255 * 0.36  # what the game shows for a true-colour picture
+        bright = (img / 255.0) ** 2
+        k = np.clip((bright.mean(-1, keepdims=True) - 0.22) / 0.25, 0, 1)
+        img = (np.sqrt(land * (1 - k) + bright * k) * 255).round().astype(np.uint8)
     if a.lift_shadows:
         img = lift_shadows(img, h, a.extent, 0.0 if a.sea else float(np.percentile(near, 10)))
     Image.fromarray(img).save(out / "satellite.webp", quality=82, method=6)
     meta = dict(lat=a.lat, lon=a.lon, extent=a.extent, heightSize=a.height_size, scale=scale, offset=lo,
                 waterElevation=0.0 if a.sea else float(np.percentile(near, 10)), scenes=used,
-                credit=f"Contains modified Copernicus Sentinel data {a.month[:4]}. Elevation: Tilezen terrain tiles.", **(dict(reflectance=True) if a.snow else {}))
+                credit=f"Contains modified Copernicus Sentinel data {a.month[:4]}. Elevation: Tilezen terrain tiles.", **(dict(reflectance=True) if snowy else {}))
     (out / "backdrop.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(json.dumps(meta, indent=2))
 
