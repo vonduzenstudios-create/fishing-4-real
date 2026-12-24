@@ -1,0 +1,14 @@
+{
+  "lat": 67.94717,
+  "lon": 13.12957,
+  "extent": 14000.0,
+  "heightSize": 1536,
+  "scale": 0.013977029360503929,
+  "offset": -60.0,
+  "waterElevation": 0.0,
+  "scenes": [
+    "S2B_33WVR_20210602_1_L2A",
+    "S2B_33WVR_20210602_0_L2A"
+  ],
+  "credit": "Contains modified Copernicus Sentinel data 2021. Elevation: Tilezen terrain tiles."
+}

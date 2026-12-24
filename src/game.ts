@@ -157,7 +157,7 @@ export class Game {
     this.scatter = new Scatter(this.renderer, this.q, this.ground, def.snow);
     for (const [i, s] of def.scatter.entries()) { report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
     this.scene.add(this.scatter.group);
-    await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), lamp: (x, y, z) => { G.uLamp.value.set(x, y, z); this.lamp = true; }, sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain) });
+    await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), lamp: (x, y, z) => { G.uLamp.value.set(x, y, z); this.lamp = true; }, sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain), viewer: this.player.rig.position, density: this.q.density });
     report('Rigging the rod', 0.9);
     [this.hand, this.offHand] = await Promise.all([Hand.load('right'), Hand.load('left')]);
     this.hand.pose(FIST); this.offHand.pose(RELAXED);

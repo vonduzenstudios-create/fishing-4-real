@@ -217,8 +217,9 @@ export class Scatter {
     const pictured = def.kind === 'tree' || def.impostor;
     const range = def.kind === 'tree' ? this.q.treeMeshDistance : def.impostor ? this.q.treeMeshDistance * 0.7 : (def.far ?? 60) * (this.q.name === 'low' ? 0.6 : 1);
     if (pictured) {
-      let card = this.cards.get(def.model);
-      if (!card) this.cards.set(def.model, (card = new Impostor(this.renderer, model, tintOf(def), this.q.name === 'low' ? 256 : 384, this.snow)));
+      const key = def.model + (def.tint ?? '');
+      let card = this.cards.get(key);
+      if (!card) this.cards.set(key, (card = new Impostor(this.renderer, model, tintOf(def), this.q.name === 'low' ? 256 : 384, this.snow)));
       this.group.add(card.mesh(items, { value: range }));
     }
     const pos = new Float32Array(items.length * 3);

@@ -51,6 +51,17 @@
 - `models/fallen-trunk.glb`: https://polyhaven.com/a/dead_tree_trunk_02
 - `models/wicker-basket.glb`: https://polyhaven.com/a/wicker_basket_01
 - `models/machete.glb`: https://polyhaven.com/a/machete
+- `textures/lichen-granite`: https://polyhaven.com/a/mossy_rock
+- `textures/tidal-rock`: https://polyhaven.com/a/seaside_rock
+- `textures/shell-sand`: https://polyhaven.com/a/shell_floor_01
+- `textures/painted-boards`: https://polyhaven.com/a/distressed_painted_planks
+- `textures/deck-planks`: https://polyhaven.com/a/wood_planks_grey
+- `textures/slate-shingles`: https://polyhaven.com/a/grey_roof_01
+- `textures/rough-timber`: https://polyhaven.com/a/rough_wood
+- `models/fish-crate.glb`: https://polyhaven.com/a/plastic_crate_02
+- `models/wooden-bucket.glb`: https://polyhaven.com/a/wooden_bucket_01
+- `models/wooden-crate.glb`: https://polyhaven.com/a/wooden_crate_01
+- `models/coast-rock.glb`: https://polyhaven.com/a/coast_rocks_05
 - `models/camp-stool.glb`: https://polyhaven.com/a/folding_wooden_stool
 - `models/thermos.glb`: https://polyhaven.com/a/plastic_thermos
 - `models/bucket.glb`: https://polyhaven.com/a/wooden_bucket_02
