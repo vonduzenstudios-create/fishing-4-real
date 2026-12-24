@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EventBus } from './core/events';
 import { Environment } from './core/environment';
 import { clamp, damp, rng, smoothstep } from './core/math';
+import { Pace, STEPS } from './core/pace';
 import { AutoScale, type Quality } from './core/quality';
 import { locations, species } from './content/registry';
 import type { LocationDef } from './content/types';
@@ -31,6 +32,7 @@ import { multisampledXR } from './render/xrContext';
 import { Veil } from './render/veil';
 import { Post } from './render/post';
 import { Scatter } from './render/scatter';
+import { Sight, TURN } from './render/sight';
 import { Sky } from './render/sky';
 import { SplashDrops } from './render/splash';
 import { setSharedNoise } from './render/surface';
@@ -74,7 +76,7 @@ export class Game {
   private lamp = false; private dusky = false;
   /** How far the eyes have opened for the dark of a hole, 0..1. */
   private adapted = 0;
-  private scatter: Scatter | null = null;
+  private scatter: Scatter | null = null; private inView: Sight | null = null;
   private updaters: ((dt: number, time: number) => void)[] = [];
   /** What is in the scene at every place. */
   private always: Set<THREE.Object3D>;
@@ -151,7 +153,7 @@ export class Game {
   private leave() {
     for (const o of [...this.scene.children]) if (!this.always.has(o)) { this.scene.remove(o); disposeTree(o); }
     this.terrain?.dispose(); this.scatter?.dispose(); this.field?.texture.dispose();
-    this.terrain = null; this.scatter = null; this.hold = null; this.fishModels.clear(); this.updaters = [];
+    this.terrain = null; this.scatter = null; this.inView = null; this.hold = null; this.fishModels.clear(); this.updaters = [];
     this.kit = null; this.auger = null; this.flasher = null; this.ice = null; this.lamp = false; this.adapted = 0;
     this.water.thaw(); this.veil.edge = 0;
     G.uLamp.value.set(0, -100, 0); G.uLampColor.value.setRGB(0, 0, 0); G.uCaustics.value = 1;
@@ -225,6 +227,7 @@ export class Game {
     for (const [i, s] of def.scatter.entries()) { await report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
     this.scene.add(this.scatter.group);
     await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), lamp: (x, y, z) => { G.uLamp.value.set(x, y, z); this.lamp = true; }, sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain), viewer: this.player.feet, density: this.q.density });
+    this.inView = new Sight(this.scene);
     await report('Rigging the rod', 0.9);
     if (!this.hand || !this.offHand) {
       [this.hand, this.offHand] = await Promise.all([Hand.load('right', this.renderer), Hand.load('left', this.renderer)]);
@@ -262,6 +265,7 @@ export class Game {
     if (!this.renderer.xr.isPresenting && document.hasFocus() && this.auto.update(real)) this.resize();
     this.last = now;
     if (this.between) return this.journey();
+    if (this.renderer.xr.isPresenting) this.keepPace(real);
     if (real > 0 && real < 0.4) this.fps += (1 / real - this.fps) * 0.03;
     this.step(dt); this.draw();
   }
@@ -292,7 +296,8 @@ export class Game {
     this.veil.edge = xr && this.xr.comfort.settings.vignette ? this.xr.gliding : 0; this.veil.update();
     this.pose(dt, xr);
     for (const f of this.updaters) f(dt, this.time);
-    this.scatter?.update(this.player.feet);
+    const eye = this.camera.getWorldPosition(new THREE.Vector3()), view = { eye, look: this.camera.getWorldDirection(new THREE.Vector3()), cone: Math.min(Math.PI, this.corner(xr) + TURN * 1.3) };
+    this.scatter?.update(this.player.feet, view); this.inView?.update(view);
     this.eyes(dt);
     this.sky.update(dt, this.player.feet);
     this.scene.environment = this.sky.environment.value;
@@ -317,6 +322,31 @@ export class Game {
     this.adapt(dt);
     if (this.ice) this.camp(dt, input);
   }
+
+  /** The angle from the middle of the view to its farthest corner. */
+  private corner(xr: boolean) {
+    let far = 0;
+    for (const c of xr ? this.renderer.xr.getCamera().cameras : [this.camera]) { const e = c.projectionMatrix.elements; far = Math.max(far, Math.hypot((1 + Math.abs(e[8])) / e[0], (1 + Math.abs(e[9])) / e[5])); }
+    return Math.atan(far);
+  }
+
+  /** The headset goes first: when frames come late, leave things out until they come in time. */
+  private pace: Pace | null = null; private full: Pick<Quality, 'reflectEvery' | 'refractionScale'> | null = null;
+  private keepPace(real: number) {
+    const { xr } = this.renderer, session = xr.getSession(), pace = (this.pace ??= new Pace(STEPS.length - 1));
+    if (!session) return;
+    if (session.visibilityState !== 'hidden' && pace.update(real, session.frameRate || 72)) this.leaveOut(pace.level);
+    // A headset forgets this from one frame to the next, and not every one listens.
+    const space = xr.getReferenceSpace(), views = space && xr.getFrame()?.getViewerPose(space)?.views;
+    for (const v of views ?? []) (v as XRView & { requestViewportScale?(k: number): void }).requestViewportScale?.(STEPS[pace.level].view);
+  }
+  private leaveOut(level: number) {
+    const { q } = this, s = STEPS[level], full = (this.full ??= { reflectEvery: q.reflectEvery, refractionScale: q.refractionScale });
+    q.reflectEvery = full.reflectEvery * s.mirror; q.refractionScale = full.refractionScale * s.under;
+    this.renderer.xr.setFoveation(Math.max(s.fovea, q.name === 'low' ? 0.7 : 0.3));
+  }
+  /** How the headset keeps up, for the menu. */
+  get pacing() { const l = this.pace?.level ?? 0; return l ? `Picture: ${this.q.name}, ${l} ${l > 1 ? 'steps' : 'step'} down to keep up.` : `Picture: ${this.q.name}, in full.`; }
 
   /** Put the camera where the head is. Three.js puts it in the left eye. False before the headset knows where it is. */
   private head() {
@@ -543,12 +573,14 @@ export class Game {
     this.warmUp();
     const s = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'layers'] });
     s.addEventListener('visibilitychange', () => this.audio.mute(s.visibilityState === 'hidden'));
-    s.addEventListener('end', () => { this.camera.position.set(0, 1.66, 0); this.player.lift = 0; this.player.rig.position.copy(this.player.feet); this.player.placed = true; this.veil.black = this.veil.edge = 0; this.veil.update(); this.resize(); });
+    s.addEventListener('end', () => { this.camera.position.set(0, 1.66, 0); this.player.lift = 0; this.player.rig.position.copy(this.player.feet); this.player.placed = true; this.leaveOut(0); this.veil.black = this.veil.edge = 0; this.veil.update(); this.resize(); });
     this.xr.arrive();
     await this.warm;
     await this.renderer.xr.setSession(s);
     this.renderer.xr.getReferenceSpace()?.addEventListener('reset', () => this.xr.arrive());
-    this.renderer.xr.setFoveation(0.4);
+    this.pace = null; this.leaveOut(0);
+    // Standalone headsets start at 90 or more. A steady 72 is better than a shaky 90.
+    if (this.q.name === 'low' && s.supportedFrameRates?.includes(72)) void s.updateTargetFrameRate?.(72).catch(() => {});
     this.playing = true;
   }
 }

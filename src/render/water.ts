@@ -412,8 +412,15 @@ export class Water {
     eyes.forEach((e) => pos.add(tmp.setFromMatrixPosition(e.matrixWorld)));
     pos.multiplyScalar(1 / eyes.length);
     const quat = camera.getWorldQuaternion(new THREE.Quaternion());
-    const tanV = xr ? 1.45 : Math.tan((camera.fov * Math.PI) / 360) * 1.12, tanH = xr ? 1.7 : (tanV * camera.aspect);
-    const h = Math.round(Math.min(this.size.y, 1500) * this.q.reflectionScale), w = Math.round((h * tanH) / tanV);
+    const flat = Math.tan((camera.fov * Math.PI) / 360) * 1.12;
+    let up = flat, down = flat, left = flat * camera.aspect, right = left;
+    if (xr) {
+      // Both eyes together see no more than this. Nothing is drawn, or loses sharpness, for what neither of them sees.
+      up = down = left = right = 0;
+      for (const { projectionMatrix: { elements: e } } of eyes) { up = Math.max(up, (1 + e[9]) / e[5]); down = Math.max(down, (1 - e[9]) / e[5]); right = Math.max(right, (1 + e[8]) / e[0]); left = Math.max(left, (1 - e[8]) / e[0]); }
+      up *= 1.08; down *= 1.08; left *= 1.08; right *= 1.08;
+    }
+    const tall = up + down, h = Math.round(Math.min(this.mirrorHeight(xr), 1500) * this.q.reflectionScale), w = Math.round((h * (left + right)) / tall);
     if (this.planar.width !== w || this.planar.height !== h) this.planar.setSize(w, h);
     const world = new THREE.Matrix4().compose(pos, quat, new THREE.Vector3(1, 1, 1));
     // Mirror in the water plane, and flip x again to keep triangles facing the right way.
@@ -421,7 +428,8 @@ export class Water {
     c.matrixWorld.copy(mirror).multiply(world).multiply(flip);
     c.matrixWorldInverse.copy(c.matrixWorld).invert();
     const near = 0.2, far = 20000;
-    c.projectionMatrix.makePerspective(-near * tanH, near * tanH, near * tanV, -near * tanV, near, far);
+    // The flip above turns the picture upside down, so what the eyes see below them is at the top.
+    c.projectionMatrix.makePerspective(-near * left, near * right, near * down, -near * up, near, far);
     // Nothing under water is mirrored.
     clipAt(c, new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.02 - this.level));
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
@@ -436,6 +444,10 @@ export class Water {
     r.render(scene, c);
     m.uPlanar.value = this.planar.texture; m.uPlanarDepth.value = this.planar.depthTexture;
   }
+
+  /** The mirror keeps its size while the pace of a headset changes the size of the view. Making it anew costs a frame. */
+  private mirrorHeight(xr: boolean) { return xr ? (this.tallest = Math.max(this.tallest, this.size.y)) : this.size.y; }
+  private tallest = 0;
 
   private bind(camera: THREE.PerspectiveCamera) {
     const u = this.mesh.material.uniforms, r = this.renderer;

@@ -5,6 +5,7 @@ import { rng } from '../core/math';
 import { loadModel } from './assets';
 import { GRASS_LOD_RANGE, isGrass } from './grass';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, G, LAYER_REFLECT, LAYER_REFRACT } from './globals';
+import { cover, sees, slice, STEP, TURN, type View } from './sight';
 import { surface } from './surface';
 
 const VIEWS = 8;
@@ -173,19 +174,26 @@ class Impostor {
         }`,
       alphaToCoverage: true, side: THREE.DoubleSide,
     });
-    const mesh = new THREE.InstancedMesh(plane, material, items.length);
-    items.forEach((m, i) => mesh.setMatrixAt(i, m));
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 6.5; // before the distant mountains
-    mesh.layers.enable(LAYER_REFLECT);
-    return mesh;
+    // Woods stand all around. In slices, those behind the back cost nothing.
+    const slices = new Map<number, THREE.Matrix4[]>(), n = items.length > 900 ? 6 : 1;
+    for (const m of items) { const k = slice(m.elements[12], m.elements[14], n), l = slices.get(k); if (l) l.push(m); else slices.set(k, [m]); }
+    return [...slices.values()].map((list) => {
+      const mesh = new THREE.InstancedMesh(plane, material, list.length);
+      let tall = 0;
+      list.forEach((m, i) => { mesh.setMatrixAt(i, m); tall = Math.max(tall, Math.hypot(m.elements[4], m.elements[5], m.elements[6]) * Math.hypot(this.width, this.height)); });
+      mesh.frustumCulled = false; mesh.userData.filled = true;
+      if (n > 1) mesh.userData.cover = cover(list.length, (i, out) => out.setFromMatrixPosition(list[i]), tall);
+      mesh.renderOrder = 6.5; // before the distant mountains
+      mesh.layers.enable(LAYER_REFLECT);
+      return mesh;
+    });
   }
 }
 
 /** Where the player stands. Levels of detail must agree between the eyes, the mirror and the shadow pass. */
 const viewer = new THREE.Vector3();
 
-interface Group { def: ScatterDef; items: THREE.Matrix4[]; pos: Float32Array; meshes: THREE.InstancedMesh[]; from: number; range: number }
+interface Group { items: THREE.Matrix4[]; pos: Float32Array; meshes: THREE.InstancedMesh[]; from: number; range: number; /** The items in range, by number. */ near: number[]; /** It casts no shadow. */ plain: boolean; mirrored: boolean; size: number }
 
 export class Scatter {
   readonly group = new THREE.Group();
@@ -223,7 +231,7 @@ export class Scatter {
       const key = def.model + (def.tint ?? '');
       let card = this.cards.get(key);
       if (!card) this.cards.set(key, (card = new Impostor(this.renderer, model, tintOf(def), this.q.name === 'low' ? 256 : 384, this.snow)));
-      this.group.add(card.mesh(items, { value: range }));
+      this.group.add(...card.mesh(items, { value: range }));
     }
     const pos = new Float32Array(items.length * 3);
     items.forEach((m, i) => { pos[i * 3] = m.elements[12]; pos[i * 3 + 1] = m.elements[13]; pos[i * 3 + 2] = m.elements[14]; });
@@ -242,7 +250,7 @@ export class Scatter {
       const cap = Math.min(items.length, Math.ceil(most * 1.5) + 40);
       const meshes = parts(i ? await loadModel(lod.name) : model, def, this.snow).map((p) => {
         const mesh = new THREE.InstancedMesh(p.geometry, p.material, cap);
-        mesh.count = 0;
+        mesh.count = 0; mesh.userData.filled = true;
         mesh.frustumCulled = false;
         mesh.castShadow = def.castShadow ?? def.kind !== 'plant';
         mesh.receiveShadow = true;
@@ -252,7 +260,8 @@ export class Scatter {
         this.group.add(mesh);
         return mesh;
       });
-      this.groups.push({ def, items, pos, meshes, from: lod.from, range: to });
+      const size = Math.max(...meshes.map((m) => { m.geometry.computeBoundingSphere(); const b = m.geometry.boundingSphere!; return b.center.length() + b.radius; })) * def.scale[1];
+      this.groups.push({ items, pos, meshes, from: lod.from, range: to, near: [], plain: meshes.every((m) => !m.castShadow), mirrored: meshes.some((m) => m.layers.isEnabled(LAYER_REFLECT)), size });
     }
     this.last.x = 1e9;
   }
@@ -260,22 +269,32 @@ export class Scatter {
   /** Free the pictures of trees. The meshes go with the group. */
   dispose() { for (const c of this.cards.values()) { c.color.dispose(); c.normal.dispose(); } this.cards.clear(); }
 
-  /** Refill the detailed instances when the player has moved. */
-  update(p: THREE.Vector3) {
-    if (p.distanceTo(this.last) < 2) return;
-    this.last.copy(p);
-    viewer.copy(p);
+  /**
+   * Refill the detailed instances when the player has moved. Plants that cast no shadow are filled in only
+   * where the player looks, so a turn of the head refills those.
+   */
+  update(p: THREE.Vector3, v: View) {
+    const { eye, look } = v;
+    const moved = p.distanceTo(this.last) >= 2, turned = moved || look.angleTo(this.facing) > TURN || eye.distanceTo(this.from) > STEP;
+    if (!turned) return;
+    if (moved) { this.last.copy(p); viewer.copy(p); }
+    this.facing.copy(look); this.from.copy(eye);
     for (const g of this.groups) {
+      if (moved) {
+        const cap = g.meshes[0].instanceMatrix.count, near: number[] = (g.near = []);
+        for (let i = 0; i < g.items.length && near.length < cap; i++) {
+          const dx = g.pos[i * 3] - p.x, dz = g.pos[i * 3 + 2] - p.z, d2 = dx * dx + dz * dz;
+          if (d2 < g.range * g.range && d2 >= g.from * g.from) near.push(i);
+        }
+      } else if (!g.plain) continue;
       let n = 0;
-      const cap = g.meshes[0].instanceMatrix.count;
-      for (let i = 0; i < g.items.length && n < cap; i++) {
-        const dx = g.pos[i * 3] - p.x, dz = g.pos[i * 3 + 2] - p.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 >= g.range * g.range || d2 < g.from * g.from) continue;
+      for (const i of g.near) {
+        if (g.plain && !sees(v, g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2], g.size, g.mirrored)) continue;
         for (const m of g.meshes) m.setMatrixAt(n, g.items[i]);
         n++;
       }
       for (const m of g.meshes) { m.count = n; m.instanceMatrix.needsUpdate = true; }
     }
   }
+  private facing = new THREE.Vector3(0, 1, 0); private from = new THREE.Vector3(1e9, 0, 0);
 }
