@@ -83,7 +83,7 @@ export interface LocationDef {
   /** Height of something to stand on that is not the drawn ground, such as a jetty or a boat. Null = the ground. Fish and water ignore it. */
   floor?(x: number, z: number): number | null;
   /** Distance over which the authored ground turns into real elevation data. Leave out for no backdrop. */
-  backdrop?: { blend: [number, number]; minHeight: number };
+  backdrop?: { blend: [number, number]; minHeight: number; /** How strongly tree crowns show on dark, distant slopes. Default 1. Use less for scrub and heath. */ crowns?: number };
   /** Water velocity in m/s. */
   flow(x: number, z: number): [number, number];
   water: WaterParams;
@@ -116,6 +116,8 @@ export interface BuildContext {
   loadModel(name: string): Promise<THREE.Group>;
   /** Called every frame. */
   onUpdate(fn: (dt: number, time: number) => void): void;
+  /** Put the one lamp of the place here. It burns when it gets dark. */
+  lamp(x: number, y: number, z: number): void;
   /** Play a sound from src/audio/calls at a place in the world. Silent until the player has started the game. */
   sound(id: string, x: number, y: number, z: number, gain?: number): void;
 }
@@ -202,6 +204,7 @@ export interface WeatherDef {
   cloudCover: number; cloudDensity: number; cirrus: number; haze: number;
   /** m/s */ wind: number; gust: number;
   /** 0..1 */ rain: number;
+  /** Falling snow, 0..1. */ snow?: number;
   /** Air pressure trend, -1 falling .. 1 rising. Fish feed before a front. */ pressure: number;
   /** Multiplies the appetite of all fish. */ bite: number;
 }

@@ -25,6 +25,9 @@ export const G = {
   uWetness: { value: 0 },
   /** Frozen lake: 1 = there is ice on the water. y = share of the daylight that gets below it. */
   uIce: { value: new THREE.Vector2(0, 1) },
+  /** One warm light, such as a lantern in a camp: its place, and its light at one metre. Black by day. */
+  uLamp: { value: new THREE.Vector3(0, -100, 0) },
+  uLampColor: { value: new THREE.Color(0, 0, 0) },
   /** What is being drawn: 0 = the view, 1 = the scene under water, 2 = the mirrored scene. The last two can be simpler. */
   uPass: { value: 0 },
 };

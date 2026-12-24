@@ -36,8 +36,15 @@
 - `models/mossy-rock-c.glb`: https://polyhaven.com/a/rock_moss_set_02
 - `models/wooden-bucket.glb`: https://polyhaven.com/a/wooden_bucket_01
 - `models/fallen-log.glb`: https://polyhaven.com/a/dead_tree_trunk_02
+- `models/camp-stool.glb`: https://polyhaven.com/a/folding_wooden_stool
+- `models/thermos.glb`: https://polyhaven.com/a/plastic_thermos
+- `models/bucket.glb`: https://polyhaven.com/a/wooden_bucket_02
+- `models/lantern.glb`: https://polyhaven.com/a/Lantern_01
+- `models/wood-crate.glb`: https://polyhaven.com/a/wooden_crate_02
+- `models/hatchet.glb`: https://polyhaven.com/a/hatchet
 - `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
 - `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`
 - `models/gamada-rock-a.glb`: https://polyhaven.com/a/namaqualand_boulder_05
 - `models/gamada-rock-b.glb`: https://polyhaven.com/a/namaqualand_boulder_04
 - `models/gamada-rock-c.glb`: https://polyhaven.com/a/namaqualand_boulder_02
+- `models/momiji-*.glb`, `katsura-gold.glb`, `autumn-bush.glb`, `sasa.glb`, `susuki.glb`, `leaf-litter.glb`: grown for this game by `tools/build_japan_plants.mjs`, with bark from https://polyhaven.com/a/trident_maple_bark (CC0)
