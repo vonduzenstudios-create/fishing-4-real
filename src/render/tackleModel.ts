@@ -3,7 +3,7 @@ import { tackle } from '../content/registry';
 import type { BaitDef, BaitKind, FloatRigDef, LureDef, ReelDef, RodDef } from '../content/types';
 import type { Tether } from '../sim/tether';
 import { baitModel, frogLure, popperLure, sinkerModel, softLure } from './baitModel';
-import { LAYER_REFLECT, LAYER_REFRACT } from './globals';
+import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, LAYER_REFLECT, LAYER_REFRACT } from './globals';
 import { mergeStatic } from './merge';
 import { surface } from './surface';
 import { gape } from '../sim/rig';
@@ -166,14 +166,15 @@ export class LineModel {
     for (let i = 0; i < this.n; i++) { side[i * 2] = 1; side[i * 2 + 1] = -1; if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('next', new THREE.BufferAttribute(this.nxt, 3)); g.setAttribute('side', new THREE.BufferAttribute(side, 1)); g.setIndex(idx);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: new THREE.Color(color) }, uWidth: { value: 0.0005 }, uLight: { value: new THREE.Color(1, 1, 1) } },
+      uniforms: { uColor: { value: new THREE.Color(color) }, uWidth: { value: 0.0005 }, uLight: { value: new THREE.Color(1, 1, 1) }, ...ATMOSPHERE_UNIFORMS },
       vertexShader: `attribute vec3 next; attribute float side; uniform float uWidth; varying float vA; varying vec3 vT, vW;
         void main() { vec3 t = normalize(next - position + vec3(1e-6)), v = position - cameraPosition; float d = length(v); vec3 s = normalize(cross(t, v));
           float px = d * 0.00085; float w = max(uWidth, px); vA = clamp(uWidth / w, 0.16, 1.0); vT = t; vW = position;
           gl_Position = projectionMatrix * viewMatrix * vec4(position + s * side * w * 0.5, 1.0); }`,
-      fragmentShader: `uniform vec3 uColor, uLight; varying float vA; varying vec3 vT, vW;
+      fragmentShader: `${ATMOSPHERE_GLSL} uniform vec3 uColor, uLight; varying float vA; varying vec3 vT, vW;
         void main() { vec3 v = normalize(cameraPosition - vW); float s = sqrt(max(1.0 - pow(dot(normalize(vT), v), 2.0), 0.0));
-          gl_FragColor = vec4(uColor * uLight * (0.35 + 0.65 * s), vA);
+          vec3 hl, light = uLight; if (uHeadColor.r > 0.0) light += headLight(vW, hl) * 0.3;
+          gl_FragColor = vec4(uColor * light * (0.35 + 0.65 * s), vA);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

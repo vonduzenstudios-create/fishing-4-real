@@ -75,6 +75,8 @@ export interface LocationDef {
   dayOfYear: number;
   /** Solar hour when the player arrives. */
   startHour: number;
+  /** Days since the new moon when a new player arrives. Default 12: a bright moon in the evening, and stars before dawn. */
+  moonAge?: number;
   /** Player level that opens this location. */
   unlockLevel: number;
   spawn: { x: number; z: number; /** Compass heading in degrees, 0 = north. */ heading: number };

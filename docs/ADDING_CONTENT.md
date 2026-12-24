@@ -6,6 +6,9 @@
    `pip install rasterio mgrs pyproj scipy pillow numpy`
    `python3 tools/build_backdrop.py nile-aswan 24.0600 32.8750 --month 2023-03`
    Skip this for open sea, and leave out `backdrop`.
+   For steep mountains add `--dem copernicus`, which has fewer gaps than the default. `--snow` also suits any place with white
+   peaks, and `--neutral-shadows` then takes the blue out of dark slopes. Sharp summits are always blunt in the data: carve them
+   again in `build(ctx)`, as `rio-vueltas/massif.ts` does for Fitz Roy.
    By the sea, add `--sea`: y = 0 is sea level, and the sea gets a bed. Set `backdrop.minHeight` to -60 to match. Where the
    elevation data is good (Norway, the Alps, the USA), `--zoom 14 --extent 14000 --height-size 1536` gives much sharper peaks.
    Steep mountains leave black shadows in the satellite picture: `--lift-shadows` fills them.
@@ -15,7 +18,7 @@
    `node tools/polyhaven.mjs texture desert-sand sand_01`
    `node tools/polyhaven.mjs list island_tree_01` and `... model <name> <assetId> --nodes ... --tris ...`
    Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Give shared assets general names, and reuse what is already there.
-   Check that the texture's real size matches `scale`. Grass is built in code: `@meadow`, `@sedge`. Add kinds in `render/grass.ts`.
+   Check that the texture's real size matches `scale`. Grass is built in code: `@meadow`, `@sedge`, `@coiron`. Add kinds in `render/grass.ts`.
 3. **The place.** Copy `src/content/locations/bow-river/index.ts` to a new folder. The important functions:
    - `height(x, z)`: the bed below 0, the land above. It must be smooth and fast, because it runs millions of times.
    - `floor(x, z)`, optional: where the angler stands on a jetty, a boat or the like. Return null to stand on the ground.
@@ -28,11 +31,18 @@
      `ctx.viewer` and `ctx.density` say where the player stands and how much weak hardware can take. Lofoten shows how to build
      houses, jetties and boats from planks (`lofoten/kit.ts`) and how to place kelp.
      `ctx.lamp(x, y, z)` places the one lantern that lights up at night. `chelatna-ice/camp.ts` is an example.
+   - `moonAge`, optional: days since the new moon on the player's first day. 12 is a bright moon in the evening and a dark, starry
+     hour before dawn. 0 is a night full of stars. Things that glow at night should watch `G.sun.value.y`, as `uSunDir` is the moon then.
    - `ice`, optional: a frozen lake. See below.
    - For a warm coast: `tools/build_keys.mjs` grows the mangroves and coconut palms and paints seagrass and pale coral sand.
      Ground under water is drawn at half its brightness, because it is wet, so give a white seabed a `tint` near 1.
      `florida-keys/shape.ts` shows how to lay out low islands on the open sea without a `backdrop`.
-4. **Look at it.** Take pictures at dawn, noon, dusk and in rain, along the water, down into it, and back at the shore:
+   - For a coral reef: `tools/build_reef.py` reads the depth of clear water and the share of coral from satellite pictures, and
+     `tools/make_reef.py` draws the sand, rubble and coral textures. `great-barrier-reef/corals.ts` grows the corals. Small fish that
+     should be seen from a boat need 15 cm or more, over sand and within 9 m, because the ripples hide anything finer.
+   - For a wet southern forest: `tools/make_fiordland_plants.mjs` grows tree ferns, beeches, rimu, rata and flax. `tools/plant_kit.mjs` holds the
+     parts for scripts like it: tubes, blades, leaf pictures and bark. `milford-sound/build.ts` has waterfalls and cloud that hang on real slopes.
+4. **Look at it.** Take pictures at dawn, noon, dusk, night and in rain, along the water, down into it, and back at the shore:
    `node tools/shot.mjs shots/dawn.jpg --at <id> --js "g.env.hour = 6.3; look(338, -3)"`
    Compare with photographs of the real place.
 
@@ -106,3 +116,4 @@ places in the menu the same test. If it fails, look at `retrieve.speed` (a lure 
 at the depth of the fish against the depth of the lure, and at the number of fish within casting range.
 
 Shrubs that shape the view should set `impostor: true`, so that they stay visible in the distance. `tint` corrects leaf colour.
+`lenga-a`, `lenga-b` and `nire` are broadleaved trees with nearly white leaves (`tools/make_beech.mjs`), so `tint` alone gives the season.

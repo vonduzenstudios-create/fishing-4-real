@@ -59,6 +59,7 @@ export class DesktopControls implements Controls {
   private lag = new THREE.Vector2();
   private pending: AnglerInput['action'] = null;
   onMenu: () => void = () => {};
+  onLamp: () => void = () => {};
 
   constructor(private player: Player, private canvas: HTMLCanvasElement, private toggleHelp: () => void) {
     addEventListener('keydown', (e) => {
@@ -68,6 +69,7 @@ export class DesktopControls implements Controls {
       if (e.code === 'KeyE') this.pending = 'keep';
       if (e.code === 'KeyQ') this.pending = 'release';
       if (e.code === 'KeyC') this.stance.kneeling = !this.stance.kneeling;
+      if (e.code === 'KeyL') this.onLamp();
       if (e.code === 'KeyH') this.toggleHelp();
       if (e.code === 'Tab' || e.code === 'KeyM') { e.preventDefault(); this.onMenu(); }
     });
@@ -180,6 +182,7 @@ export class XRControls implements Controls {
   private crank: number | null = null; private spin = 0;
   private buttons = new Map<string, boolean>();
   onMenu: () => void = () => {};
+  onLamp: () => void = () => {};
 
   constructor(renderer: THREE.WebGLRenderer, private player: Player) {
     this.grips = [0, 1].map((i) => {
@@ -260,6 +263,7 @@ export class XRControls implements Controls {
     }
     this.spin += (turn - this.spin) * damp(14, dt);
     out.reel = this.spin > 0.05 ? Math.min(this.spin, 4) : 0;
+    if (this.pressed('lamp', btn(rod.pad, 3) > 0.5)) this.onLamp();
     if (this.pressed('a', btn(rod.pad, 4) > 0.5)) out.action = s.phase === 'landed' ? 'keep' : 'land';
     if (this.pressed('b', btn(rod.pad, 5) > 0.5)) out.action = 'release';
     if (s.phase === 'fight') this.pulse(clamp(s.tether.tension / s.tether.line.strength) * 0.55, 20);

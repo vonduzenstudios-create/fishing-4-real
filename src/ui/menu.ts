@@ -15,11 +15,11 @@ import { actionsFor, current, equip, facts, GROUPS, isBaited, itemsFor, likedHer
 const KEYS: [string, string][] = [
   ['W A S D', 'Walk and wade. Shift goes faster.'], ['Hold left button', 'Load the cast, let go to throw. Afterwards: reel in.'], ['Wheel', 'Reel speed'],
   ['Right button', 'Lift the rod. Do it when a fish bites, to set the hook.'], ['R / F', 'More or less drag'], ['Space', 'Land a tired fish'], ['E / Q', 'Keep or release'],
-  ['1 to 4', 'Take another of your rods'], ['[ and ]', 'Set the bait shallower or deeper below the float'], ['Tab', 'Menu'],
+  ['1 to 4', 'Take another of your rods'], ['[ and ]', 'Set the bait shallower or deeper below the float'], ['L', 'Headlamp on or off'], ['Tab', 'Menu'],
 ];
 const VR_KEYS: [string, string][] = [
   ['Rod hand trigger', 'Hold, swing the rod, and let go to cast.'], ['Free hand grip', 'Squeeze beside the reel and turn your hand to wind. The trigger winds for you.'],
-  ['Lift the rod', 'Sets the hook'], ['A / B', 'Land and keep, or release'], ['X / Y', 'Less or more drag'], ['Sticks', 'Walk and turn. Press the left stick for the menu.'],
+  ['Lift the rod', 'Sets the hook'], ['A / B', 'Land and keep, or release'], ['X / Y', 'Less or more drag'], ['Sticks', 'Walk and turn. Press the left stick for the menu, and the right one for the headlamp.'],
 ];
 const ICE_KEYS: [string, string][] = [
   ['Left button', 'Drop the lure down the hole. Afterwards: reel in.'], ['Right button', 'Tap to jig. Hold it to strike.'], ['X', 'Give line'], ['G, hold', 'Drill a hole'], ['C', 'Kneel and look into the hole'],
@@ -62,7 +62,8 @@ export class Menu {
     const { game } = this, p = game.progress, n = p.profile.catch.length, here = game.location;
     const day = el('section', { class: 'day' }, el('h2', {}, `Day ${p.profile.day}`),
       el('p', {}, n ? `Your net holds ${plural(n, 'fish', 'fish')}, ${kg(p.catchWeight)} of ${p.net.capacity} kg, worth ${p.catchValue} credits.` : this.sold || 'Your net is empty. Keep fish to sell them, or release them for more experience.'),
-      el('button', { 'data-key': 'day', click: () => this.endDay() }, n ? 'Sell the catch and sleep' : 'Sleep until dawn'));
+      el('button', { 'data-key': 'day', click: () => this.endDay() }, n ? 'Sell the catch and sleep' : 'Sleep until dawn'),
+      ...(here && game.env.dusk !== null ? [el('button', { 'data-key': 'dusk', click: () => { game.env.waitForDark(); this.render(); } }, 'Rest until dark')] : []));
     const body = el('div', { class: 'body' }, day);
     for (const l of [...locations.values()].sort((a, b) => a.order - b.order)) {
       const on = l.id === here?.id;
@@ -74,7 +75,7 @@ export class Menu {
   }
   private endDay() {
     const { game } = this, r = game.progress.endDay();
-    game.env.hour = 6.1; game.env.apply(); game.sky.bakeNow();
+    game.env.wake(game.progress.profile.day);
     this.sold = r.fish ? `You sold ${plural(r.fish, 'fish', 'fish')} for ${r.credits} credits. It is dawn, and there are new jobs.` : 'It is dawn, and there are new jobs.';
     this.render();
   }

@@ -22,12 +22,25 @@ vec3 filmCurve(vec3 c) {
   c = outM * c;
   return pow(clamp(c, 0.0, 1.0), vec3(2.2));
 }
+/**
+ * Light to screen. At night the exposure is high, and what stays dim even so is seen without colour and a little blue, as real
+ * eyes do. What a lamp lights keeps its colours.
+ */
+vec3 develop(vec3 c, float exposure) {
+  c *= exposure;
+  float night = smoothstep(4.0, 24.0, exposure);
+  if (night > 0.0) {
+    float rods = dot(c, vec3(0.12, 0.5, 0.38));
+    c = mix(c, rods * vec3(0.8, 0.98, 1.24), night * 0.82 * (1.0 - smoothstep(0.04, 0.3, rods)));
+  }
+  return filmCurve(c);
+}
 `;
 
 export function installToneMapping() {
   const chunk = THREE.ShaderChunk as Record<string, string>;
   chunk.tonemapping_pars_fragment = chunk.tonemapping_pars_fragment.replace(
     'vec3 CustomToneMapping( vec3 color ) { return color; }',
-    TONEMAP_GLSL + '\nvec3 CustomToneMapping( vec3 color ) { return filmCurve( color * toneMappingExposure ); }',
+    TONEMAP_GLSL + '\nvec3 CustomToneMapping( vec3 color ) { return develop( color, toneMappingExposure ); }',
   );
 }

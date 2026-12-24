@@ -83,7 +83,7 @@ export function buildSteam(ctx: BuildContext) {
   for (const [x, z, k] of [[-2640, 4640, 1], [-2420, 4760, 0.7], [-2900, 4480, 0.5]]) for (let i = 0; i < 16; i++) far.push({ from: [x, 70, z], size: 95 * k, climb: 420 * k, seconds: 110 });
   const plume = cloud(ctx, noise, far, { grow: 1.7, drift: 0.9, soft: 40 });
   ctx.onUpdate(() => {
-    const cold = 1 - 0.55 * smoothstep(0.05, 0.4, G.uSunDir.value.y), still = clamp(1.25 - G.uWind.value.z * 0.11, 0.35, 1);
+    const cold = 1 - 0.55 * smoothstep(0.05, 0.4, G.sun.value.y), still = clamp(1.25 - G.uWind.value.z * 0.11, 0.35, 1);
     spring.value = 0.34 * cold * still; plume.value = 0.55;
   });
 }

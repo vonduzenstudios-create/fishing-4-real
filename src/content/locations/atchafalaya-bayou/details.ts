@@ -160,7 +160,7 @@ function mist(ctx: BuildContext) {
   m.frustumCulled = false; m.renderOrder = 1001; // after the sky
   ctx.scene.add(m);
   ctx.onUpdate(() => {
-    const sun = G.uSunDir.value.y, calm = 1 - smoothstep(0.8, 2.6, G.uWind.value.z);
+    const sun = G.sun.value.y, calm = 1 - smoothstep(0.8, 2.6, G.uWind.value.z);
     amount.value = 0.62 * calm * smoothstep(-0.12, 0.02, sun) * (1 - smoothstep(0.16, 0.42, sun)) * (0.45 + 0.55 * smoothstep(5e-5, 3e-4, G.uHaze.value.x));
     m.visible = amount.value > 0.01;
   });

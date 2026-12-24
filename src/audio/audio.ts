@@ -118,6 +118,8 @@ export class GameAudio {
     const c = this.ctx;
     for (let i = 0; i < 5; i++) { const t = c.currentTime + 0.03 + Math.random() * 0.35, o = c.createOscillator(), g = c.createGain(), f = 380 + Math.random() * 900; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.9, t + 0.06); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * 0.16, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07); o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.1); }
   }
+  /** The button of the headlamp. */
+  press() { this.click(2600, 0.05); }
   private click(freq: number, gain: number) { if (!this.ctx) return; const c = this.ctx, s = this.loop(), f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq * (0.95 + Math.random() * 0.1); f.Q.value = 5; s.connect(f).connect(this.env(gain * 2, 0.001, 0.022)); s.stop(c.currentTime + 0.05); }
   private bird() {
     // Short phrases: a falling thrush whistle or a chickadee call.

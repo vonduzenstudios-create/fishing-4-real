@@ -7,7 +7,7 @@ import type { BuildContext } from '../../types';
 import { height, toWorld } from './shape';
 
 /** Animals fly and swim along +x. Their colour is in the vertices, so that each kind is one draw call. */
-const paint = (g: THREE.BufferGeometry, color: (x: number, y: number, z: number) => THREE.ColorRepresentation) => {
+export const paint = (g: THREE.BufferGeometry, color: (x: number, y: number, z: number) => THREE.ColorRepresentation) => {
   const p = g.attributes.position, c = new Float32Array(p.count * 3), k = new THREE.Color();
   for (let i = 0; i < p.count; i++) { k.set(color(p.getX(i), p.getY(i), p.getZ(i))); c.set([k.r, k.g, k.b], i * 3); }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
@@ -17,7 +17,7 @@ const paint = (g: THREE.BufferGeometry, color: (x: number, y: number, z: number)
 const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
 
 /** A round body along a line, with a radius at each point. */
-function limb(pts: THREE.Vector3[], radii: number[], sides = 10, squash = 1) {
+export function limb(pts: THREE.Vector3[], radii: number[], sides = 10, squash = 1) {
   const curve = new THREE.CatmullRomCurve3(pts), n = pts.length * 4, g = new THREE.TubeGeometry(curve, n, 1, sides, false), p = g.attributes.position;
   for (let i = 0; i <= n; i++) {
     const u = (i / n) * (radii.length - 1), k = Math.min(radii.length - 2, Math.floor(u)), r = lerp(radii[k], radii[k + 1], smoothstep(0, 1, u - k)), c = curve.getPointAt(i / n);
@@ -28,7 +28,7 @@ function limb(pts: THREE.Vector3[], radii: number[], sides = 10, squash = 1) {
 }
 
 /** A wing as a thin sheet: [distance from the body, front edge, rear edge, height]. */
-function wings(rows: [z: number, front: number, back: number, y: number][]) {
+export function wings(rows: [z: number, front: number, back: number, y: number][]) {
   const out: THREE.BufferGeometry[] = [];
   for (const side of [1, -1]) {
     const pos: number[] = [], idx: number[] = [], C = 4, fine: typeof rows = [];

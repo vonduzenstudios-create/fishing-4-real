@@ -1,0 +1,14 @@
+{
+  "lat": -49.23,
+  "lon": -72.9116,
+  "extent": 30000.0,
+  "heightSize": 1024,
+  "scale": 0.0383744167410246,
+  "offset": 359.3506164550781,
+  "waterElevation": 435.4034729003906,
+  "scenes": [
+    "S2B_18FXL_20260404_0_L2A"
+  ],
+  "credit": "Contains modified Copernicus Sentinel data 2026. Elevation: Copernicus GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.",
+  "reflectance": true
+}
