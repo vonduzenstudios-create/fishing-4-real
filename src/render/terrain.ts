@@ -82,6 +82,36 @@ function patch(size: number, n: number, height: (x: number, z: number) => number
 }
 
 /**
+ * Rings around the origin for the distant land. Cells grow with distance, so outlines stay equally sharp on screen from the
+ * nearest hill to the last one. They end at a square of 2 x `half`. With `sea`, cells wholly under water are left out.
+ */
+function rings(inner: number, half: number, sectors: number, height: (x: number, z: number) => number, sea: boolean) {
+  const step = (2 * Math.PI) / sectors, grow = 1 + step * 1.6, radii = [inner * 0.94, inner];
+  while (radii[radii.length - 1] < half * Math.SQRT2) radii.push(radii[radii.length - 1] * grow);
+  const n = radii.length, pos = new Float32Array(n * sectors * 3), used = new Int32Array(n * sectors).fill(-1), rim = new Uint8Array(n * sectors), idx: number[] = [];
+  for (let i = 0; i < n; i++) for (let s = 0; s < sectors; s++) {
+    // Rows are offset by half a cell, which avoids long lines of equal diagonals.
+    const a = (s + (i % 2) * 0.5) * step, dx = Math.cos(a), dz = Math.sin(a), limit = half / Math.max(Math.abs(dx), Math.abs(dz)), r = Math.min(radii[i], limit);
+    const x = dx * r, z = dz * r, k = (i * sectors + s) * 3;
+    rim[k / 3] = r === limit ? 1 : 0;
+    // The first ring hides under the finer ground, and the next ones rise out of it.
+    pos[k] = x; pos[k + 1] = height(x, z) - (i === 0 ? 30 : 0); pos[k + 2] = z;
+  }
+  const out: number[] = [], id = (v: number) => { if (used[v] < 0) { used[v] = out.length / 3; out.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); } return used[v]; };
+  const put = (a: number, b: number, c: number) => { if (!(rim[a] && rim[b] && rim[c]) && (!sea || Math.max(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1]) > 0)) idx.push(id(a), id(b), id(c)); };
+  for (let i = 0; i < n - 1; i++) for (let s = 0; s < sectors; s++) {
+    const t = (s + 1) % sectors, a = i * sectors + s, b = i * sectors + t, c = a + sectors, d = b + sectors;
+    if (i % 2) { put(a, b, d); put(a, d, c); } else { put(a, b, c); put(b, d, c); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+/**
  * The ground around the player: one grid of points and an index list that is rebuilt as the player walks. Tiles further away
  * use every third or eighth point. Without this, thousands of slivers near the horizon cost more than the whole foreground.
  */
@@ -296,7 +326,7 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
       key: 'far', shore: false, fragmentPars: FAR_PARS, fragment: FAR_FRAG,
       uniforms: { uSatellite: { value: backdrop.color }, uDemNormal: { value: backdrop.normal }, uSatExtent: { value: backdrop.meta.extent } },
     });
-    add(patch(backdrop.meta.extent * 0.98, low ? 256 : 512, height, 540, 30), far, false).receiveShadow = false;
+    add(rings(535, backdrop.meta.extent * 0.49, low ? 400 : 900, height, true), far, false).receiveShadow = false;
   }
   return { group, update: (p: THREE.Vector3) => ground.update(p.x, p.z) };
 }
