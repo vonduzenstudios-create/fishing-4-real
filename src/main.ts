@@ -4,6 +4,7 @@ import '@fontsource/barlow/600.css';
 import '@fontsource/barlow/400-italic.css';
 import '@fontsource/barlow-condensed/600.css';
 import './ui/style.css';
+import { locations } from './content/registry';
 import { pickQuality } from './core/quality';
 import { Game } from './game';
 import { UI } from './ui/ui';
@@ -12,7 +13,7 @@ const params = new URLSearchParams(location.search);
 const game = new Game(document.querySelector<HTMLCanvasElement>('#view')!, pickQuality());
 const ui = new UI(document.querySelector<HTMLElement>('#ui')!, game);
 // For tests and for tuning from the console.
-Object.assign(window, { game, ui });
+Object.assign(window, { game, ui, places: [...locations.keys()] });
 
 game.load(params.get('at') ?? game.progress.profile.lastLocation, ui.progress).then(() => {
   ui.ready();
