@@ -29,6 +29,8 @@ export interface ScatterDef {
   kind: 'tree' | 'plant' | 'stone';
   /** Push into the ground, metres. */
   sink?: number;
+  /** Water plants: they lie on the surface instead of on the bed. */
+  floats?: boolean;
   /** Tilt with the slope, 0..1. */
   align?: number;
   /** Drawn no further than this, metres. */
@@ -38,6 +40,8 @@ export interface ScatterDef {
   impostor?: boolean;
   /** Multiplies the leaf colour (linear). */
   tint?: [number, number, number];
+  /** GLSL for `surface()`, run on every part of the model near the player. It may change `diffuseColor` and `roughnessFactor`; `vWP` is the place in the world. */
+  fragment?: string;
 }
 
 export interface LocationDef {

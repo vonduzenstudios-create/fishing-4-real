@@ -48,7 +48,8 @@ function parts(model: THREE.Group, def: ScatterDef): Part[] {
       translucency: leafy ? 0.6 : 0,
       // Leaves are flat cards. Shading them like one round crown looks like a tree, shading each card does not.
       normal: leafy ? (src.vertexColors ? 'objectNormal = normal;' : def.kind === 'tree' ? CROWN_NORMAL : 'objectNormal = normalize(objectNormal * 0.25 + vec3(0.0, 1.0, 0.0));') : undefined,
-      key: def.kind + (leafy ? 'L' : '') + (src.vertexColors ? 'G' : ''),
+      fragment: def.fragment,
+      key: def.kind + (leafy ? 'L' : '') + (src.vertexColors ? 'G' : '') + (def.fragment ?? ''),
     });
     out.push({ geometry, material });
   });
@@ -191,11 +192,13 @@ export class Scatter {
       if (d < r0 || d > r1) continue;
       const h = this.ground(x, z);
       if (pick >= def.density(x, z, h)) continue;
-      nrm.set(this.ground(x - 0.4, z) - this.ground(x + 0.4, z), 0.8, this.ground(x, z - 0.4) - this.ground(x, z + 0.4)).normalize();
+      const afloat = def.floats && h < 0;
+      if (afloat) nrm.copy(up);
+      else nrm.set(this.ground(x - 0.4, z) - this.ground(x + 0.4, z), 0.8, this.ground(x, z - 0.4) - this.ground(x, z + 0.4)).normalize();
       qa.setFromUnitVectors(up, nrm.lerp(up, 1 - (def.align ?? 0)).normalize());
       qb.setFromAxisAngle(up, spin);
       const s = def.scale[0] + (def.scale[1] - def.scale[0]) * size * size;
-      items.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h - (def.sink ?? 0) * s, z), qa.multiply(qb), new THREE.Vector3(s, s, s)));
+      items.push(new THREE.Matrix4().compose(new THREE.Vector3(x, (afloat ? 0 : h) - (def.sink ?? 0) * s, z), qa.multiply(qb), new THREE.Vector3(s, s, s)));
     }
     if (!items.length) return;
     const pictured = def.kind === 'tree' || def.impostor;
