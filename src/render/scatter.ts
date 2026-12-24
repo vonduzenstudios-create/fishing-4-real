@@ -117,7 +117,7 @@ class Impostor {
   mesh(items: THREE.Matrix4[], fadeStart: { value: number }) {
     const plane = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     const material = new THREE.ShaderMaterial({
-      uniforms: { ...ATMOSPHERE_UNIFORMS, uC: { value: this.color.texture }, uN: { value: this.normal.texture }, uSize: { value: new THREE.Vector2(this.width, this.height) }, uFrom: fadeStart, uAmbient: G.uAmbient, uFocus: { value: viewer } },
+      uniforms: { ...ATMOSPHERE_UNIFORMS, uC: { value: this.color.texture }, uN: { value: this.normal.texture }, uSize: { value: new THREE.Vector2(this.width, this.height) }, uFrom: fadeStart, uAmbient: G.uAmbient, uPass: G.uPass, uFocus: { value: viewer } },
       vertexShader: /* glsl */ `
         uniform vec2 uSize; uniform float uFrom; uniform vec3 uFocus;
         varying vec2 vUv; varying vec3 vWP; varying float vA, vBlend, vTone; varying vec2 vCell;
@@ -139,7 +139,7 @@ class Impostor {
         }`,
       fragmentShader: /* glsl */ `
         ${ATMOSPHERE_GLSL}
-        uniform sampler2D uC, uN; uniform vec3 uAmbient;
+        uniform sampler2D uC, uN; uniform vec3 uAmbient; uniform float uPass;
         varying vec2 vUv; varying vec3 vWP; varying float vA, vBlend, vTone; varying vec2 vCell;
         void main() {
           vec2 st = vec2(clamp(vUv.x, 0.004, 0.996), vUv.y);
@@ -147,8 +147,10 @@ class Impostor {
           float b = smoothstep(0.35, 0.65, vBlend);
           vec4 c = mix(texture2D(uC, u0), texture2D(uC, u1), b);
           float cut = clamp((c.a - 0.38) / max(fwidth(c.a), 1e-3) + 0.5, 0.0, 1.0);
+          // Soft edges need multisampling, which the mirrored picture does not have. They would be holes there, so cut them hard.
+          if (uPass > 0.5) cut = step(0.5, cut);
           if (cut < 0.02) discard;
-          c.rgb /= c.a;
+          c.rgb /= max(c.a, 0.01); // a hard edge can pass the cut with no cover at all
           vec4 nm = mix(texture2D(uN, u0), texture2D(uN, u1), b);
           vec3 n = nm.xyz / max(nm.a, 0.01) * 2.0 - 1.0;
           float ca = cos(vA), sa = sin(vA);
