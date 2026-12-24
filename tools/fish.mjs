@@ -15,7 +15,7 @@ p.on('console', (m) => { if ((m.type() === 'error' && !/404/.test(m.text())) || 
 p.on('pageerror', (e) => { failed = true; console.log('pageerror', e.message); });
 p.on('response', (r) => { if (r.status() >= 500) { console.log('The page does not compile:', r.url()); process.exit(1); } });
 await p.goto(`http://localhost:${port}/tools/fish.html?${new URLSearchParams({ id: ids, ...rest })}`);
-await p.waitForFunction(() => window.done, null, { timeout: 45000 }).catch(() => { failed = true; });
+await p.waitForFunction(() => window.done, null, { timeout: 60000 }).catch(() => { failed = true; });
 await p.screenshot({ path: out, type: 'jpeg', quality: 92, timeout: 120000 });
 console.log(await p.evaluate(() => JSON.stringify(window.info ?? {})));
 await b.close();
