@@ -120,8 +120,8 @@ def ice():
     ii, jj = np.arange(N)[None], np.arange(N)[:, None]
     for _ in range(15):
         cx, cy, spread = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(15, 80)
-        for _ in range(rng.integers(4, 22)):
-            x, y, r = cx + rng.normal(0, spread), cy + rng.normal(0, spread), rng.lognormal(1.35, 0.65)
+        for _ in range(rng.integers(4, 26)):
+            x, y, r = cx + rng.normal(0, spread), cy + rng.normal(0, spread), rng.lognormal(0.95, 0.65)
             q = np.hypot((ii - x + N / 2) % N - N / 2, (jj - y + N / 2) % N - N / 2) / min(r, 22)
             bubbles = np.maximum(bubbles, np.clip((1.05 - q) * 6, 0, 1) * (0.55 + 0.45 * np.clip(q, 0, 1) ** 2) * rng.uniform(0.6, 1))
     for _ in range(420): # fine ones everywhere
@@ -129,7 +129,7 @@ def ice():
         bubbles[y, x] = max(bubbles[y, x], 0.9)
     bubbles = np.clip(blur(bubbles, 0.7) * 1.15, 0, 1)
 
-    frost = np.clip(0.5 * noise(2, 30, 0.9, 1.7) - 0.45 + 0.22 * noise(60, 400, 0.2), 0, 1)
+    frost = np.clip(0.32 * noise(2, 60, 1.1, 1.7) - 0.3 + 0.07 * noise(60, 300, 0.4), 0, 0.75)
     scratch = Image.new("L", (N, N))
     s = ImageDraw.Draw(scratch)
     for _ in range(170):

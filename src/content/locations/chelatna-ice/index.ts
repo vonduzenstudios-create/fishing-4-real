@@ -23,7 +23,7 @@ const chelatna: LocationDef = {
     thickness: 0.92, freeboard: 0.07, light: 0.1, holeRadius: 0.127, snow,
     holes: [{ x: 0.24, z: -1.12 }, { x: 3.1, z: -3.4 }, { x: 15.5, z: 6 }, { x: 27, z: -24 }],
   },
-  snow: 0.85, exposure: 0.62,
+  snow: 0.85, exposure: 0.88,
   water: { absorption: [0.32, 0.06, 0.075], scattering: [0.006, 0.014, 0.015], foam: 0, calmChop: 0.001, windExposure: 0 },
   waterTemp: 3,
   ground: {

@@ -237,20 +237,23 @@ void clearIce(vec2 dx, vec2 dy, inout vec3 colour, inout float rough, out vec3 w
   int steps = dist < 9.0 ? 9 : dist < 30.0 ? 5 : 2;
   for (int i = 0; i < steps; i++) {
     float t = (float(i) + 0.4) / float(steps), d = 0.004 + 0.62 * t * t;
-    float c = iceMap(vWP.xz + (slide + tilt) * d, dx, dy).r;
-    float a = clamp(c * c * 1.3, 0.0, 1.0) * mix(0.62, 0.2, t) * (steps < 9 ? 1.4 : 1.0);
+    // Blur over the way to the next sample, so that a crack is a smooth sheet and not a row of lines.
+    float along = length(slide + tilt) * 1.24 * t / float(steps);
+    float grow = max(along / max(max(length(dx), length(dy)), 1e-5), 1.0);
+    float c = iceMap(vWP.xz + (slide + tilt) * d, dx * grow, dy * grow).r;
+    float a = clamp(c * c * 1.5, 0.0, 1.0) * mix(0.6, 0.3, t) * (steps < 9 ? 1.4 : 1.0);
     col += through * a * vec3(0.78, 0.9, 0.95) * exp(-absorb * d * 1.6);
     through *= 1.0 - a;
   }
   if (dist < 22.0) for (int i = 0; i < 3; i++) {
     float d = 0.05 + 0.13 * float(i) + 0.03 * float(i * i);
-    float a = iceMap(vWP.xz * mat2(0.8, 0.6, -0.6, 0.8) + float(i) * 1.37 + slide * d * mat2(0.8, 0.6, -0.6, 0.8), dx, dy).g * 0.75;
-    col += through * a * vec3(0.72, 0.85, 0.9) * exp(-absorb * d * 1.8);
+    float a = iceMap(vWP.xz * mat2(0.8, 0.6, -0.6, 0.8) + float(i) * 1.37 + slide * d * mat2(0.8, 0.6, -0.6, 0.8), dx, dy).g * 0.6;
+    col += through * a * vec3(0.8, 0.88, 0.9) * exp(-absorb * d * 1.8);
     through *= 1.0 - a;
   }
   col += through * vec3(0.012, 0.05, 0.066);
   vec3 top = iceMap(vWP.xz, dx, dy);
-  float frost = clamp(top.b * 1.1 + 0.35 * smoothstep(0.62, 0.8, texture2D(uNoise2, vWP.xz / 2.9).g), 0.0, 1.0);
+  float frost = clamp(top.b * (0.35 + 1.1 * smoothstep(0.45, 0.7, texture2D(uNoise2, vWP.xz / 3.7).g)), 0.0, 1.0);
   colour = mix(col, vec3(0.82, 0.86, 0.88), frost * 0.62);
   rough = mix(0.055, 0.6, frost) + smoothstep(8.0, 120.0, dist) * 0.08;
 }

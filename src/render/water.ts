@@ -20,6 +20,8 @@ const OVERSCAN = 1.22;
 
 const VERT = /* glsl */ `
 varying vec3 vP;
+attribute vec3 hole;
+varying vec3 vHole;
 uniform sampler2D uWaveA, uField;
 uniform float uFieldSize, uDisplace;
 void main() {
@@ -28,7 +30,7 @@ void main() {
   float ground = textureLod(uField, w.xz / uFieldSize + 0.5, 0.0).b;
   float amp = uDisplace * smoothstep(0.1, 1.5, -ground) * (1.0 - smoothstep(60.0, 160.0, d));
   w.y += textureLod(uWaveA, w.xz / 37.0, 0.0).r * amp;
-  vP = w.xyz;
+  vP = w.xyz; vHole = hole;
   gl_Position = projectionMatrix * viewMatrix * w;
 }
 `;
@@ -36,14 +38,14 @@ void main() {
 const FRAG = /* glsl */ `
 precision highp float;
 ${ATMOSPHERE_GLSL}
-varying vec3 vP;
+varying vec3 vP, vHole; // the hole in the ice: x, z, radius
 ${MIRROR_GLSL}
 uniform sampler2D uWaveA, uWaveB, uField, uRipple, uRefr, uRefrDepth, uNoise2;
 uniform mat4 uVP, uInvVP;
 uniform vec4 uEye;            // this eye's rectangle in the refraction buffer: offset, scale
 uniform vec4 uViewportPx;     // this eye's rectangle on screen, pixels
 uniform vec2 uRippleCenter;
-uniform float uFieldSize, uTime, uFoam, uRain, uRippleArea, uRefrOn;
+uniform float uIceBottom, uFieldSize, uTime, uFoam, uRain, uRippleArea, uRefrOn;
 uniform vec2 uIce;
 uniform vec3 uAbs, uScat, uAmbient;
 uniform vec4 uWind;
@@ -150,7 +152,14 @@ void main() {
   float d = depth;
   vec2 uvR = suv; vec3 S = vP;
   bool ok = false;
-  for (int i = 0; i < 3; i++) {
+  if (uIce.x > 0.5) {
+    // The wall of the hole is a cylinder, so the place where the ray meets it is known.
+    vec2 o = vP.xz - vHole.xy; float a = max(dot(T.xz, T.xz), 1e-7), b = dot(o, T.xz);
+    float t = (sqrt(max(b * b - a * (dot(o, o) - vHole.z * vHole.z), 0.0)) - b) / a;
+    S = vP + T * t;
+    if (S.y > uIceBottom) { vec4 q = uVP * vec4(S, 1.0); uvR = q.xy / q.w * 0.5 + 0.5; ok = true; }
+  }
+  if (!ok) for (int i = 0; i < 3; i++) {
     vec4 q = uVP * vec4(vP + T * (d / down), 1.0);
     vec2 u = q.xy / q.w * 0.5 + 0.5;
     vec3 s = sceneAt(u);
@@ -245,7 +254,7 @@ export class Water {
     const material = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,
       uniforms: {
-        ...ATMOSPHERE_UNIFORMS, ...this.mirror, uIce: G.uIce, uRippleArea: { value: 28 }, uRefrOn: { value: 1 }, uTime: G.uTime, uAmbient: G.uAmbient, uWind: G.uWind,
+        ...ATMOSPHERE_UNIFORMS, ...this.mirror, uIce: G.uIce, uRippleArea: { value: 28 }, uRefrOn: { value: 1 }, uIceBottom: { value: -1 }, uTime: G.uTime, uAmbient: G.uAmbient, uWind: G.uWind,
         uWaveA: { value: this.waves.large.target.texture }, uWaveB: { value: this.waves.small.target.texture },
         uField: { value: null }, uFieldSize: { value: 1 }, uNoise2: { value: noise },
         uRipple: { value: null }, uRippleCenter: { value: this.ripples.center },
@@ -271,24 +280,25 @@ export class Water {
     G.uWaterSigma.value.fromArray(p.absorption).add(new THREE.Vector3().fromArray(p.scattering));
   }
 
-  /** Show water only in these holes. `level` is the top of the ice, which takes over as the mirror. Call again after drilling. */
-  freeze(holes: { x: number; z: number; r: number }[], level: number) {
+  /** Show water only in these holes. `level` is the top of the ice, which takes over as the mirror. `bottom` is its lower side. Call again after drilling. */
+  freeze(holes: { x: number; z: number; r: number }[], level: number, bottom: number) {
     this.holes = holes; this.level = level;
-    const pos: number[] = [], idx: number[] = [], n = 40;
+    const pos: number[] = [], own: number[] = [], idx: number[] = [], n = 40;
     for (const h of holes) {
       const o = pos.length / 3;
       pos.push(h.x, 0, h.z);
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, r = h.r + 0.012; pos.push(h.x + Math.cos(a) * r, 0, h.z + Math.sin(a) * r); idx.push(o, o + 1 + ((i + 1) % n), o + 1 + i); }
+      for (let i = 0; i <= n; i++) own.push(h.x, h.z, h.r);
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('hole', new THREE.Float32BufferAttribute(own, 3)); g.setIndex(idx);
     this.mesh.geometry.dispose(); this.mesh.geometry = g; this.mesh.position.set(0, 0, 0);
     this.ripples.area = 1.6;
     const u = this.mesh.material.uniforms;
-    u.uRippleArea.value = this.ripples.area; u.uDisplace.value = 0;
+    u.uRippleArea.value = this.ripples.area; u.uDisplace.value = 0; u.uIceBottom.value = bottom;
   }
 
-  update(dt: number, focus: THREE.Vector3, viewer: THREE.Vector3) {
+  update(dt: number, focus: { x: number; z: number }, viewer: THREE.Vector3) {
     this.waves.update(this.params);
     this.ripples.update(dt, focus.x, focus.z);
     const u = this.mesh.material.uniforms;
