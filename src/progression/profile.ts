@@ -42,6 +42,8 @@ export interface Profile {
 export const RIGS = 4;
 /** Rods, reels and nets are bought once. Everything else runs out. */
 export const isDurable = (t: TackleDef) => t.type === 'rod' || t.type === 'reel' || t.type === 'net';
+/** Whether tackle is of use at a place: short rods and small sinking lures on the ice, everything else in open water. */
+export const suits = (t: TackleDef, ice: boolean) => (t.type === 'rod' ? !!t.ice === ice : t.type === 'lure' ? (ice ? !!t.ice || (t.sink > 0 && t.mass <= 0.03 && t.look !== 'spinner') : !t.ice) : t.type === 'floatRig' ? !ice || t.mass <= 0.02 : true);
 /** What one purchase adds: pieces in a pack, or metres on a spool. */
 export const packOf = (t: TackleDef) => (t.type === 'line' ? t.metres ?? 200 : 'count' in t ? t.count : 1);
 
