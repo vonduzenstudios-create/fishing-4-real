@@ -48,7 +48,7 @@ function cabin(ctx: BuildContext) {
   b.tone.set('#8c2a20'); for (const s of [-1, 1]) b.beam([s * (W / 4 + 0.15), H + R / 2, -L / 2 - 0.35], [s * (W / 4 + 0.15), H + R / 2, L / 2 + 0.35], Math.hypot(W / 2, R) + 0.45, 0.12, [s * R, W / 2, 0]);
   b.tone.set('#cfcdc6'); b.box(0.6, H + R + 0.1, 1.5, 0.6, 1.3, 0.6);
   b.tone.set('#1b2226'); for (const s of [-1, 1]) for (const p of [-2.7, 0, 2.7]) b.box(s * (W / 2 + 0.01), 1.45, p, 0.04, 1.15, 1.2); for (const p of [-1.4, 1.4]) b.box(p, 1.45, L / 2 + 0.01, 1.1, 1.15, 0.04);
-  const light = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.05), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.85, 0.32), fog: false })); light.position.set(1.4, 1.45, L / 2 + 0.05); g.add(light);
+  const light = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.05), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.16, 0.07, 0.018) })); light.position.set(1.4, 1.45, L / 2 + 0.3); g.add(light);
   ctx.onUpdate(() => { light.visible = G.sun.value.y < -0.03; });
   g.add(b.mesh(plain(0.6, { key: 'cabin', shore: false }), { shadow: false })); g.position.set(x, ctx.ground(x, z) + 1.6, z); g.rotation.y = 0.5; ctx.scene.add(g);
 }
