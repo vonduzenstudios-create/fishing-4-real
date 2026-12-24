@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { WaterParams } from '../render/water';
 import type { Rng } from '../core/math';
+import type { FishLook } from './fishLook';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Contracts between the engine and the content. Content lives in one file (or folder) per item and is found on its own:
@@ -85,6 +86,8 @@ export interface BuildContext {
   onUpdate(fn: (dt: number, time: number) => void): void;
 }
 
+export type { FishLook };
+
 export interface SpeciesDef {
   id: string;
   name: string;
@@ -110,20 +113,6 @@ export interface SpeciesDef {
   fight: { /** Pull in newtons per kg^(2/3). */ power: number; stamina: number; /** m/s */ speed: number; jumps: number; headshake: number };
   /** Price per kg and experience per kg. */
   value: { credits: number; xp: number };
-}
-
-export interface FishLook {
-  depth: number; // body height / length
-  width: number;
-  snout: number; // 0 blunt .. 1 pointed
-  tailFork: number; // 0 square .. 1 deep fork
-  back: string; flank: string; belly: string; // colours
-  spots?: { color: string; density: number; size: number; halo?: string };
-  stripe?: { color: string; width: number; strength: number };
-  finColor: string;
-  leadingEdge?: string; // white leading edge of a char's fins
-  shine: number; // 0..1
-  adipose: boolean;
 }
 
 export type BaitKind = 'spinner' | 'spoon' | 'crankbait' | 'jig' | 'fly' | 'worm' | 'eggs' | 'insect' | 'baitfish' | 'dough' | 'cutbait' | 'crustacean';
