@@ -22,7 +22,7 @@ from pyproj import Transformer
 from rasterio.enums import Resampling
 from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
-from scipy.ndimage import map_coordinates
+from scipy.ndimage import distance_transform_edt, map_coordinates
 
 S2 = "https://sentinel-cogs.s3.us-west-2.amazonaws.com"
 DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
@@ -42,8 +42,8 @@ def grid(lat, lon, extent, n):
     return crs, la, lo
 
 
-def elevation(lat, lon, extent, n):
-    z = 12 if extent > 8000 else 14
+def elevation(lat, lon, extent, n, zoom=None):
+    z = zoom or (12 if extent > 8000 else 14)
     _, la, lo = grid(lat, lon, extent, n)
     k = 2**z * 256
     px = (lo + 180) / 360 * k
@@ -62,6 +62,12 @@ def elevation(lat, lon, extent, n):
     with ThreadPoolExecutor(8) as ex:
         list(ex.map(tile, [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]))
     return map_coordinates(mosaic, [py - y0 * 256 - 0.5, px - x0 * 256 - 0.5], order=1, mode="nearest")
+
+
+def sea_bed(h, cell, level=0.6):
+    """The tiles are flat at sea level. Give the sea a bed that falls away from the shore, so that it lies under the water."""
+    out = distance_transform_edt(h <= level) * cell
+    return np.where(h <= level, -np.minimum(1.5 + 0.22 * out, 60), h)
 
 
 def scenes(tile, month):
@@ -108,11 +114,15 @@ def main():
     p.add_argument("--extent", type=float, default=24000, help="side of the square, metres")
     p.add_argument("--height-size", type=int, default=768)
     p.add_argument("--image-size", type=int, default=2048)
+    p.add_argument("--zoom", type=int, help="tile zoom of the elevation: 14 is sharper than the default 12 where the source is good (Norway, Alps, USA)")
+    p.add_argument("--sea", action="store_true", help="the water is the sea: y = 0 is sea level, and the sea gets a bed")
     a = p.parse_args()
     out = Path(__file__).parent.parent / "public/assets/locations" / a.id
     out.mkdir(parents=True, exist_ok=True)
 
-    h = elevation(a.lat, a.lon, a.extent, a.height_size)
+    h = elevation(a.lat, a.lon, a.extent, a.height_size, a.zoom)
+    if a.sea:
+        h = sea_bed(h, a.extent / a.height_size)
     near = elevation(a.lat, a.lon, 200, 32)
     lo, hi = float(h.min()), float(h.max())
     scale = max(hi - lo, 1) / 65535
@@ -120,7 +130,7 @@ def main():
     img, used = imagery(a.lat, a.lon, a.extent, a.image_size, a.month)
     Image.fromarray(img).save(out / "satellite.webp", quality=82, method=6)
     meta = dict(lat=a.lat, lon=a.lon, extent=a.extent, heightSize=a.height_size, scale=scale, offset=lo,
-                waterElevation=float(np.percentile(near, 10)), scenes=used,
+                waterElevation=0.0 if a.sea else float(np.percentile(near, 10)), scenes=used,
                 credit=f"Contains modified Copernicus Sentinel data {a.month[:4]}. Elevation: Tilezen terrain tiles.")
     (out / "backdrop.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(json.dumps(meta, indent=2))
