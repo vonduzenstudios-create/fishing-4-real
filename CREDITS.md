@@ -38,5 +38,11 @@
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
 - `textures/seagrass`: drawn for this game by `tools/build_keys.mjs`
 - Barlow typeface: Jeremy Tribby, SIL Open Font License, https://github.com/jpt/barlow
+- `models/camp-stool.glb`: https://polyhaven.com/a/folding_wooden_stool
+- `models/thermos.glb`: https://polyhaven.com/a/plastic_thermos
+- `models/bucket.glb`: https://polyhaven.com/a/wooden_bucket_02
+- `models/lantern.glb`: https://polyhaven.com/a/Lantern_01
+- `models/wood-crate.glb`: https://polyhaven.com/a/wooden_crate_02
+- `models/hatchet.glb`: https://polyhaven.com/a/hatchet
 - `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
 - `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`

@@ -21,6 +21,7 @@
      scattering. Silty rivers scatter about `[0.5, 0.35, 0.15]`. Sea water absorbs about `[0.35, 0.05, 0.03]`.
      `windExposure` is 0.3 for a sheltered river and 1 for open sea.
    - `build(ctx)`: anything special, such as an ice sheet, a boat, ruins or animals. Use `surface()` for its materials.
+     `ctx.lamp(x, y, z)` places the one lantern that lights up at night. `chelatna-ice/camp.ts` is an example.
    - `ice`, optional: a frozen lake. See below.
    - For a warm coast: `tools/build_keys.mjs` grows the mangroves and coconut palms and paints seagrass and pale coral sand.
      Ground under water is drawn at half its brightness, because it is wet, so give a white seabed a `tint` near 1.
@@ -82,6 +83,7 @@ locations show up in them on their own. Some rules:
 - A rod or lure with `ice: true` is only offered where people fish through the ice.
 - Give a species with sharp teeth `teeth` (0..1). It bites through every leader that is not wire. (`look.teeth` only draws them.)
 - `value.credits: 0` protects a species: it cannot be kept.
+- Weather with `snow` (0..1) lets snow fall in place of rain.
 
 ## Animal sounds
 
