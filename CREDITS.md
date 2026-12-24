@@ -56,6 +56,8 @@
 - `locations/*/satellite.webp`: contains modified Copernicus Sentinel data, https://registry.opendata.aws/sentinel-2-l2a-cogs/
 - `locations/*/height.bin`, unless named below: Tilezen terrain tiles, https://registry.opendata.aws/terrain-tiles/ (sources: https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
+- `textures/lava-rock`, `textures/woolly-moss`, `textures/autumn-heath`: drawn for this game by `tools/make_lava.py`
+- `locations/thingvallavatn/horizon.bin`, `src/content/locations/thingvallavatn/land.ts`: contain modified Copernicus Sentinel data and Tilezen elevation (ArcticDEM), made by `tools/build_thingvellir.py`
 - `textures/seagrass`: drawn for this game by `tools/build_keys.mjs`
 - `sky/stars.bin`: Yale Bright Star Catalog, 5th edition, as packed by Bretton Wade, MIT, https://github.com/brettonw/YaleBrightStarCatalog
 - `sky/moon.webp`: moon map from the three.js examples, MIT, https://github.com/mrdoob/three.js

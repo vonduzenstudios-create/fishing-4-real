@@ -14,9 +14,9 @@ const EARTH = 6371000 / 0.87; // light bends a little around the earth
  * The land beyond the backdrop: Botnssulur, the shield volcano Skjaldbreidur and the ice cap of Langjokull, 60 km away. The
  * haze is worked out for the real distance.
  */
-export async function buildHorizon({ scene }: BuildContext) {
+export async function buildHorizon({ scene, density }: BuildContext) {
   const buf = await fetch(assetUrl('locations/thingvallavatn/horizon.bin')).then((r) => r.arrayBuffer());
-  const [na, nr] = new Uint16Array(buf, 0, 2), count = na * nr;
+  const [na, nr] = new Uint16Array(buf, 0, 2), count = na * nr, skip = density < 0.5 ? 3 : 1; // of its 1200 slices
   const high = new Uint16Array(buf, 4, count), slope = new Int8Array(buf, 4 + count * 2, count * 2), paint = new Uint8Array(buf, 4 + count * 4, count * 3);
   const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3), more = new Float32Array(count), idx: number[] = [], n = new THREE.Vector3();
   for (let i = 0; i < na; i++) {
@@ -30,7 +30,7 @@ export async function buildHorizon({ scene }: BuildContext) {
       // The picture holds reflectance, up to 0.355. What is brighter than that is ice and snow.
       const white = Math.min(paint[k * 3], paint[k * 3 + 1], paint[k * 3 + 2]) > 235 ? 2.1 : 1;
       for (let c = 0; c < 3; c++) col[k * 3 + c] = (paint[k * 3 + c] / 255) * 0.36 * white;
-      if (i < na - 1 && j < nr - 1) idx.push(k, k + nr, k + 1, k + 1, k + nr, k + nr + 1);
+      if (i % skip === 0 && i < na - 1 && j < nr - 1) idx.push(k, k + nr * skip, k + 1, k + 1, k + nr * skip, k + nr * skip + 1);
     }
   }
   const g = new THREE.BufferGeometry();

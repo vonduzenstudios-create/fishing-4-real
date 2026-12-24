@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYER_REFLECT } from '../../../render/globals';
+import { G, LAYER_REFLECT } from '../../../render/globals';
 import { mergeStatic } from '../../../render/merge';
 import { surface } from '../../../render/surface';
 import type { BuildContext } from '../../types';
@@ -25,7 +25,7 @@ async function cairn(ctx: BuildContext, x: number, z: number, height: number) {
   const material = models.map((g) => { let m!: THREE.MeshStandardMaterial; g.traverse((o) => { if ((o as THREE.Mesh).isMesh) m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; }); return surface(m.clone(), { key: 'cairn', fragment: MOSSY }); });
   const base = ctx.ground(x, z), box = new THREE.Box3(), size = new THREE.Vector3();
   for (let y = 0, k = 0; y < height; k++) {
-    const t = y / height, wide = 0.46 * (1 - 0.62 * t), n = t > 0.8 ? 1 : t > 0.45 ? 3 : 5, thick = 0.13 - 0.03 * t;
+    const t = y / height, wide = 0.46 * (1 - 0.62 * t), n = t > 0.75 ? 1 : t > 0.4 ? 2 : 4, thick = 0.17 - 0.05 * t;
     for (let i = 0; i < n; i++) {
       const pick = Math.floor(r() * models.length), g = models[pick].clone(true), a = ((i + (k % 2) * 0.5) / n) * 6.283 + r() * 0.3, d = n === 1 ? 0 : wide * 0.55;
       box.setFromObject(g).getSize(size); const s = (n === 1 ? wide * 1.5 : wide * 1.15) / Math.max(size.x, size.z);
@@ -48,6 +48,8 @@ function cabin(ctx: BuildContext) {
   b.tone.set('#8c2a20'); for (const s of [-1, 1]) b.beam([s * (W / 4 + 0.15), H + R / 2, -L / 2 - 0.35], [s * (W / 4 + 0.15), H + R / 2, L / 2 + 0.35], Math.hypot(W / 2, R) + 0.45, 0.12, [s * R, W / 2, 0]);
   b.tone.set('#cfcdc6'); b.box(0.6, H + R + 0.1, 1.5, 0.6, 1.3, 0.6);
   b.tone.set('#1b2226'); for (const s of [-1, 1]) for (const p of [-2.7, 0, 2.7]) b.box(s * (W / 2 + 0.01), 1.45, p, 0.04, 1.15, 1.2); for (const p of [-1.4, 1.4]) b.box(p, 1.45, L / 2 + 0.01, 1.1, 1.15, 0.04);
+  const light = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.05), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.85, 0.32), fog: false })); light.position.set(1.4, 1.45, L / 2 + 0.05); g.add(light);
+  ctx.onUpdate(() => { light.visible = G.sun.value.y < -0.03; });
   g.add(b.mesh(plain(0.6, { key: 'cabin', shore: false }), { shadow: false })); g.position.set(x, ctx.ground(x, z) + 1.6, z); g.rotation.y = 0.5; ctx.scene.add(g);
 }
 
