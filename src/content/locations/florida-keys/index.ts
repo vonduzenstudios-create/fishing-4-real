@@ -44,6 +44,22 @@ async function build(ctx: BuildContext) {
   buoy.scale.setScalar(0.42);
   scene.add(buoy);
 
+  // A lantern on the bow deck, by the port rail. It is lit from dusk to dawn.
+  const lantern = (await ctx.loadModel('lantern')).clone(true), [lx, lz] = toWorld(0.62, -0.64), deck = skiffFloor(lx, lz)!;
+  lantern.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const k = (m.material as THREE.MeshStandardMaterial).clone();
+    if (k.transparent) { k.opacity = 0.25; k.roughness = 0.05; k.depthWrite = false; }
+    m.material = surface(k, { shore: false, key: 'lantern' }); m.castShadow = !k.transparent; m.layers.enable(LAYER_REFLECT);
+  });
+  lantern.position.set(lx, deck, lz); lantern.rotation.y = 0.4;
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 10).scale(0.8, 1.7, 0.8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1.1) }));
+  flame.position.set(lx, deck + 0.115, lz);
+  ctx.lamp(lx, deck + 0.13, lz);
+  ctx.onUpdate(() => { flame.visible = G.uLampColor.value.r > 0; });
+  scene.add(lantern, flame);
+
   // Floats of stone crab traps, each with a stub of rope.
   const foam = surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { key: 'trap-float' });
   const ball = new THREE.SphereGeometry(0.12, 18, 12), tint = new Float32Array(ball.attributes.position.count * 3), c = new THREE.Color();
