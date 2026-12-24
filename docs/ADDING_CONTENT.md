@@ -35,6 +35,9 @@
    - For a warm coast: `tools/build_keys.mjs` grows the mangroves and coconut palms and paints seagrass and pale coral sand.
      Ground under water is drawn at half its brightness, because it is wet, so give a white seabed a `tint` near 1.
      `florida-keys/shape.ts` shows how to lay out low islands on the open sea without a `backdrop`.
+   - For a coral reef: `tools/build_reef.py` reads the depth of clear water and the share of coral from satellite pictures, and
+     `tools/make_reef.py` draws the sand, rubble and coral textures. `great-barrier-reef/corals.ts` grows the corals. Small fish that
+     should be seen from a boat need 15 cm or more, over sand and within 9 m, because the ripples hide anything finer.
    - For a wet southern forest: `tools/make_fiordland_plants.mjs` grows tree ferns, beeches, rimu, rata and flax. `tools/plant_kit.mjs` holds the
      parts for scripts like it: tubes, blades, leaf pictures and bark. `milford-sound/build.ts` has waterfalls and cloud that hang on real slopes.
 4. **Look at it.** Take pictures at dawn, noon, dusk and in rain, along the water, down into it, and back at the shore:

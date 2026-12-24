@@ -98,6 +98,8 @@
 - `models/gamada-rock-b.glb`: https://polyhaven.com/a/namaqualand_boulder_04
 - `models/gamada-rock-c.glb`: https://polyhaven.com/a/namaqualand_boulder_02
 - `models/momiji-*.glb`, `katsura-gold.glb`, `autumn-bush.glb`, `sasa.glb`, `susuki.glb`, `leaf-litter.glb`: grown for this game by `tools/build_japan_plants.mjs`, with bark from https://polyhaven.com/a/trident_maple_bark (CC0)
+- `textures/reef-sand`, `textures/coral-rubble`, `textures/coral-garden`, `textures/reef-rock`: drawn for this game by `tools/make_reef.py`
+- `src/content/locations/great-barrier-reef/land.ts`: water depth and coral, made by `tools/build_reef.py`, contains modified Copernicus Sentinel data
 - `models/driftwood-a.glb`: https://polyhaven.com/a/dead_tree_trunk_02
 - `models/driftwood-b.glb`: https://polyhaven.com/a/dead_tree_trunk
 - `models/driftwood-root.glb`: https://polyhaven.com/a/root_cluster_01
