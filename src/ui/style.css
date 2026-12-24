@@ -66,7 +66,7 @@ input[type='range'] { accent-color: var(--brass); width: 100%; min-height: 32px;
 .hud .line { display: flex; justify-content: space-between; }
 .hud .meter { height: 6px; background: rgba(0, 0, 0, 0.45); margin: 3px 0 8px; position: relative; } .hud .meter i { display: block; height: 100%; width: 0; background: var(--leaf); } .hud .meter u { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--ink); }
 .hud .power { position: absolute; left: 50%; bottom: 22%; width: 220px; margin-left: -110px; } .hud .power .meter { height: 8px; } .hud .power i { background: var(--brass); }
-.hud .hint { position: absolute; left: 50%; bottom: 140px; transform: translateX(-50%); font-size: 20px; text-align: center; width: max-content; max-width: 86vw; text-wrap: balance; }
+.hud .hint { position: absolute; left: 50%; bottom: 140px; transform: translateX(-50%); font-size: 20px; text-align: center; width: max-content; max-width: 86vw; text-wrap: balance; background: rgba(17, 25, 23, 0.55); border-radius: 6px; padding: 5px 16px; } .hud .hint:empty { display: none; } .hud .hint.low { bottom: 34px; }
 .toast { position: fixed; z-index: 3; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65); left: 50%; top: 9%; max-width: 86vw; text-wrap: balance; transform: translateX(-50%); font: 600 32px 'Barlow Condensed'; opacity: 0; transition: opacity 0.25s; text-align: center; } .toast.on { opacity: 1; }
 .hud .dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255, 255, 255, 0.6); }
 
