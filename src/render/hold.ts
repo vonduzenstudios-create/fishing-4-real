@@ -73,8 +73,8 @@ export class Hold {
     if (this.kind === 'ground') this.layDown(a, f);
     const S = this.body.shape, tail = S.root - 0.05;
     if (this.kind === 'palm') this.desk(0, 0.4, 90);
-    else if (this.kind === 'one') this.desk(0, 0.47, 25);
-    else if (this.kind === 'two') { this.desk(0, 0.35, 28); this.desk(1, tail, 48); }
+    else if (this.kind === 'one') this.desk(0, 0.47, -18);
+    else if (this.kind === 'two') { this.desk(0, 0.35, -14); this.desk(1, tail, 20); }
     else {
       // Kneeling: one hand below the head, the other over the back or round the tail, as far as the arms reach.
       const flat = S.flat, uf = Math.max(0.36 - 0.24 / fish.length, S.gill * 0.75);
