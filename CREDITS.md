@@ -33,6 +33,14 @@
 - `textures/river-silt`: https://polyhaven.com/a/coast_sand_04
 - `textures/granite`: https://polyhaven.com/a/rock_boulder_dry
 - `models/granite-a.glb`: https://polyhaven.com/a/namaqualand_boulder_03
+- `models/sea-marker.glb`: https://polyhaven.com/a/lateral_sea_marker
+- `models/conch.glb`: https://polyhaven.com/a/lambis_shell
+- `models/driftwood.glb`: https://polyhaven.com/a/dead_quiver_branch_01
+- `textures/flats-sand`: https://polyhaven.com/a/playground_sand
+- `textures/coral-sand`: https://polyhaven.com/a/shell_floor_01
+- `textures/caprock`: https://polyhaven.com/a/coral_mud_01
+- `models/mangrove-*.glb`: grown by `tools/build_keys.mjs` with the leaves and bark of https://polyhaven.com/a/searsia_lucida
+- `models/coconut-palm.glb`, `models/sponge.glb`: made by `tools/build_keys.mjs` with https://polyhaven.com/a/palm_tree_bark and https://polyhaven.com/a/rock_pitted_mossy
 
 ## Other
 
@@ -40,6 +48,7 @@
 - `locations/*/satellite.webp`: contains modified Copernicus Sentinel data, https://registry.opendata.aws/sentinel-2-l2a-cogs/
 - `locations/*/height.bin`: Tilezen terrain tiles, https://registry.opendata.aws/terrain-tiles/ (sources: https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
+- `textures/seagrass`: drawn for this game by `tools/build_keys.mjs`
 - Barlow typeface: Jeremy Tribby, SIL Open Font License, https://github.com/jpt/barlow
 - `textures/leaf-litter`: https://polyhaven.com/a/dry_decay_leaves
 - `textures/dark-mud`: https://polyhaven.com/a/mud_forest
