@@ -30,8 +30,13 @@ shallows, and a view worth sitting in front of.
 ## A fish
 
 Add a file in `src/content/species/`. Use real numbers: common and record weight, `lengthK` from a length-weight table
-(`length / weight^(1/3)`), depth and temperature. `look` shapes the procedural model. Fish that are not trout-shaped (catfish,
-flatfish, tarpon) may need new options in `render/fishModel.ts`: make them optional.
+(`length / weight^(1/3)`), depth and temperature.
+
+`look` shapes the model and paints its skin. `src/content/fishLook.ts` explains every field. Start with `form`, `depth`, `width` and
+the colours, then compare with photographs of a live fish and add what is missing (`marks`, `barbels`, fins, `scales`):
+
+`node tools/fish.mjs shots/fish.jpg nile-perch,nile-tilapia` (a few seconds, with `npx vite` running). `--view three|front|top|other`
+turns the fish, `--zoom 4 --u 0.1` looks closely at the head. `form:catfish` shows a plain example of a form.
 
 `activity`, `diet` and `retrieve` decide which tackle works. `tests/sim.test.ts` checks that every location has a fish that
 the tackle in the shop can catch.
