@@ -93,7 +93,7 @@ const floridaKeys: LocationDef = {
   waterTemp: 27,
   ground: {
     layers: [
-      { set: 'pale-sand', scale: 2.1, tint: [1.08, 1.0, 0.86] },
+      { set: 'flats-sand', scale: 2.1, tint: [1.08, 1.0, 0.86] },
       { set: 'coral-sand', scale: 2.6 },
       { set: 'seagrass', scale: 1.7, tint: [1.1, 1.0, 0.95] },
       { set: 'forest-floor', scale: 2.6, tint: [0.55, 0.5, 0.45] },
