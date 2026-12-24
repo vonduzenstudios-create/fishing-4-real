@@ -4,6 +4,7 @@ import type { Quality } from '../core/quality';
 import { assetUrl, loadBitmap, loadTextureArray } from './assets';
 import { LAYER_REFLECT, LAYER_REFRACT } from './globals';
 import { MIRROR_GLSL } from './mirror';
+import { cover, slice, split } from './sight';
 import { surface } from './surface';
 import { fbm2, lerp, smoothstep } from '../core/math';
 
@@ -428,29 +429,37 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
     compile.call(near, s, r);
     s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gAo; reflectedLight.directDiffuse *= mix(1.0, gAo, 0.35);');
   };
-  const add = (g: THREE.BufferGeometry, m: THREE.Material, refract: boolean) => {
+  const add = (g: THREE.BufferGeometry, m: THREE.Material, refract: boolean, order: number) => {
     const mesh = new THREE.Mesh(g, m);
     mesh.receiveShadow = true;
     mesh.castShadow = refract;
     if (refract && !def.ice) mesh.layers.enable(LAYER_REFRACT); // under ice the bed is a mesh of its own
     mesh.layers.enable(LAYER_REFLECT);
-    mesh.renderOrder = 5 + group.children.length; // near to far, after the plants that hide it
+    mesh.renderOrder = order; // near to far, after the plants that hide it
     group.add(mesh);
     return mesh;
   };
   const low = q.name === 'low';
   const ground = new NearGround(128, 8, height, low ? [3, 26] : [7, 40]);
-  add(ground.geometry, near, true);
-  add(patch(1100, low ? 160 : 240, height, 63, 0.7), near, true).castShadow = false;
+  // In pieces, so that those out of view cost nothing.
+  const piece = (g: THREE.BufferGeometry, m: THREE.Material, refract: boolean, order: number) => {
+    const mesh = add(g, m, refract, order), p = g.attributes.position as THREE.BufferAttribute;
+    mesh.castShadow = false; mesh.userData.cover = cover(p.count, (i, out) => out.fromBufferAttribute(p, i));
+    return mesh;
+  };
+  add(ground.geometry, near, true, 5);
+  // A dry piece does not show through the water either.
+  for (const g of split(patch(1100, low ? 160 : 240, height, 63, 0.7), (x, y, z) => slice(x, z, 8) * 2 + (y < 0.35 ? 1 : 0))) piece(g, near, g.boundingBox!.min.y < 0.35, 6);
   if (backdrop) {
     const far = surface(new THREE.MeshStandardMaterial({ roughness: 1 }), {
       key: 'far', shore: false, fragmentPars: FAR_PARS, fragment: FAR_FRAG,
       uniforms: { uCrowns: { value: def.backdrop?.crowns ?? 1 }, uSatellite: { value: backdrop.color }, uDemNormal: { value: backdrop.normal }, uSatExtent: { value: backdrop.meta.extent }, uSatReflectance: { value: backdrop.meta.reflectance ? 1 : 0 } },
     });
-    add(rings(535, backdrop.meta.extent * 0.49, low ? 400 : 900, height, true), far, false).receiveShadow = false;
+    for (const g of split(rings(535, backdrop.meta.extent * 0.49, low ? 400 : 900, height, true), (x, _y, z) => slice(x, z, 12))) piece(g, far, false, 7).receiveShadow = false;
   }
   return {
     group, update: (p: THREE.Vector3) => ground.update(p.x, p.z),
+    dispose() { for (const t of [color, normal, arm, splatTex, backdrop?.color, backdrop?.normal]) t?.dispose(); },
     /** Leave these discs out of the ground. */
     cut(list: { x: number; z: number; r: number }[]) { holes.forEach((h, i) => { const o = list[i]; if (o) h.set(o.x, o.z, o.r, 0); else h.set(0, 0, 0, 0); }); },
   };

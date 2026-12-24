@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EventBus } from './core/events';
 import { Environment } from './core/environment';
 import { clamp, damp, rng, smoothstep } from './core/math';
+import { Pace, STEPS } from './core/pace';
 import { AutoScale, type Quality } from './core/quality';
 import { locations, species } from './content/registry';
 import type { LocationDef } from './content/types';
@@ -24,11 +25,15 @@ import { Hand, RELAXED, STICK } from './render/hands';
 import { mixPose } from './render/grip';
 import { Hold, type Angler } from './render/hold';
 import { bakeNoise2D } from './render/noise';
+import { disposeTree } from './render/dispose';
+import { Passage } from './ui/passage';
 import { Precipitation } from './render/precipitation';
 import { multisampledXR } from './render/xrContext';
 import { Veil } from './render/veil';
 import { Post } from './render/post';
+import { Body } from './render/body';
 import { Scatter } from './render/scatter';
+import { Sight, TURN } from './render/sight';
 import { Sky } from './render/sky';
 import { SplashDrops } from './render/splash';
 import { setSharedNoise } from './render/surface';
@@ -72,13 +77,18 @@ export class Game {
   private lamp = false; private dusky = false;
   /** How far the eyes have opened for the dark of a hole, 0..1. */
   private adapted = 0;
-  private scatter: Scatter | null = null;
+  private scatter: Scatter | null = null; private inView: Sight | null = null;
   private updaters: ((dt: number, time: number) => void)[] = [];
+  /** What is in the scene at every place. */
+  private always: Set<THREE.Object3D>;
+  private terrain: Awaited<ReturnType<typeof buildTerrain>> | null = null;
+  private passage: Passage | null = null; private between = false;
   private rod!: RodModel; private lure!: LureModel; private line!: LineModel;
   private hand: Hand | null = null; private offHand: Hand | null = null;
   private fishModels = new Map<Fish, FishModel>();
   /** The landed fish in the hands of the player, until it has swum away. */
   hold: Hold | null = null;
+  private body: Body;
   private drops: SplashDrops;
   private turns = 0;
   private input: AnglerInput = { rodBase: new THREE.Vector3(), rodAxis: new THREE.Vector3(0, 1, 0), reel: 0, release: null, action: null, angler: new THREE.Vector3() };
@@ -111,10 +121,12 @@ export class Game {
     this.player = new Player(this.camera, (x, z) => this.location.floor?.(x, z) ?? this.ground(x, z));
     this.desktop = new DesktopControls(this.player, canvas, () => this.onHelp());
     this.xr = new XRControls(r, this.player);
+    this.body = new Body((x, z) => this.location.floor?.(x, z) ?? this.ground(x, z));
     this.drops = new SplashDrops((x, z, s) => this.water.ripples.add(x, z, 0.05, -s * 0.6));
     this.falling = new Precipitation(q);
     this.panel = new XRPanel(this);
-    this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.drops.mesh, this.falling.group, this.panel.group, this.veil.mesh);
+    this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.body.group, this.drops.mesh, this.falling.group, this.panel.group, this.veil.mesh);
+    this.always = new Set(this.scene.children);
     this.scene.matrixWorldAutoUpdate = true;
     const { bus } = this;
     this.desktop.onLamp = this.xr.onLamp = () => { this.headlamp.toggle(); this.xr.pulse(0.3, 15); this.audio.press(); };
@@ -140,21 +152,72 @@ export class Game {
     this.post.resize(Math.floor(w * k), Math.floor(h * k));
   }
 
-  async load(id: string, report: (part: string, done: number) => void) {
+  /** Take the current place apart. Everything that a location adds hangs in the scene, so it need not know about this. */
+  private leave() {
+    for (const o of [...this.scene.children]) if (!this.always.has(o)) { this.scene.remove(o); disposeTree(o); }
+    this.terrain?.dispose(); this.scatter?.dispose(); this.field?.texture.dispose();
+    this.terrain = null; this.scatter = null; this.inView = null; this.hold = null; this.fishModels.clear(); this.updaters = [];
+    this.kit = null; this.auger = null; this.flasher = null; this.ice = null; this.lamp = false; this.adapted = 0;
+    this.water.thaw(); this.veil.edge = 0;
+    G.uLamp.value.set(0, -100, 0); G.uLampColor.value.setRGB(0, 0, 0); G.uCaustics.value = 1;
+    this.first = true;
+  }
+
+  private async fade(to: number, ms: number) {
+    const from = this.veil.black, t0 = performance.now();
+    for (let k = 0; k < 1;) { k = clamp((performance.now() - t0) / ms); this.veil.black = from + (to - from) * k; await new Promise((next) => setTimeout(next, 8)); }
+  }
+  /** Go to another place without leaving the headset: into the dark, and out of it there. */
+  async travel(id: string) {
+    if (this.between || id === this.location.id) return;
+    const from = this.location.id, to = locations.get(id)!, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+    this.playing = false;
+    await this.fade(1, 450);
+    this.between = true;
+    const { passage } = this, sign = passage ?? (this.passage = new Passage()), eye = this.camera.getWorldPosition(new THREE.Vector3());
+    this.sight.eye.copy(eye); this.sight.dir.copy(this.camera.getWorldDirection(new THREE.Vector3()));
+    const go = async (place: LocationDef) => {
+      sign.open(place.name, place.region, this.sight.eye, this.sight.dir);
+      await wait(30);
+      this.leave();
+      await this.load(place.id, (part, done) => sign.report(part, done * 0.92));
+    };
+    // Without a connection a place may not load. Then it goes back home, and keeps trying until that works.
+    let closed = false;
+    for (let place = to; ; place = locations.get(from)!) {
+      try { await go(place); break; } catch (e) { console.error(e); if (closed) await wait(3000); closed = true; }
+    }
+    if (closed) this.bus.emit('message', { text: `The way to ${to.name} is closed. Try again later.` });
+    const sp = this.location.spawn;
+    this.audio.settle(this.location, this.riverPoints(sp.x, sp.z));
+    history.replaceState(null, '', `?at=${this.location.id}`);
+    this.xr.arrive();
+    // Draw it in the dark first. The shaders are built then, which takes a moment.
+    this.veil.black = 1; this.between = false;
+    await wait(400);
+    this.playing = this.renderer.xr.isPresenting; // who took the headset off on the way finds the menu
+    await this.fade(0, 1100);
+  }
+  /** Where the player looked when the journey began. The sign hangs there. */
+  private sight = { eye: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1) };
+
+  async load(id: string, tell: (part: string, done: number) => void) {
+    // Let the page draw between two steps, in a headset too.
+    const report = (part: string, done: number) => { tell(part, done); return new Promise<void>((next) => setTimeout(next)); };
     const def = (this.location = locations.get(id) ?? [...locations.values()][0]);
-    report('Reading the land', 0.05);
+    await report('Reading the land', 0.05);
     const backdrop = def.backdrop ? await Backdrop.load(def) : null;
     this.bed = groundFunction(def, backdrop);
     this.ground = surfaceFunction(def, this.bed);
     this.ice = def.ice ? new IceSheet(def.ice, this.bed) : null;
     G.uIce.value.set(def.ice ? 1 : 0, def.ice?.light ?? 1);
-    if (def.snow) this.sky.groundAlbedo.setRGB(0.62, 0.66, 0.7);
+    this.sky.ground(def.snow);
     this.field = new Field(SPLAT_EXTENT, this.bed, def.flow);
     // Walking and casting need the same ground that is drawn, so both read the exact function near the player.
     this.env = new Environment(def, this.sky, this.water, this.progress.profile.day);
     this.water.configure(def.water, this.field);
-    report('Laying stones', 0.25);
-    const terrain = await buildTerrain(def, this.ground, backdrop, this.q, this.water.mirror);
+    await report('Laying stones', 0.25);
+    const terrain = (this.terrain = await buildTerrain(def, this.ground, backdrop, this.q, this.water.mirror));
     this.scene.add(terrain.group);
     if (this.ice) {
       const { ice } = this;
@@ -165,24 +228,28 @@ export class Game {
     }
     this.updaters.push(() => terrain.update(this.player.feet));
     this.env.apply();
-    report('Drawing the sky', 0.4);
+    await report('Drawing the sky', 0.4);
     this.sky.bakeNow();
     this.scene.environment = this.sky.environment.value;
     this.scatter = new Scatter(this.renderer, this.q, this.ground, def.snow);
-    for (const [i, s] of def.scatter.entries()) { report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
+    for (const [i, s] of def.scatter.entries()) { await report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
     this.scene.add(this.scatter.group);
     await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), lamp: (x, y, z) => { G.uLamp.value.set(x, y, z); this.lamp = true; }, sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain), viewer: this.player.feet, density: this.q.density });
-    report('Rigging the rod', 0.9);
-    [this.hand, this.offHand] = await Promise.all([Hand.load('right', this.renderer), Hand.load('left', this.renderer)]);
+    this.inView = new Sight(this.scene);
+    await report('Rigging the rod', 0.9);
+    if (!this.hand || !this.offHand) {
+      [this.hand, this.offHand] = await Promise.all([Hand.load('right', this.renderer), Hand.load('left', this.renderer)]);
+      this.scene.add(this.hand.group, this.offHand.group);
+      this.always.add(this.hand.group).add(this.offHand.group);
+    }
     this.hand.fist(); this.offHand.pose(RELAXED);
-    this.scene.add(this.hand.group, this.offHand.group);
-    this.player.place(def.spawn.x, def.spawn.z, def.spawn.heading);
+    this.player.place(def.spawn.x, def.spawn.z, def.spawn.heading); this.body.reset();
     this.progress.profile.lastLocation = def.id;
     this.session = new Session({ ground: (x, z) => this.bed(x, z), flow: (x, z, o) => this.field.flow(x, z, o), ...(this.ice && { ice: this.ice, roof: this.ice.bottom }) }, def, species, this.bus, this.progress.loadoutFor(def), Date.now() & 0xffff);
     this.buildTackle();
     this.desktop.update(0.016, this.session, this.input);
     this.session.tether.base.copy(this.input.rodBase); this.session.tether.axis.copy(this.input.rodAxis); this.session.tether.reset(0.75);
-    report('Ready', 1);
+    await report('Ready', 1);
   }
 
   private buildTackle() {
@@ -205,8 +272,18 @@ export class Game {
     // A page in the background gets few frames, which says nothing about the graphics card.
     if (!this.renderer.xr.isPresenting && document.hasFocus() && this.auto.update(real)) this.resize();
     this.last = now;
+    if (this.between) return this.journey();
+    if (this.renderer.xr.isPresenting) this.keepPace(real);
     if (real > 0 && real < 0.4) this.fps += (1 / real - this.fps) * 0.03;
     this.step(dt); this.draw();
+  }
+
+  /** On the way, there is only the sign. */
+  private journey() {
+    const { renderer: r, passage } = this;
+    if (!passage) return;
+    if (r.xr.isPresenting) this.head();
+    r.render(passage.scene, this.camera);
   }
 
   step(dt: number) {
@@ -227,7 +304,8 @@ export class Game {
     this.veil.edge = xr && this.xr.comfort.settings.vignette ? this.xr.gliding : 0; this.veil.update();
     this.pose(dt, xr);
     for (const f of this.updaters) f(dt, this.time);
-    this.scatter?.update(this.player.feet);
+    const eye = this.camera.getWorldPosition(new THREE.Vector3()), view = { eye, look: this.camera.getWorldDirection(new THREE.Vector3()), cone: Math.min(Math.PI, this.corner(xr) + TURN * 1.3) };
+    this.scatter?.update(this.player.feet, view); this.inView?.update(view);
     this.eyes(dt);
     this.sky.update(dt, this.player.feet);
     this.scene.environment = this.sky.environment.value;
@@ -252,6 +330,31 @@ export class Game {
     this.adapt(dt);
     if (this.ice) this.camp(dt, input);
   }
+
+  /** The angle from the middle of the view to its farthest corner. */
+  private corner(xr: boolean) {
+    let far = 0;
+    for (const c of xr ? this.renderer.xr.getCamera().cameras : [this.camera]) { const e = c.projectionMatrix.elements; far = Math.max(far, Math.hypot((1 + Math.abs(e[8])) / e[0], (1 + Math.abs(e[9])) / e[5])); }
+    return Math.atan(far);
+  }
+
+  /** The headset goes first: when frames come late, leave things out until they come in time. */
+  private pace: Pace | null = null; private full: Pick<Quality, 'reflectEvery' | 'refractionScale'> | null = null;
+  private keepPace(real: number) {
+    const { xr } = this.renderer, session = xr.getSession(), pace = (this.pace ??= new Pace(STEPS.length - 1));
+    if (!session) return;
+    if (session.visibilityState !== 'hidden' && pace.update(real, session.frameRate || 72)) this.leaveOut(pace.level);
+    // A headset forgets this from one frame to the next, and not every one listens.
+    const space = xr.getReferenceSpace(), views = space && xr.getFrame()?.getViewerPose(space)?.views;
+    for (const v of views ?? []) (v as XRView & { requestViewportScale?(k: number): void }).requestViewportScale?.(STEPS[pace.level].view);
+  }
+  private leaveOut(level: number) {
+    const { q } = this, s = STEPS[level], full = (this.full ??= { reflectEvery: q.reflectEvery, refractionScale: q.refractionScale });
+    q.reflectEvery = full.reflectEvery * s.mirror; q.refractionScale = full.refractionScale * s.under;
+    this.renderer.xr.setFoveation(Math.max(s.fovea, q.name === 'low' ? 0.7 : 0.3));
+  }
+  /** How the headset keeps up, for the menu. */
+  get pacing() { const l = this.pace?.level ?? 0; return l ? `Picture: ${this.q.name}, ${l} ${l > 1 ? 'steps' : 'step'} down to keep up.` : `Picture: ${this.q.name}, in full.`; }
 
   /** Put the camera where the head is. Three.js puts it in the left eye. False before the headset knows where it is. */
   private head() {
@@ -341,7 +444,7 @@ export class Game {
       this.lure.update(t.pos, s.hook, new THREE.Vector3().subVectors(t.tip, t.pos).normalize(), t.vel.length(), t.inWater, dt, this.time);
       this.lure.group.visible = true;
     }
-    this.hands(dt, xr);
+    this.stand(dt, xr); this.hands(dt, xr);
 
     // Fish: only the nearest ones need a model.
     const eye = cam.getWorldPosition(new THREE.Vector3());
@@ -400,6 +503,17 @@ export class Game {
   /** The free hand and the rod hand. On the desktop the rod is always in the right one. */
   private get pair(): [Hand | null, Hand | null] { return this.renderer.xr.isPresenting && this.xr.rodHand === 'left' ? [this.hand, this.offHand] : [this.offHand, this.hand]; }
   /** Both hands: on the rod, on the reel, on the fish, free in a headset, or on their way between those. */
+  /** The body under the head. On a flat screen the head leans over a hole without the shoulders coming along. */
+  private stand(dt: number, xr: boolean) {
+    const { camera: cam, player } = this, m = cam.matrixWorld.clone(), eye = cam.getWorldPosition(new THREE.Vector3());
+    let { yaw } = player;
+    if (xr) {
+      // Looking straight down, the top of the head points the way.
+      const e = m.elements;
+      yaw = Math.atan2(e[8] - e[4] * e[9], e[10] - e[6] * e[9]);
+    } else m.makeRotationFromEuler(new THREE.Euler(cam.getWorldDirection(new THREE.Vector3()).y * 1.3, yaw, 0, 'YXZ')).setPosition(player.feet.x, eye.y, player.feet.z);
+    this.body.update(dt, m, player.feet, yaw, xr ? this.xr.tall : 1.66);
+  }
   private hands(dt: number, xr: boolean) {
     const { hold } = this, winding = xr && this.xr.handle !== null;
     this.onKnob += ((winding ? 1 : 0) - this.onKnob) * damp(22, dt);
@@ -407,8 +521,6 @@ export class Game {
       if (!hand) return;
       const h = hand.group, seat = this.rod.seat, busy = i === 0 || (hold?.twoHands && hold.stage !== 'leave'), real = xr && busy ? this.xr.grip(i === 1 ? this.xr.rodHand : this.xr.freeHand) : null, on = hold?.hand(i), w = on?.weight ?? 0;
       let pose = i ? hand.closed : RELAXED;
-      h.visible = i === 1 || !!real || w > 0.01;
-      if (!h.visible) return;
       if (real) {
         real.getWorldPosition(h.position); real.getWorldQuaternion(h.quaternion); pose = RELAXED;
         if (i === 0 && this.onKnob > 0.01) {
@@ -416,9 +528,15 @@ export class Game {
           h.position.lerp(this.rod.knob(new THREE.Vector3()).sub(STICK.clone().applyQuaternion(h.quaternion)), this.onKnob); pose = mixPose(pose, hand.closed, this.onKnob);
         }
       } else if (i === 1) { h.position.copy(HAND_POS).applyQuaternion(seat.quaternion).add(seat.position); h.quaternion.copy(seat.quaternion).multiply(HAND_ROT); }
+      else {
+        // It hangs beside the body with the thumb in front.
+        const side = hand.side === 'right' ? 1 : -1, turn = new THREE.Quaternion().setFromAxisAngle(UP, this.body.yaw);
+        h.position.set(side * 0.1, -0.52, -0.06).applyQuaternion(turn).add(this.body.shoulder(side, new THREE.Vector3()));
+        h.quaternion.copy(turn).multiply(HANG[hand.side]);
+      }
       if (on && w > 0) {
         const p = new THREE.Vector3(), q = new THREE.Quaternion(); on.matrix.decompose(p, q, new THREE.Vector3());
-        if (i === 0 && !real) { h.position.set(-0.26, -0.85, -0.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.player.yaw).add(this.camera.getWorldPosition(new THREE.Vector3())); h.quaternion.copy(q); } // it hangs beside the body, out of sight
+        if (i === 0 && !real) h.quaternion.copy(q);
         h.position.lerp(p, w); h.quaternion.slerp(q, w); pose = mixPose(pose, on.pose, w);
       }
       hand.pose(pose); h.updateMatrixWorld(); this.arm(hand, hand.side === 'right' ? 1 : -1);
@@ -430,11 +548,7 @@ export class Game {
 
   /** The shoulders hang below the head. */
   private arm(hand: Hand, side: number) {
-    const cam = this.camera, d = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
-    const at = cam.getWorldPosition(new THREE.Vector3());
-    if (!this.renderer.xr.isPresenting) { at.x = this.player.feet.x; at.z = this.player.feet.z; } // a head that leans over a hole does not take the shoulders along
-    const right = new THREE.Vector3(-d.z * side, 0, d.x * side);
-    hand.arm(at.addScaledVector(d, -0.05).addScaledVector(right, 0.19).add(new THREE.Vector3(0, -0.25, 0)), right.multiplyScalar(0.55).add(new THREE.Vector3(0, -1, 0)));
+    hand.arm(this.body.shoulder(side, new THREE.Vector3()), new THREE.Vector3(side * 0.55, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.body.yaw).add(new THREE.Vector3(0, -1, 0)));
   }
 
   draw() {
@@ -478,17 +592,22 @@ export class Game {
     this.warmUp();
     const s = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'layers'] });
     s.addEventListener('visibilitychange', () => this.audio.mute(s.visibilityState === 'hidden'));
-    s.addEventListener('end', () => { this.camera.position.set(0, 1.66, 0); this.player.lift = 0; this.player.rig.position.copy(this.player.feet); this.player.placed = true; this.veil.black = this.veil.edge = 0; this.veil.update(); this.resize(); });
+    s.addEventListener('end', () => { this.camera.position.set(0, 1.66, 0); this.player.lift = 0; this.player.rig.position.copy(this.player.feet); this.player.placed = true; this.leaveOut(0); this.veil.black = this.veil.edge = 0; this.veil.update(); this.resize(); });
     this.xr.arrive();
     await this.warm;
     await this.renderer.xr.setSession(s);
     this.renderer.xr.getReferenceSpace()?.addEventListener('reset', () => this.xr.arrive());
-    this.renderer.xr.setFoveation(0.4);
+    this.pace = null; this.leaveOut(0);
+    // Standalone headsets start at 90 or more. A steady 72 is better than a shaky 90.
+    if (this.q.name === 'low' && s.supportedFrameRates?.includes(72)) void s.updateTargetFrameRate?.(72).catch(() => {});
     this.playing = true;
   }
 }
 
 // The hand model lives in WebXR grip space: a held stick runs along z, with the thumb at -z and the wrist at +y.
 // On the rod the thumb points to the tip, the palm lies on top, and the reel hangs between the fingers.
+const UP = new THREE.Vector3(0, 1, 0), v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** A hand that hangs down, with its back turned outwards. */
+const HANG = { left: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(0, 0, -1), v3(-1, 0, 0), UP)), right: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(0, 0, 1), v3(1, 0, 0), UP)) };
 const HAND_ROT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)));
 const HAND_POS = new THREE.Vector3(STICK.x, 0.008, STICK.y);

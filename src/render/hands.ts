@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadModel } from './assets';
+import { LAYER_REFLECT } from './globals';
 import { Bar, grasp, Skeleton, type Pose, type Side } from './grip';
 import { paintHand, smoother, type HandSkin } from './handSkin';
 import { clamp, smoothstep } from '../core/math';
@@ -79,6 +80,7 @@ export class Hand {
     this.upper = new THREE.Mesh(new THREE.CylinderGeometry(0.0494, 0.058, UPPER, 28, 6).translate(0, -0.42 - UPPER / 2, 0), cloth);
     for (const m of [this.elbow, this.upper]) m.castShadow = m.receiveShadow = true;
     this.group.add(sleeve, this.cuff, this.elbow, this.upper);
+    this.group.traverse((o) => o.layers.enable(LAYER_REFLECT));
   }
   /** Run the arm from the shoulder to the hand, both in world space. `out` is where the elbow wants to go: down and outwards. */
   arm(shoulder: THREE.Vector3, out: THREE.Vector3) {

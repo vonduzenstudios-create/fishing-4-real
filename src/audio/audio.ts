@@ -17,8 +17,10 @@ export class GameAudio {
   private master!: GainNode; private noise!: AudioBuffer;
   private wind: GainNode | null = null; private rain: GainNode | null = null;
   private birdAt = 3;
+  /** Everything that sounds only at the current place. */
+  private local!: GainNode;
   /** Sounds from all around. They keep their direction in the world when the head turns, which is what makes a place feel solid. */
-  private around: { pan: PannerNode; x: number; z: number }[] = [];
+  private around: { pan: PannerNode; x: number; z: number; local: boolean }[] = [];
   /** The hand with the reel. */
   private reel: At = { x: 0, y: 0, z: 0 };
   private ambience: LocationDef['ambience'] = { birds: 0, insects: 0, river: 0, wind: 0 };
@@ -50,38 +52,48 @@ export class GameAudio {
       for (let ch = 0; ch < 2; ch++) { const d = this.noise.getChannelData(ch); let b0 = 0, b1 = 0, b2 = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.997 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.296; b2 = 0.57 * b2 + w * 1.05; d[i] = (b0 + b1 + b2 + w * 0.18) * 0.16; } }
       this.wind = this.bed(320, 0.4); this.rain = this.shower(5200, 0.3);
       this.echo = c.createConvolver(); this.echo.buffer = this.toBuffer(forestEcho(c.sampleRate, this.r), c.sampleRate); this.echo.connect(this.master);
-      for (const p of waterAt) this.addRiver(p);
-      this.ambience = def.ambience;
-      void this.prepare();
+      this.settle(def, waterAt);
     }
     await this.ctx.resume();
     this.master.gain.linearRampToValueAtTime(this.volume, this.ctx.currentTime + 2);
   }
+  /** The sounds of a place: its rivers, insects and animals. Those of the last place fade out. */
+  settle(def: LocationDef, waterAt: Vector3[]) {
+    const c = this.ctx;
+    if (!c) return;
+    if (this.local) { const old = this.local; old.gain.setTargetAtTime(0, c.currentTime, 0.2); for (const s of this.sources.splice(0)) s.stop(c.currentTime + 1.2); setTimeout(() => old.disconnect(), 1500); }
+    this.local = c.createGain(); this.local.connect(this.master);
+    this.day = this.night = null; this.due.clear(); this.around = this.around.filter((a) => !a.local);
+    this.ambience = def.ambience;
+    for (const p of waterAt) this.addRiver(p);
+    void this.prepare(this.ambience);
+  }
+  private sources: AudioScheduledSourceNode[] = [];
   mute(on: boolean) { if (this.ctx) this.master.gain.linearRampToValueAtTime(on ? 0 : this.volume, this.ctx.currentTime + 0.3); }
 
   private toBuffer(x: Float32Array, rate = RATE) { const b = this.ctx!.createBuffer(1, x.length, rate); b.getChannelData(0).set(x); return b; }
   /** Render the insects and two versions of every call, one at a time so that no frame is held up for long. */
-  private async prepare() {
-    const rest = () => new Promise((done) => setTimeout(done, 60)), own = this.ambience.calls ?? {};
+  private async prepare(ambience: LocationDef['ambience']) {
+    const rest = () => new Promise((done) => setTimeout(done, 60)), own = ambience.calls ?? {}, gone = () => this.ambience !== ambience;
     if (this.ambience.insects > 0) {
-      this.day = this.chorus(cicadas(RATE, this.r)); await rest();
-      this.night = this.chorus(crickets(RATE, this.r)); await rest();
+      this.day = this.chorus(cicadas(RATE, this.r)); await rest(); if (gone()) return;
+      this.night = this.chorus(crickets(RATE, this.r)); await rest(); if (gone()) return;
     }
     for (let k = 0; k < 2; k++) for (const [id, perMinute] of Object.entries(own)) {
       if (!k) this.due.set(id, (60 / perMinute) * this.r());
-      this.voice(id, k); await rest();
+      this.voice(id, k); await rest(); if (gone()) return;
     }
   }
   /** Insects all around: the same recording from two sides at different places in it. */
   private chorus(x: Float32Array) {
-    const c = this.ctx!, out = c.createGain(), buffer = this.toBuffer(x); out.gain.value = 0; out.connect(this.master);
-    for (const side of [-1, 1]) { const s = c.createBufferSource(); s.buffer = buffer; s.loop = true; s.playbackRate.value = 1 + side * 0.016; s.connect(this.from(side, 0.3)).connect(out); s.start(0, side > 0 ? buffer.duration * 0.5 : 0); }
+    const c = this.ctx!, out = c.createGain(), buffer = this.toBuffer(x); out.gain.value = 0; out.connect(this.local);
+    for (const side of [-1, 1]) { const s = c.createBufferSource(); s.buffer = buffer; s.loop = true; s.playbackRate.value = 1 + side * 0.016; s.connect(this.from(side, 0.3, true)).connect(out); this.sources.push(s); s.start(0, side > 0 ? buffer.duration * 0.5 : 0); }
     return out;
   }
   /** A direction in the world, with no distance. */
-  private from(x: number, z: number) {
+  private from(x: number, z: number, local = false) {
     const pan = this.ctx!.createPanner(); pan.panningModel = 'HRTF'; pan.rolloffFactor = 0;
-    this.around.push({ pan, x: x * 12, z: z * 12 });
+    this.around.push({ pan, x: x * 12, z: z * 12, local });
     return pan;
   }
   /** Something at a place, connected to the mix. */
@@ -129,9 +141,9 @@ export class GameAudio {
       const f = c.createBiquadFilter(), g = c.createGain(), o = c.createOscillator(), d = c.createGain();
       f.type = 'bandpass'; f.frequency.value = freq * (0.85 + Math.random() * 0.3); f.Q.value = 0.7; g.gain.value = gain;
       o.frequency.value = lfo; d.gain.value = freq * 0.18; o.connect(d).connect(f.frequency); o.start();
-      this.loop().connect(f).connect(g).connect(pan);
+      const water = this.loop(); this.sources.push(o, water); water.connect(f).connect(g).connect(pan);
     }
-    pan.connect(this.master);
+    pan.connect(this.local);
   }
 
   private env(gain: number, a: number, d: number, out: AudioNode = this.master) { const c = this.ctx!, g = c.createGain(), t = c.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0002), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); g.connect(out); return g; }

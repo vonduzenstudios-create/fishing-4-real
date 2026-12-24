@@ -126,6 +126,13 @@ see them at the right distance.
 - `render/xrContext.ts` gives the headset smooth edges on medium and high, where the canvas itself has none.
 - `Game.warmUp()` builds the shaders for the headset ahead, so that the first frame does not hang.
 - `render/veil.ts` darkens the edge of the view while the stick moves the player.
+- `Game.travel(id)` changes the place without leaving the headset: it fades out, shows a sign (`ui/passage.ts`) that stays put in the
+  world while the head moves, takes the old place down (`leave()`, `render/dispose.ts`) and loads the next. When a place does not load,
+  the player goes back to where they were. A location that keeps something outside `ctx.scene` must free it by itself.
+- `render/body.ts` is the body one sees when looking down. It hangs from the head, bends its knees for whatever height is missing, and
+  takes steps. The head and cap show only in the shadow and in the water. Arms begin at `body.shoulder(side)`.
+- `core/pace.ts` keeps the frame rate of the headset. When frames come late, it goes down a level (`STEPS`): sharpness at the edge of the
+  view, how often the mirror is drawn, the size of the picture. It goes up again only as a try. The Comfort page shows the level.
 - Sounds that come from all around keep their direction in the world (`GameAudio.around`). Give every other sound a place.
 
 ## Quality levels
@@ -139,9 +146,14 @@ What was slow on a real integrated Radeon, so that it does not come back:
 - Texture reads per pixel. The ground reads two layers at most.
 - Draw calls. Join small parts with `mergeStatic`, and use instances for anything repeated.
 - Drawing what cannot be seen. The water is drawn first and hides its bed. Only the refraction view shows what is under it.
+- Drawing what lies behind the player. `render/sight.ts` leaves out the parts of the land, the woods and the instanced crowds that are
+  out of view. A static `InstancedMesh` with 24 copies or more, which casts no shadow, gets this by itself. Shadows need the things
+  behind the back too, so a crowd that casts one is always drawn whole.
 
 `speed.html` on the live site draws every place on the computer that opens it, and times it by day, at night with the headlamp and
 with a landed fish (`?at=nile-aswan&quality=high` narrows it down). `node tools/speed.mjs --at nile-aswan` counts triangles and draw
 calls without a graphics card, and lists the biggest meshes.
 
-Budgets for one frame: high 6 M triangles, low 600 k. Each location should stay below 25 MB of downloads.
+Budgets for one frame: high 6 M triangles, low 1 M for both eyes together. A headset on low draws the view and the refraction for
+each eye, half a mirror and a quarter of a shadow map. By that count the ice has 0.6 M, the Bow River 0.9 M, the reef 1.1 M and the
+Gamada 1.7 M (2026-12-24), and `core/pace.ts` makes up for the rest. Each location should stay below 25 MB of downloads.

@@ -253,6 +253,7 @@ export class XRControls implements Controls {
     const { player } = this, { camera: cam, rig, feet } = player, d = cam.getWorldDirection(new THREE.Vector3());
     if (Math.hypot(d.x, d.z) > 0.2) rig.rotation.y += player.yaw - Math.atan2(-d.x, -d.z);
     this.chair = this.comfort.settings.seated ? clamp(STANDING - cam.position.y, 0, 1) : 0;
+    this.tall = clamp(cam.position.y + this.chair, 1.2, 2.1);
     player.lift = this.lift(s);
     rig.updateMatrixWorld(true);
     const head = cam.getWorldPosition(new THREE.Vector3());
@@ -260,6 +261,8 @@ export class XRControls implements Controls {
   }
   /** What a chair takes away from the height of the player, measured when they arrive. */
   private chair = 0;
+  /** The height of the eyes of the player when they stand up straight. */
+  tall = STANDING;
   /** Beside a big fish one kneels, which a chair does not allow. */
   private lift(s: Session) { return this.chair - (this.comfort.settings.seated && holding(s) === 'ground' ? STANDING - KNEELING : 0); }
   private find(hand: 'left' | 'right') { const i = this.sources.findIndex((s) => s?.handedness === hand); return i < 0 ? null : { grip: this.grips[i], pad: this.sources[i]!.gamepad ?? null }; }
