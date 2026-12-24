@@ -79,3 +79,9 @@
 - `models/hatchet.glb`: https://polyhaven.com/a/hatchet
 - `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
 - `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`
+- `textures/black-sand`: https://polyhaven.com/a/coast_sand_05
+- `models/lava-a.glb`: https://polyhaven.com/a/moon_rock_01
+- `models/lava-b.glb`: https://polyhaven.com/a/moon_rock_02
+- `models/lava-c.glb`: https://polyhaven.com/a/moon_rock_05
+- `models/lava-d.glb`: https://polyhaven.com/a/moon_rock_06
+- `models/heath-shrub.glb`: https://polyhaven.com/a/shrub_04

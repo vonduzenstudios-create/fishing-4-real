@@ -1,0 +1,13 @@
+{
+  "lat": 64.15052,
+  "lon": -21.20159,
+  "extent": 24000,
+  "heightSize": 1024,
+  "scale": 0.011568783356758316,
+  "offset": -60.0,
+  "waterElevation": 0.0,
+  "scenes": [
+    "S2B_27WVM_20190930_1_L2A"
+  ],
+  "credit": "Contains modified Copernicus Sentinel data 2019. Elevation: Tilezen terrain tiles (ArcticDEM)."
+}

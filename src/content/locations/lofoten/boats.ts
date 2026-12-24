@@ -88,7 +88,7 @@ function sjark(b: Batch, glass: Batch, stripe: string) {
 }
 
 /** A faering: four oars, overlapping planks, both ends raised. The shape has hardly changed since the Vikings. */
-function faering(b: Batch) {
+export function faering(b: Batch) {
   const wood = ['#8a5a2f', '#7c4f29', '#935f33', '#80522b'], h: Hull = { length: 5, beam: 1.45, draught: 0.22, side: [0.55, 0.4, 0.8], strakes: 4, stern: 0.3, colour: (t, u) => wood[(Math.floor(t * 4) + Math.floor(u * 2)) % 4] };
   hull(b, h, false); hull(b, h, true);
   b.vary = 0.12; b.tone.set('#6a4425');
