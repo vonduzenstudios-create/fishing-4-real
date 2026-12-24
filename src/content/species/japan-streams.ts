@@ -13,7 +13,7 @@ const japanStreams: SpeciesDef[] = [
     },
     depth: { min: 0.35, max: 2.6, column: 0.5 }, temp: { min: 6, max: 17 },
     activity: { dawn: 1, day: 0.7, dusk: 1, night: 0.1 },
-    diet: { spinner: 1, spoon: 0.85, crankbait: 0.9, jig: 0.5, fly: 1, insect: 1, eggs: 0.95, worm: 0.75 },
+    diet: { spinner: 0.8, spoon: 0.75, crankbait: 0.7, jig: 0.45, fly: 1, insect: 1, eggs: 1, worm: 0.95 },
     retrieve: { speed: 0.8, tolerance: 0.45 }, wariness: 0.6,
     fight: { power: 15, stamina: 16, speed: 3.4, jumps: 0.45, headshake: 0.7 }, value: { credits: 130, xp: 190 },
     // It takes and lets go in a blink, and it rolls on the line to get free.
@@ -30,7 +30,7 @@ const japanStreams: SpeciesDef[] = [
     },
     depth: { min: 0.4, max: 3, column: 0.9 }, temp: { min: 4, max: 15 },
     activity: { dawn: 1, day: 0.55, dusk: 1, night: 0.6 },
-    diet: { spinner: 0.8, spoon: 0.8, crankbait: 1, jig: 0.85, fly: 0.85, insect: 0.95, worm: 1, eggs: 0.75, baitfish: 0.9 },
+    diet: { spinner: 0.68, spoon: 0.7, crankbait: 0.8, jig: 0.75, fly: 0.85, insect: 0.95, worm: 1, eggs: 0.75, baitfish: 0.9 },
     retrieve: { speed: 0.55, tolerance: 0.45 }, wariness: 0.4,
     fight: { power: 15, stamina: 24, speed: 2.7, jumps: 0.05, headshake: 0.8 }, value: { credits: 120, xp: 180 },
     // It wants to be back under its stone.

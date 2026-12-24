@@ -28,13 +28,20 @@ const POOL: [s: number, n: number, size: number, turn: number][] = [
   [27.5, -1.2, 1.4, 3.3], [30, 4, 1.25, 0.1], [33, -3.4, 1.0, 5], [36, 1.2, 1.5, 2.8], [41, -2, 1.2, 1.1], [44, 3.2, 1.6, 4.1], [50, 0.4, 1.4, 0.4],
 ];
 
+/** The lowest ground below a stone: on a slope it would otherwise hang over the edge. */
+const seat = (x: number, z: number, size: number) => {
+  let low = height(x, z);
+  for (let a = 0; a < 6.28; a += 0.785) low = Math.min(low, height(x + Math.cos(a) * size * 0.75, z + Math.sin(a) * size * 0.75) + 0.1 * size);
+  return low;
+};
+
 export async function addBoulders(ctx: BuildContext) {
   const { rng } = ctx, lists = [[], [], []] as THREE.Matrix4[][], fit = [1.9, 0.92, 1.12]; // the scans differ in size
   let count = 0;
   const put = (s: number, off: number, size: number, turn: number, base?: number, tall = 1) => {
     const [x, z] = place(s, centre(s) + off), k = count++ % 3, f = size * fit[k];
     lists[k].push(new THREE.Matrix4().compose(
-      new THREE.Vector3(x, (base ?? height(x, z)) - 0.24 * size, z), new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - 0.5) * 0.4, turn, (rng() - 0.5) * 0.4)), new THREE.Vector3(f, f * tall, f)));
+      new THREE.Vector3(x, (base ?? seat(x, z, size)) - 0.24 * size, z), new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - 0.5) * 0.4, turn, (rng() - 0.5) * 0.4)), new THREE.Vector3(f, f * tall, f)));
   };
   for (const [s, off, size, turn] of POOL) put(s, off, size, turn);
   // The rock steps: stones wedged between the openings, large enough to hide the ground behind them.
@@ -47,5 +54,5 @@ export async function addBoulders(ctx: BuildContext) {
       if (gap > 1.8) put(s - 1.1, (from + to) / 2 + (rng() - 0.5) * 0.4, size * 0.85, rng() * 6.283, high - 0.35);
     }
   }
-  await Promise.all(['boulder', 'boulder-b', 'boulder-c'].map((m, i) => putStones(ctx, m, lists[i], 'river-boulder')));
+  await Promise.all(['gamada-rock-a', 'gamada-rock-b', 'gamada-rock-c'].map((m, i) => putStones(ctx, m, lists[i], 'river-boulder')));
 }

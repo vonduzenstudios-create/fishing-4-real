@@ -38,3 +38,6 @@
 - `models/fallen-log.glb`: https://polyhaven.com/a/dead_tree_trunk_02
 - `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
 - `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`
+- `models/gamada-rock-a.glb`: https://polyhaven.com/a/namaqualand_boulder_05
+- `models/gamada-rock-b.glb`: https://polyhaven.com/a/namaqualand_boulder_04
+- `models/gamada-rock-c.glb`: https://polyhaven.com/a/namaqualand_boulder_02
