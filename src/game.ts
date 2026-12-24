@@ -182,7 +182,12 @@ export class Game {
       this.leave();
       await this.load(place.id, (part, done) => sign.report(part, done * 0.92));
     };
-    try { await go(to); } catch (e) { console.error(e); await go(locations.get(from)!); this.bus.emit('message', { text: `The way to ${to.name} is closed. Try again later.` }); }
+    // Without a connection a place may not load. Then it goes back home, and keeps trying until that works.
+    let closed = false;
+    for (let place = to; ; place = locations.get(from)!) {
+      try { await go(place); break; } catch (e) { console.error(e); if (closed) await wait(3000); closed = true; }
+    }
+    if (closed) this.bus.emit('message', { text: `The way to ${to.name} is closed. Try again later.` });
     const sp = this.location.spawn;
     this.audio.settle(this.location, this.riverPoints(sp.x, sp.z));
     history.replaceState(null, '', `?at=${this.location.id}`);

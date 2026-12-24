@@ -16,7 +16,7 @@ it('stands on both feet with nearly straight legs', () => {
 it('walks: one foot stands still while the other steps', () => {
   const b = new Body(() => 0); let last: THREE.Vector3[] | null = null, both = 0;
   play(b, 4, (t) => at(0, 1.65, -t * 1.2), (t) => new THREE.Vector3(0, 0, -t * 1.2), () => 0, () => { const p = bones(b); if (last && p[3].distanceTo(last[3]) > 0.012 && p[6].distanceTo(last[6]) > 0.012) both++; last = p; });
-  expect(both).toBeLessThan(75); // less than a third of the time
+  expect(both).toBeLessThan(240 / 3); // both feet move in less than a third of the frames
   const p = bones(b); for (const f of [p[3], p[6]]) expect(Math.abs(f.z + 4.8)).toBeLessThan(0.6);
 });
 it('bends its knees when the head comes down, and nothing breaks at any height or angle', () => {
