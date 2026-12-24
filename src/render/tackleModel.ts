@@ -29,6 +29,10 @@ export class RodModel {
   private thick = 1;
   /** Size of the reel, 1 = a 2500. */
   private reach = 1;
+  /** The side of the handle: 1 = left of the angler, for a rod in the right hand. */
+  set handSide(side: 1 | -1) { this.handle.position.x = 0.018 * side; this.handle.scale.x = -side; }
+  /** The knob of the handle, in the world. */
+  knob(out: THREE.Vector3) { this.seat.updateWorldMatrix(true, true); return this.handle.localToWorld(out.set(-0.036, 0.052, 0)); }
 
   constructor(private rod: RodDef, reelDef: ReelDef) {
     const size = reelDef.size ?? 1, short = clamp((rod.length - 0.5) / 1.2, 0.35, 1);
@@ -84,6 +88,7 @@ export class RodModel {
     const knob = new THREE.Mesh(new THREE.CapsuleGeometry(0.0085, 0.013, 6, 16), black); knob.rotation.z = Math.PI / 2; knob.position.set(-0.034, 0.052, 0); this.handle.add(knob);
     reel.traverse((o) => { (o as THREE.Mesh).castShadow = true; (o as THREE.Mesh).receiveShadow = true; });
     mergeStatic(this.rotor); mergeStatic(this.handle); mergeStatic(this.seat, [this.rotor, this.handle]);
+    this.handSide = 1;
   }
 
   private a = new THREE.Vector3(); private d = new THREE.Vector3(); private side = new THREE.Vector3(); private up = new THREE.Vector3(); private tan = new THREE.Vector3();

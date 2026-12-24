@@ -22,22 +22,24 @@ export class XRPanel {
     game.bus.on('message', ({ text }) => { if (this.notes.length < 5) this.notes.push(text); if (this.notes.length === 1) this.noteTime = 4; });
     game.bus.on('lost', ({ reason }) => { this.notes.unshift(LOST[reason]); this.noteTime = 5; });
     game.bus.on('landed', (r) => {
-      const s = species.get(r.speciesId)!, l = catchLines(r), why = game.progress.whyNotKeep(r);
+      const s = species.get(r.speciesId)!, l = catchLines(r), why = game.progress.whyNotKeep(r), [a, b] = this.buttons;
       this.catchCard.draw((g, w) => {
         g.fillStyle = '#f2efe6'; g.font = '600 74px "Barlow Condensed"'; g.fillText(s.name, 48, 110);
         g.font = 'italic 34px Barlow'; g.fillStyle = '#b9b8a8'; g.fillText(s.latin, 48, 160);
         g.fillStyle = '#f2efe6'; g.font = '600 96px "Barlow Condensed"'; g.fillText(l.weight, 48, 290); g.fillText(l.length, w / 2 + 10, 290);
         g.font = '36px Barlow'; g.fillStyle = '#d8b25a'; g.fillText(l.reward, 48, 360);
-        g.fillStyle = '#cfcdbf'; g.fillText(why ? `${why}. B or into the water: release` : 'A: keep     B or into the water: release', 48, 455, w - 96);
+        g.fillStyle = '#cfcdbf'; g.fillText(why ? `${why}. ${b} or into the water: release` : `${a}: keep     ${b} or into the water: release`, 48, 455, w - 96);
       });
     });
   }
+  /** What is printed on the buttons of the rod hand. */
+  private get buttons() { return this.game.xr.rodHand === 'right' ? ['A', 'B'] : ['X', 'Y']; }
   /** The line of text on the rod when there is no news. */
   private state() {
     const { session: s, progress } = this.game, t = s.tether;
     if (s.ice && s.boring) return drilling(s.boring.depth, s.ice.def.thickness);
-    if (s.phase === 'fight' && s.canLand(t.base)) return 'Press A to land it';
-    if (s.ice && s.phase === 'ready' && !progress.caughtHere) return 'Over a hole: trigger. Drill: hold B';
+    if (s.phase === 'fight' && s.canLand(t.base)) return `Press ${this.buttons[0]} to land it`;
+    if (s.ice && s.phase === 'ready' && !progress.caughtHere) return `Over a hole: trigger. Drill: hold ${this.buttons[1]}`;
     return `${t.lineOut.toFixed(0)} m${t.hole ? ' down' : ''}    drag ${(t.dragForce / 9.81).toFixed(1)} kg`;
   }
   attach(_r: RodModel) { this.tick = 0; }

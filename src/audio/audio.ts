@@ -1,4 +1,6 @@
 import type { Vector3 } from 'three';
+/** A place in the world. */
+interface At { x: number; y: number; z: number }
 import type { EventBus } from '../core/events';
 import type { LocationDef } from '../content/types';
 import { clamp, rng, smoothstep } from '../core/math';
@@ -14,7 +16,11 @@ export class GameAudio {
   private ctx: AudioContext | null = null;
   private master!: GainNode; private noise!: AudioBuffer;
   private wind: GainNode | null = null; private rain: GainNode | null = null;
-  private river: PannerNode[] = []; private birdAt = 3;
+  private birdAt = 3;
+  /** Sounds from all around. They keep their direction in the world when the head turns, which is what makes a place feel solid. */
+  private around: { pan: PannerNode; x: number; z: number }[] = [];
+  /** The hand with the reel. */
+  private reel: At = { x: 0, y: 0, z: 0 };
   private ambience: LocationDef['ambience'] = { birds: 0, insects: 0, river: 0, wind: 0 };
   volume = 0.8;
   private r = rng(Date.now() & 0xffff);
@@ -26,9 +32,9 @@ export class GameAudio {
 
   constructor(bus: EventBus) {
     bus.on('cast', ({ power }) => { this.sweep(0.35, 700, 2600, 0.12 + power * 0.18, 1.2); });
-    bus.on('splash', ({ strength }) => this.splash(0.12 + strength * 0.3, 1500));
-    bus.on('jump', ({ weight }) => this.splash(clamp(0.3 + weight * 0.12), 700));
-    bus.on('reelClick', ({ slip }) => this.click(slip ? 3400 : 2300, slip ? 0.07 : 0.035));
+    bus.on('splash', ({ x, z, strength }) => this.splash(0.12 + strength * 0.3, 1500, { x, y: 0, z }));
+    bus.on('jump', ({ x, z, weight }) => this.splash(clamp(0.3 + weight * 0.12), 700, { x, y: 0, z }));
+    bus.on('reelClick', ({ slip }) => this.click(slip ? 3400 : 2300, slip ? 0.07 : 0.035, this.reel));
     bus.on('hooked', () => this.splash(0.35, 900));
     bus.on('lost', ({ reason }) => { if (reason !== 'hook') this.click(900, 0.5); });
     bus.on('landed', () => this.splash(0.3, 1200));
@@ -42,7 +48,7 @@ export class GameAudio {
       const comp = c.createDynamicsCompressor(); this.master.connect(comp).connect(c.destination);
       this.noise = c.createBuffer(2, c.sampleRate * 6, c.sampleRate);
       for (let ch = 0; ch < 2; ch++) { const d = this.noise.getChannelData(ch); let b0 = 0, b1 = 0, b2 = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.997 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.296; b2 = 0.57 * b2 + w * 1.05; d[i] = (b0 + b1 + b2 + w * 0.18) * 0.16; } }
-      this.wind = this.bed(320, 0.4); this.rain = this.bed(5200, 0.3);
+      this.wind = this.bed(320, 0.4); this.rain = this.shower(5200, 0.3);
       this.echo = c.createConvolver(); this.echo.buffer = this.toBuffer(forestEcho(c.sampleRate, this.r), c.sampleRate); this.echo.connect(this.master);
       for (const p of waterAt) this.addRiver(p);
       this.ambience = def.ambience;
@@ -69,8 +75,26 @@ export class GameAudio {
   /** Insects all around: the same recording from two sides at different places in it. */
   private chorus(x: Float32Array) {
     const c = this.ctx!, out = c.createGain(), buffer = this.toBuffer(x); out.gain.value = 0; out.connect(this.master);
-    for (const side of [-0.8, 0.8]) { const s = c.createBufferSource(), p = c.createStereoPanner(); s.buffer = buffer; s.loop = true; s.playbackRate.value = 1 + side * 0.02; p.pan.value = side; s.connect(p).connect(out); s.start(0, side > 0 ? buffer.duration * 0.5 : 0); }
+    for (const side of [-1, 1]) { const s = c.createBufferSource(); s.buffer = buffer; s.loop = true; s.playbackRate.value = 1 + side * 0.016; s.connect(this.from(side, 0.3)).connect(out); s.start(0, side > 0 ? buffer.duration * 0.5 : 0); }
     return out;
+  }
+  /** A direction in the world, with no distance. */
+  private from(x: number, z: number) {
+    const pan = this.ctx!.createPanner(); pan.panningModel = 'HRTF'; pan.rolloffFactor = 0;
+    this.around.push({ pan, x: x * 12, z: z * 12 });
+    return pan;
+  }
+  /** Something at a place, connected to the mix. */
+  private spot(at: At, near: number, fall: number) {
+    const pan = this.ctx!.createPanner(); pan.panningModel = 'HRTF'; pan.refDistance = near; pan.rolloffFactor = fall;
+    pan.positionX.value = at.x; pan.positionY.value = at.y; pan.positionZ.value = at.z; pan.connect(this.master);
+    return pan;
+  }
+  /** Rain falls on every side. */
+  private shower(freq: number, q: number) {
+    const c = this.ctx!, g = c.createGain(); g.gain.value = 0; g.connect(this.master);
+    for (const a of [0.5, 2.6, 4.7]) { const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq * (0.9 + 0.05 * a); f.Q.value = q; this.loop().connect(f).connect(this.from(Math.cos(a), Math.sin(a))).connect(g); }
+    return g;
   }
   private voice(id: string, k: number) {
     const def = calls.get(id);
@@ -107,31 +131,36 @@ export class GameAudio {
       o.frequency.value = lfo; d.gain.value = freq * 0.18; o.connect(d).connect(f.frequency); o.start();
       this.loop().connect(f).connect(g).connect(pan);
     }
-    pan.connect(this.master); this.river.push(pan);
+    pan.connect(this.master);
   }
 
-  private env(gain: number, a: number, d: number) { const c = this.ctx!, g = c.createGain(), t = c.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0002), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); g.connect(this.master); return g; }
-  private sweep(len: number, from: number, to: number, gain: number, q: number) { if (!this.ctx) return; const c = this.ctx, f = c.createBiquadFilter(), s = this.loop(), t = c.currentTime; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len); s.connect(f).connect(this.env(gain, 0.05, len)); s.stop(t + len + 0.2); }
-  splash(gain: number, freq: number) {
+  private env(gain: number, a: number, d: number, out: AudioNode = this.master) { const c = this.ctx!, g = c.createGain(), t = c.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0002), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); g.connect(out); return g; }
+  private sweep(len: number, from: number, to: number, gain: number, q: number, out?: AudioNode) { if (!this.ctx) return; const c = this.ctx, f = c.createBiquadFilter(), s = this.loop(), t = c.currentTime; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len); s.connect(f).connect(this.env(gain, 0.05, len, out)); s.stop(t + len + 0.2); }
+  /** Water that is hit, at a place, or right in front of the player. */
+  splash(gain: number, freq: number, at?: At) {
     if (!this.ctx) return;
-    this.sweep(0.5, freq, freq * 0.45, gain * 1.4, 0.6);
-    const c = this.ctx;
-    for (let i = 0; i < 5; i++) { const t = c.currentTime + 0.03 + Math.random() * 0.35, o = c.createOscillator(), g = c.createGain(), f = 380 + Math.random() * 900; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.9, t + 0.06); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * 0.16, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07); o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.1); }
+    const c = this.ctx, out: AudioNode = at ? this.spot(at, 7, 0.55) : this.master;
+    this.sweep(0.5, freq, freq * 0.45, gain * 1.4, 0.6, out);
+    for (let i = 0; i < 5; i++) { const t = c.currentTime + 0.03 + Math.random() * 0.35, o = c.createOscillator(), g = c.createGain(), f = 380 + Math.random() * 900; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.9, t + 0.06); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * 0.16, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07); o.connect(g).connect(out); o.start(t); o.stop(t + 0.1); }
+    if (at) setTimeout(() => out.disconnect(), 1500);
   }
   /** The button of the headlamp. */
   press() { this.click(2600, 0.05); }
-  private click(freq: number, gain: number) { if (!this.ctx) return; const c = this.ctx, s = this.loop(), f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq * (0.95 + Math.random() * 0.1); f.Q.value = 5; s.connect(f).connect(this.env(gain * 2, 0.001, 0.022)); s.stop(c.currentTime + 0.05); }
+  private click(freq: number, gain: number, at?: At) { if (!this.ctx) return; const c = this.ctx, s = this.loop(), f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq * (0.95 + Math.random() * 0.1); f.Q.value = 5; const out = at ? this.spot(at, 0.6, 1) : undefined; s.connect(f).connect(this.env(gain * 2, 0.001, 0.022, out)); s.stop(c.currentTime + 0.05); if (out) s.onended = () => out.disconnect(); }
   private bird() {
     // Short phrases: a falling thrush whistle or a chickadee call.
-    const c = this.ctx!, pan = c.createStereoPanner(), out = c.createGain(); pan.pan.value = Math.random() * 1.8 - 0.9; out.gain.value = 0.012 + Math.random() * 0.03; out.connect(pan).connect(this.master);
+    const c = this.ctx!, out = c.createGain(), l = c.listener, a = Math.random() * 6.283, far = 14 + Math.random() * 30, pan = this.spot({ x: (l.positionX?.value ?? 0) + Math.cos(a) * far, y: 3 + Math.random() * 12, z: (l.positionZ?.value ?? 0) + Math.sin(a) * far }, far, 0); out.gain.value = 0.02 + Math.random() * 0.045; out.connect(pan); setTimeout(() => pan.disconnect(), 6000);
     const base = 2300 + Math.random() * 2200, n = 2 + Math.floor(Math.random() * 6), trill = Math.random() < 0.5; let t = c.currentTime;
     for (let i = 0; i < n; i++) { const o = c.createOscillator(), g = c.createGain(), len = trill ? 0.07 : 0.16 + Math.random() * 0.2, f = base * (1 - i * 0.035 + Math.random() * 0.05); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * (trill ? 1.18 : 0.88), t + len); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1, t + len * 0.25); g.gain.linearRampToValueAtTime(0.0001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len); t += len * (trill ? 1.25 : 1.5); }
   }
 
-  update(dt: number, pos: Vector3, dir: Vector3, wind: number, rain: number, daylight: number, hour = 12) {
+  /** `up` is the top of the head, and `reel` the hand that holds it. */
+  update(dt: number, pos: Vector3, dir: Vector3, up: Vector3, reel: Vector3, wind: number, rain: number, daylight: number, hour = 12) {
     if (!this.ctx) return;
     const l = this.ctx.listener, t = this.ctx.currentTime;
-    if (l.positionX) { l.positionX.value = pos.x; l.positionY.value = pos.y; l.positionZ.value = pos.z; l.forwardX.value = dir.x; l.forwardY.value = dir.y; l.forwardZ.value = dir.z; }
+    if (l.positionX) { l.positionX.value = pos.x; l.positionY.value = pos.y; l.positionZ.value = pos.z; l.forwardX.value = dir.x; l.forwardY.value = dir.y; l.forwardZ.value = dir.z; l.upX.value = up.x; l.upY.value = up.y; l.upZ.value = up.z; }
+    for (const { pan, x, z } of this.around) { pan.positionX.value = pos.x + x; pan.positionY.value = pos.y + 2; pan.positionZ.value = pos.z + z; }
+    this.reel = reel;
     this.wind!.gain.setTargetAtTime(this.ambience.wind * wind * 0.05 * (1 + 0.5 * Math.sin(t * 0.3) * Math.sin(t * 0.17)), t, 0.8);
     this.rain!.gain.setTargetAtTime(rain * 0.35, t, 1);
     const loud = this.ambience.insects ** 1.3 * (1 - 0.8 * rain);

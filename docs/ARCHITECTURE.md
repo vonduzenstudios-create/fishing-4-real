@@ -113,6 +113,21 @@ of your own that uses `ATMOSPHERE_GLSL` can call it too, and `aerial()` draws th
 `render/precipitation.ts` draws falling snow and rain in a box around the head. The flakes stand still in the world, so both eyes
 see them at the right distance.
 
+## In a headset
+
+- `Player.rig` is the room of the player, and `Player.feet` is where they stand. On the desktop the two are the same. Use `feet` for
+  anything that depends on the place of the player. The feet follow the head, but not over the edge of a jetty or a boat.
+- `XRControls.arrive()` puts the head over the feet, facing the way the player faces. It runs at the start, after a reset of the view by
+  the headset, and from the Comfort page.
+- When the rig moves or turns, the rod goes along through `Session.carry`. Without that a turn counts as a strike.
+- `Game.head()` puts the camera between the eyes. Three.js would leave it in the left one.
+- `input/comfort.ts` keeps the choices of the Comfort page: rod hand, turning, dark edge, chair. Ask `xr.rodHand` and `xr.freeHand`, and never
+  assume left or right.
+- `render/xrContext.ts` gives the headset smooth edges on medium and high, where the canvas itself has none.
+- `Game.warmUp()` builds the shaders for the headset ahead, so that the first frame does not hang.
+- `render/veil.ts` darkens the edge of the view while the stick moves the player.
+- Sounds that come from all around keep their direction in the world (`GameAudio.around`). Give every other sound a place.
+
 ## Quality levels
 
 `core/quality.ts`: `low` for standalone headsets and phones, `medium` for graphics built into a processor, `high` for separate
