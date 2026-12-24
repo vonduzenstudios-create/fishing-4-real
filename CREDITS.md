@@ -31,3 +31,8 @@
 - Barlow typeface: Jeremy Tribby, SIL Open Font License, https://github.com/jpt/barlow
 - `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
 - `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`
+- `textures/swamp-mud`: https://polyhaven.com/a/brown_mud_02
+- `textures/swamp-floor`: https://polyhaven.com/a/mud_forest
+- `textures/leaf-litter`: https://polyhaven.com/a/dry_decay_leaves
+- `models/fallen-trunk.glb`: https://polyhaven.com/a/dead_tree_trunk_02
+- `models/sunken-log.glb`: https://polyhaven.com/a/dead_tree_trunk
