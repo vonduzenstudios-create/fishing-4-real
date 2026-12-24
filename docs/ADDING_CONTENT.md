@@ -6,6 +6,9 @@
    `pip install rasterio mgrs pyproj scipy pillow numpy`
    `python3 tools/build_backdrop.py nile-aswan 24.0600 32.8750 --month 2023-03`
    Skip this for open sea, and leave out `backdrop`.
+   For steep mountains add `--dem copernicus`, which has fewer gaps than the default. `--snow` also suits any place with white
+   peaks, and `--neutral-shadows` then takes the blue out of dark slopes. Sharp summits are always blunt in the data: carve them
+   again in `build(ctx)`, as `rio-vueltas/massif.ts` does for Fitz Roy.
    By the sea, add `--sea`: y = 0 is sea level, and the sea gets a bed. Set `backdrop.minHeight` to -60 to match. Where the
    elevation data is good (Norway, the Alps, the USA), `--zoom 14 --extent 14000 --height-size 1536` gives much sharper peaks.
    Steep mountains leave black shadows in the satellite picture: `--lift-shadows` fills them.
@@ -15,7 +18,7 @@
    `node tools/polyhaven.mjs texture desert-sand sand_01`
    `node tools/polyhaven.mjs list island_tree_01` and `... model <name> <assetId> --nodes ... --tris ...`
    Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Give shared assets general names, and reuse what is already there.
-   Check that the texture's real size matches `scale`. Grass is built in code: `@meadow`, `@sedge`. Add kinds in `render/grass.ts`.
+   Check that the texture's real size matches `scale`. Grass is built in code: `@meadow`, `@sedge`, `@coiron`. Add kinds in `render/grass.ts`.
 3. **The place.** Copy `src/content/locations/bow-river/index.ts` to a new folder. The important functions:
    - `height(x, z)`: the bed below 0, the land above. It must be smooth and fast, because it runs millions of times.
    - `floor(x, z)`, optional: where the angler stands on a jetty, a boat or the like. Return null to stand on the ground.
@@ -106,3 +109,4 @@ places in the menu the same test. If it fails, look at `retrieve.speed` (a lure 
 at the depth of the fish against the depth of the lure, and at the number of fish within casting range.
 
 Shrubs that shape the view should set `impostor: true`, so that they stay visible in the distance. `tint` corrects leaf colour.
+`lenga-a`, `lenga-b` and `nire` are broadleaved trees with nearly white leaves (`tools/make_beech.mjs`), so `tint` alone gives the season.
