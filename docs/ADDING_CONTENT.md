@@ -10,6 +10,7 @@
    elevation data is good (Norway, the Alps, the USA), `--zoom 14 --extent 14000 --height-size 1536` gives much sharper peaks.
    Steep mountains leave black shadows in the satellite picture: `--lift-shadows` fills them.
    For a wide river with islands, `tools/build_nile.py` also reads the real shorelines, plants and current from the satellite.
+   With snow only on the peaks, add `--snow-peaks`: the snow stays white and the forest below keeps its colours.
 2. **Ground and models.** Browse https://polyhaven.com (CC0), then
    `node tools/polyhaven.mjs texture desert-sand sand_01`
    `node tools/polyhaven.mjs list island_tree_01` and `... model <name> <assetId> --nodes ... --tris ...`
