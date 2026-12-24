@@ -39,46 +39,48 @@ function strips(list: { from: THREE.Vector3; turn: number; length: number; width
   return g;
 }
 
-/** Weed counts in triangles, and little of it shows from afar. Keep only what is near the player. */
-function nearOnly(ctx: BuildContext, m: THREE.InstancedMesh, items: THREE.Matrix4[], tints: THREE.Color[], range: number, eye: THREE.Object3D) {
-  const last = new THREE.Vector3(1e9, 0, 0), p = new THREE.Vector3();
-  const fill = () => {
-    if (eye.getWorldPosition(p).distanceTo(last) < 3) return;
+/** Weed is dear in triangles, and little of it shows from afar. Draw only what grows near the player. */
+function nearOnly(ctx: BuildContext, m: THREE.InstancedMesh, items: THREE.Matrix4[], tints: THREE.Color[], range: number) {
+  const last = new THREE.Vector3(1e9, 0, 0);
+  ctx.onUpdate(() => {
+    const p = ctx.viewer;
+    if (p.distanceTo(last) < 3) return;
     last.copy(p);
     let n = 0;
-    items.forEach((q, i) => { if (Math.hypot(q.elements[12] - p.x, q.elements[14] - p.z) < range && n < m.instanceMatrix.count) { m.setMatrixAt(n, q); m.setColorAt(n++, tints[i]); } });
+    items.forEach((q, i) => { if (Math.hypot(q.elements[12] - p.x, q.elements[14] - p.z) < range) { m.setMatrixAt(n, q); m.setColorAt(n++, tints[i]); } });
     m.count = n; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true;
-  };
-  ctx.onUpdate(fill);
+  });
 }
 
 function weeds(ctx: BuildContext) {
   const { scene, rng: r, ground } = ctx, up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3();
-  const plant = (g: THREE.BufferGeometry, height: number, reach: number, tries: number, area: [number, number, number, number], accept: (x: number, z: number, h: number) => number, scale: [number, number], align: number, dry: boolean, name: string) => {
+  const plant = (g: THREE.BufferGeometry, height: number, reach: number, tries: number, area: [number, number, number, number], accept: (x: number, z: number, h: number) => number, scale: [number, number], align: number, range: number, name: string) => {
+    const dry = name === 'wrack';
     const items: THREE.Matrix4[] = [];
     for (let i = 0; i < tries; i++) {
       const x = lerp(area[0], area[1], r()), z = lerp(area[2], area[3], r()), h = ground(x, z), pick = r();
-      if (pick > accept(x, z, h)) continue;
+      if (pick > accept(x, z, h) * Math.min(1, ctx.density * 1.25)) continue;
       nrm.set(ground(x - 0.3, z) - ground(x + 0.3, z), 0.6, ground(x, z - 0.3) - ground(x, z + 0.3)).normalize().lerp(up, 1 - align).normalize();
       const s = lerp(scale[0], scale[1], r());
       items.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h, z), new THREE.Quaternion().setFromUnitVectors(up, nrm).multiply(new THREE.Quaternion().setFromAxisAngle(up, r() * 6.283)), new THREE.Vector3(s, s * (0.8 + 0.4 * r()), s)));
     }
-    const m = new THREE.InstancedMesh(g, plain(0.4, { key: name, vertex: SURGE(height, reach), translucency: 0.5, normal: 'objectNormal = normal;' }, { side: THREE.DoubleSide }), items.length), c = new THREE.Color();
-    items.forEach((q, i) => { m.setMatrixAt(i, q); m.setColorAt(i, c.setRGB(0.8 + 0.4 * r(), 0.8 + 0.35 * r(), 0.8 + 0.3 * r())); });
+    const m = new THREE.InstancedMesh(g, plain(0.4, { key: name, vertex: SURGE(height, reach), translucency: 0.5, normal: 'objectNormal = normal;' }, { side: THREE.DoubleSide }), items.length);
+    items.forEach((q, i) => m.setMatrixAt(i, q));
     m.receiveShadow = true; m.castShadow = false; m.computeBoundingSphere();
-    if (dry) { m.layers.enable(LAYER_REFRACT); m.layers.enable(LAYER_REFLECT); } else m.layers.set(LAYER_REFRACT);
+    if (dry) m.layers.enable(LAYER_REFRACT); else m.layers.set(LAYER_REFRACT);
+    nearOnly(ctx, m, items, items.map(() => new THREE.Color(0.8 + 0.4 * r(), 0.8 + 0.35 * r(), 0.8 + 0.3 * r())), range * (0.6 + 0.4 * ctx.density));
     scene.add(m);
   };
   const s = rng(5), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   // Tangle kelp: a stiff stalk that carries a hand of long straps.
   const kelp = strips(Array.from({ length: 9 }, (_, i) => ({ from: V(0, 1.02, 0), turn: (i / 9) * 6.283 + s() * 0.4, length: 0.7 + s() * 0.55, width: 0.045 + s() * 0.025, rise: 0.55, droop: 0.95 + s() * 0.4, seg: 6 })), '#5b3f14', '#a07a2a', 3, 1.05);
-  plant(kelp, 1.5, 0.3, 5200, [-52, 10, -66, 42], (x, z, h) => smoothstep(-1, -1.9, h) * smoothstep(-11, -7, h) * (1 - sand(x, z, h)) * (0.25 + 0.75 * smoothstep(-0.1, 0.12, fbm2(x / 7, z / 7, 2))), [0.75, 1.5], 0.25, false, 'kelp');
+  plant(kelp, 1.5, 0.3, 9000, [-52, 10, -66, 42], (x, z, h) => smoothstep(-1, -1.9, h) * smoothstep(-11, -7, h) * (1 - sand(x, z, h)) * (0.25 + 0.75 * smoothstep(-0.1, 0.12, fbm2(x / 7, z / 7, 2))), [0.75, 1.5], 0.25, 34, 'kelp');
   // Sugar kelp: single long ruffled blades, between the rocks and on the piles of stones.
   const sugar = strips(Array.from({ length: 4 }, (_, i) => ({ from: V(0, 0, 0), turn: i * 1.7 + s(), length: 0.9 + s() * 0.8, width: 0.09, rise: 0.8, droop: 0.65, seg: 9 })), '#6a4c16', '#b08a35', 4);
-  plant(sugar, 0.7, 0.22, 1700, [-46, 10, -64, 40], (_x, _z, h) => smoothstep(-0.8, -1.4, h) * smoothstep(-8, -5, h) * 0.7, [0.7, 1.4], 0.4, false, 'sugar');
+  plant(sugar, 0.7, 0.22, 2600, [-46, 10, -64, 40], (_x, _z, h) => smoothstep(-0.8, -1.4, h) * smoothstep(-8, -5, h) * 0.7, [0.7, 1.4], 0.4, 28, 'sugar');
   // Wrack hangs from the rocks where the tide comes and goes.
-  const wrack = strips(Array.from({ length: 26 }, (_, i) => ({ from: V((s() - 0.5) * 0.2, 0.02, (s() - 0.5) * 0.2), turn: (i / 26) * 6.283 + s() * 0.5, length: 0.14 + s() * 0.24, width: 0.008 + s() * 0.007, rise: 0.07 + s() * 0.06, droop: 0.13 + s() * 0.12, seg: 4 })), '#2c250c', '#6b5c1e', 5);
-  plant(wrack, 0.3, 0.05, 60000, [-6, 60, -128, 60], (x, z, h) => (Math.abs(inland(x, z)) < 9 ? smoothstep(-1.4, -0.7, h) * (1 - smoothstep(0.2, 0.62, h + 0.6 * fbm2(x / 1.7, z / 1.7, 2))) * 0.95 : 0), [0.6, 1.3], 1, true, 'wrack');
+  const wrack = strips(Array.from({ length: 20 }, (_, i) => ({ from: V((s() - 0.5) * 0.2, 0.02, (s() - 0.5) * 0.2), turn: (i / 20) * 6.283 + s() * 0.5, length: 0.14 + s() * 0.24, width: 0.008 + s() * 0.007, rise: 0.07 + s() * 0.06, droop: 0.13 + s() * 0.12, seg: 2 })), '#2c250c', '#6b5c1e', 5);
+  plant(wrack, 0.3, 0.05, 60000, [-6, 60, -128, 60], (x, z, h) => (Math.abs(inland(x, z)) < 9 ? smoothstep(-1.4, -0.7, h) * (1 - smoothstep(0.2, 0.62, h + 0.6 * fbm2(x / 1.7, z / 1.7, 2))) * 0.95 : 0), [0.6, 1.3], 1, 34, 'wrack');
 }
 
 /** One gull in flight, about 1.4 m from wing tip to wing tip, nose towards -z. */

@@ -174,7 +174,7 @@ function racks(k: Kit, ctx: BuildContext, r: Rng, scene: THREE.Scene) {
     for (const [v, y] of [[0, 0.12], [-0.72, -1.25], [0.72, -1.25], [0, -1.3]] as const) {
       const [x0, z0] = at(-half - 0.5, v), [x1, z1] = at(half + 0.5, v);
       t.tube([[x0, top + y, z0], [(x0 + x1) / 2, top + y - 0.05, (z0 + z1) / 2], [x1, top + y, z1]], 0.045, 0.04, 6);
-      for (let u = -half - 0.3; u < half + 0.3; u += 0.115 + r() * 0.05) {
+      for (let u = -half - 0.3; u < half + 0.3; u += (0.12 + r() * 0.06) / Math.max(0.6, Math.min(1, ctx.density * 1.4))) {
         if (r() < 0.12) { u += 0.25; continue; }
         const [x, z] = at(u, v), s = 0.8 + 0.5 * r();
         for (const side of [-1, 1]) fish.push(new THREE.Matrix4().compose(new THREE.Vector3(x - dz * side * 0.05, top + y + 0.02, z + dx * side * 0.05), q.setFromEuler(e.set(side * 0.06 * Math.cos(turn), -turn + (side > 0 ? 0 : Math.PI) + (r() - 0.5) * 1.5, (r() - 0.5) * 0.12)), new THREE.Vector3(s * (0.75 + 0.5 * r()), s, s)));
@@ -182,7 +182,7 @@ function racks(k: Kit, ctx: BuildContext, r: Rng, scene: THREE.Scene) {
     }
   }
   // One dried cod without its head, hung by the tail: a stiff fan of a tail, thin at the root, and an open, shrunken belly.
-  const NU = 9, NV = 14, pos: number[] = [], col: number[] = [], idx: number[] = [], skin = new THREE.Color('#7d5c33'), flesh = new THREE.Color('#c39a5c'), c = new THREE.Color();
+  const NU = 4, NV = 7, pos: number[] = [], col: number[] = [], idx: number[] = [], skin = new THREE.Color('#7d5c33'), flesh = new THREE.Color('#c39a5c'), c = new THREE.Color();
   for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
     const v = j / NV, a = (i / NU) * 2 - 1, tail = Math.max(0, 1 - v / 0.2);
     const w = tail > 0 ? 0.016 + 0.05 * tail ** 1.4 : 0.016 + 0.075 * Math.sin(Math.min(1, (v - 0.2) / 0.62) * 1.7) ** 1.3, curl = tail > 0 ? 0.15 : 1.9 - 0.7 * v;
