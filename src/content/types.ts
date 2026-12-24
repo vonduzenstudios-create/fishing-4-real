@@ -25,7 +25,7 @@ export interface ScatterDef {
   /** 0 = nothing grows here, 1 = full density. */
   density(x: number, z: number, height: number): number;
   scale: [min: number, max: number];
-  /** Trees get impostors in the distance. Plants sway but keep one mesh. Stones do neither. */
+  /** Trees get impostors in the distance. Plants sway. Stones do neither. */
   kind: 'tree' | 'plant' | 'stone';
   /** Push into the ground, metres. */
   sink?: number;
@@ -34,6 +34,10 @@ export interface ScatterDef {
   /** Drawn no further than this, metres. */
   far?: number;
   castShadow?: boolean;
+  /** Draw this plant as a picture beyond the detailed range, up to `radius`. Trees always do. Use it for shrubs that shape the view. */
+  impostor?: boolean;
+  /** Multiplies the leaf colour (linear). */
+  tint?: [number, number, number];
 }
 
 export interface LocationDef {

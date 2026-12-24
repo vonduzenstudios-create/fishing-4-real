@@ -21,6 +21,7 @@ button.main:hover:not(:disabled) { background: #ecc876; }
 .place { text-align: left; display: block; width: 100%; padding: 14px 16px; height: auto; }
 .place[aria-pressed='true'] { border-color: var(--brass); background: rgba(220, 179, 92, 0.1); }
 .place h3 { font-size: 24px; } .place p { margin: 4px 0 0; color: var(--dim); font-size: 15px; font-weight: 400; }
+.pick { padding: 6px 12px; } .pick[aria-pressed='true'] { border-color: var(--brass); color: var(--brass); }
 .item { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--rule); }
 .item p { margin: 0; color: var(--dim); font-size: 14px; } .item strong { font-weight: 600; }
 .item button { padding: 6px 14px; min-width: 96px; grid-row: span 2; }

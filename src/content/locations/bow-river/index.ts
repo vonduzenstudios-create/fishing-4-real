@@ -114,7 +114,7 @@ const bowRiver: LocationDef = {
     { model: '@meadow', kind: 'plant', spacing: 0.36, radius: [2, 60], density: (x, z) => smoothstep(-0.6, 1.4, bank(x, z).turf) * (0.25 + 0.75 * smoothstep(0.25, 0.6, clump(x, z, 2.3))), scale: [0.6, 1.5], align: 0.5, far: 40 },
     { model: '@sedge', kind: 'plant', spacing: 0.75, radius: [2, 60], density: (x, z) => smoothstep(-0.9, 0.8, bank(x, z).turf) * 0.7 * smoothstep(0.35, 0.65, clump(x, z, 3.7, 2)), scale: [0.6, 1.4], align: 0.3, far: 55 },
     { model: 'fern', kind: 'plant', spacing: 1.9, radius: [4, 60], density: (x, z) => forest(x, z) * 0.6, scale: [0.6, 1.2], align: 0.4, far: 34 },
-    { model: 'willow', kind: 'plant', spacing: 2.9, radius: [5, 130], density: (x, z) => { const { turf } = bank(x, z); return smoothstep(0.2, 1.8, turf) * (1 - 0.7 * smoothstep(6, 14, turf)) * 0.75 * smoothstep(0.3, 0.65, clump(x, z, 9, 5)); }, scale: [0.7, 1.5], align: 0.3, far: 60, castShadow: true },
+    { model: 'willow', kind: 'plant', spacing: 2.9, radius: [5, 130], density: (x, z) => { const { turf } = bank(x, z); return smoothstep(0.2, 1.8, turf) * (1 - 0.7 * smoothstep(6, 14, turf)) * 0.75 * smoothstep(0.3, 0.65, clump(x, z, 9, 5)); }, scale: [0.7, 1.5], align: 0.3, impostor: true, tint: [1.15, 1.35, 0.85], castShadow: true },
   ],
   fish: [
     { species: 'rainbow-trout', count: 20 },

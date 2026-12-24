@@ -20,7 +20,7 @@ const bitmaps = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'no
 export const loadBitmap = (path: string) => bitmaps.loadAsync(assetUrl(path)) as Promise<ImageBitmap>;
 
 /** Stack the same map of several texture sets into one array texture. All images must be size x size. */
-export async function loadTextureArray(paths: string[], size: number, srgb: boolean) {
+export async function loadTextureArray(paths: string[], size: number, srgb: boolean, anisotropy: number) {
   const canvas = new OffscreenCanvas(size, size), g = canvas.getContext('2d', { willReadFrequently: true })!;
   const data = new Uint8Array(size * size * 4 * paths.length);
   const images = await Promise.all(paths.map(loadBitmap));
@@ -37,7 +37,7 @@ export async function loadTextureArray(paths: string[], size: number, srgb: bool
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 8;
+  t.anisotropy = anisotropy;
   t.needsUpdate = true;
   return t;
 }

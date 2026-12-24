@@ -127,8 +127,15 @@ const NEAR_FRAG = /* glsl */ `{
   w[0] = max(1.0 - sw.r - sw.g - sw.b - sw.a, 0.0);
   vec4 c = vec4(0.0); vec3 n = vec3(0.0), arm = vec3(0.0);
   float total = 0.0;
-  for (int i = 0; i < LAYERS; i++) {
-    if (w[i] < 0.01) continue;
+  float r = max(abs(vWP.x), abs(vWP.z));
+  float far = uSatExtent > 0.0 ? smoothstep(150.0, 245.0, r) : 0.0;
+  // The two strongest layers are enough. Each costs up to six texture reads.
+  int first = 0, second = -1;
+  for (int i = 1; i < LAYERS; i++) if (w[i] > w[first]) first = i;
+  for (int i = 0; i < LAYERS; i++) if (i != first && w[i] > (second < 0 ? 0.04 : w[second])) second = i;
+  for (int pick = 0; pick < 2; pick++) {
+    int i = pick == 0 ? first : second;
+    if (i < 0 || far > 0.99 || (pick == 1 && uPass > 1.5)) break;
     vec4 ci; vec3 ni, ai;
     layerTex(i, vWP.xz, ci, ni, ai);
     // The brighter, less occluded parts of a texture stand higher, so they win at a border.
@@ -136,12 +143,10 @@ const NEAR_FRAG = /* glsl */ `{
     float k = pow(w[i], 1.5) * exp(hgt * 5.0 * (1.0 - abs(w[i] * 2.0 - 1.0)));
     c += ci * k; n += ni * k; arm += ai * k; total += k;
   }
-  c /= total; n /= total; arm /= total;
+  if (total > 0.0) { c /= total; n /= total; arm /= total; } else { arm = vec3(1.0, 0.9, 0.0); n = vec3(0.0, 0.0, 1.0); }
   float macro = texture2D(uNoise2, vWP.xz / 43.0).r;
   c.rgb *= mix(0.72, 1.24, macro);
-  float r = max(abs(vWP.x), abs(vWP.z));
-  float far = smoothstep(150.0, 245.0, r);
-  if (far > 0.0 && uSatExtent > 0.0) {
+  if (far > 0.0) {
     vec3 sat = texture2D(uSatellite, vWP.xz / uSatExtent + 0.5).rgb * 0.36;
     c.rgb = mix(c.rgb, sat, far);
     n = mix(n, vec3(0.0, 0.0, 1.0), far);
@@ -187,7 +192,7 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
   const layers = def.ground.layers;
   const dir = (map: string) => layers.map((l) => `textures/${l.set}/${map}.webp`);
   const [color, normal, arm] = await Promise.all([
-    loadTextureArray(dir('color'), TEX, true), loadTextureArray(dir('normal'), TEX, false), loadTextureArray(dir('arm'), TEX, false),
+    loadTextureArray(dir('color'), TEX, true, q.anisotropy), loadTextureArray(dir('normal'), TEX, false, Math.min(q.anisotropy, 4)), loadTextureArray(dir('arm'), TEX, false, 1),
   ]);
 
   const splat = new Uint8Array(SPLAT_N * SPLAT_N * 4), cell = SPLAT_EXTENT / SPLAT_N;
@@ -206,7 +211,7 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
   const near = surface(new THREE.MeshStandardMaterial(), {
     key: 'terrain' + layers.length,
     fragmentPars: NEAR_PARS,
-    fragment: NEAR_FRAG.replace('LAYERS', String(layers.length)),
+    fragment: NEAR_FRAG.replaceAll('LAYERS', String(layers.length)),
     uniforms: {
       uTColor: { value: color }, uTNormal: { value: normal }, uTArm: { value: arm }, uSplat: { value: splatTex },
       uSatellite: { value: backdrop?.color ?? null }, uSatExtent: { value: backdrop?.meta.extent ?? 0 },
@@ -225,6 +230,7 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
     mesh.castShadow = refract;
     if (refract) mesh.layers.enable(LAYER_REFRACT);
     mesh.layers.enable(LAYER_REFLECT);
+    mesh.renderOrder = 5 + group.children.length; // near to far, after the plants that hide it
     group.add(mesh);
     return mesh;
   };

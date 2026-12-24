@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EventBus } from './core/events';
 import { Environment } from './core/environment';
 import { clamp, damp, rng } from './core/math';
-import type { Quality } from './core/quality';
+import { AutoScale, type Quality } from './core/quality';
 import { locations, species } from './content/registry';
 import type { LocationDef } from './content/types';
 import { DesktopControls, Player, XRControls } from './input/controls';
@@ -59,12 +59,15 @@ export class Game {
   private input: AnglerInput = { rodBase: new THREE.Vector3(), rodAxis: new THREE.Vector3(0, 1, 0), reel: 0, release: null, action: null, angler: new THREE.Vector3() };
   private panel: XRPanel;
   private last = 0;
+  readonly auto: AutoScale;
+  private frames = 0;
   private wade = new THREE.Vector3();
   private rise = 3;
   private first = true;
 
   constructor(canvas: HTMLCanvasElement, readonly q: Quality) {
     installToneMapping();
+    this.auto = new AutoScale(q.name);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !q.post, powerPreference: 'high-performance' });
     const r = this.renderer;
     r.setPixelRatio(q.pixelRatio);
@@ -99,9 +102,11 @@ export class Game {
   resize() {
     if (this.renderer.xr.isPresenting) return;
     const w = innerWidth, h = innerHeight;
+    if (!this.q.post) this.renderer.setPixelRatio(this.q.pixelRatio * this.auto.scale);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-    this.post.resize(Math.floor(w * this.q.pixelRatio), Math.floor(h * this.q.pixelRatio));
+    const k = this.q.pixelRatio * this.auto.scale;
+    this.post.resize(Math.floor(w * k), Math.floor(h * k));
   }
 
   async load(id: string, report: (part: string, done: number) => void) {
@@ -152,7 +157,8 @@ export class Game {
   start() { this.renderer.setAnimationLoop((t) => this.frame(t)); }
 
   frame(now: number) {
-    const dt = Math.min(Math.max((now - this.last) / 1000, 0.001), 0.05);
+    const real = (now - this.last) / 1000, dt = Math.min(Math.max(real, 0.001), 0.05);
+    if (!this.renderer.xr.isPresenting && this.auto.update(real)) this.resize();
     this.last = now;
     this.step(dt); this.draw();
   }
@@ -256,8 +262,10 @@ export class Game {
     r.toneMappingExposure = this.sky.exposure;
     scene.updateMatrixWorld();
     if (this.first) { this.first = false; r.shadowMap.needsUpdate = true; this.water.mesh.visible = false; r.setRenderTarget(this.post.target); r.render(scene, camera); r.setRenderTarget(null); this.water.mesh.visible = true; } // the other passes need a shadow map
-    this.water.prepare(scene, camera);
-    r.shadowMap.needsUpdate = true;
+    const size = this.q.post ? this.post.target : r.getDrawingBufferSize(new THREE.Vector2());
+    this.water.prepare(scene, camera, size.width, size.height);
+    // One frame after the mirror, so that the two do not fall on the same frame.
+    r.shadowMap.needsUpdate = this.frames++ % this.q.shadowEvery === (this.q.shadowEvery > 1 ? 1 : 0);
     if (xr || !this.q.post) { r.setRenderTarget(xr ? r.getRenderTarget() : null); r.render(scene, camera); return; }
     r.setRenderTarget(this.post.target);
     r.render(scene, camera);

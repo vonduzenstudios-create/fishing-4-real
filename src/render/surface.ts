@@ -30,7 +30,7 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
   const shore = o.shore !== false;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, ATMOSPHERE_UNIFORMS, {
-      uTime: G.uTime, uWind: G.uWind, uWaterSigma: G.uWaterSigma, uCaustics: G.uCaustics, uWetness: G.uWetness,
+      uTime: G.uTime, uWind: G.uWind, uWaterSigma: G.uWaterSigma, uCaustics: G.uCaustics, uWetness: G.uWetness, uPass: G.uPass,
       uNoise2: { value: shared },
     }, o.uniforms);
     s.vertexShader = s.vertexShader
@@ -63,7 +63,7 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWP;
-        uniform float uTime, uCaustics, uWetness; uniform vec3 uWaterSigma; uniform sampler2D uNoise2;
+        uniform float uTime, uCaustics, uWetness, uPass; uniform vec3 uWaterSigma; uniform sampler2D uNoise2;
         ${ATMOSPHERE_GLSL}
         ${o.fragmentPars ?? ''}
         float causticLayer(vec2 p, float t) {

@@ -51,6 +51,7 @@ export class Post {
     this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.msaa });
     for (let i = 0; i < 6; i++) this.chain.push(new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
   }
+  /** Size in pixels. It may be smaller than the screen: the last pass scales up and sharpens. */
   resize(w: number, h: number) {
     this.target.setSize(w, h);
     this.chain.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));

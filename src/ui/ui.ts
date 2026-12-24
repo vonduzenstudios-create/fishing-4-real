@@ -3,6 +3,7 @@ import { locations, species, tackle } from '../content/registry';
 import type { TackleDef } from '../content/types';
 import { LEVELS } from '../progression/save';
 import type { Loadout } from '../sim/types';
+import { chooseQuality, qualityChoice, type Tier } from '../core/quality';
 import { catchLines, kg } from './format';
 
 type Attrs = Record<string, string | boolean | ((e: Event) => void)>;
@@ -87,7 +88,7 @@ export class UI {
   }
 
   private render() {
-    const { game } = this, p = game.progress, tabs: [typeof this.tab, string][] = [['places', 'Places'], ['tackle', 'Tackle'], ['records', 'Records'], ['help', 'Controls']];
+    const { game } = this, p = game.progress, tabs: [typeof this.tab, string][] = [['places', 'Places'], ['tackle', 'Tackle'], ['records', 'Records'], ['help', 'Options']];
     const body = el('div', { class: 'body' });
     if (this.tab === 'places') for (const l of [...locations.values()].sort((a, b) => a.order - b.order)) {
       const locked = p.level < l.unlockLevel, here = l.id === game.location?.id;
@@ -109,6 +110,8 @@ export class UI {
       if (!rec.length) body.append(el('p', {}, 'No fish yet. Your best catch of every species will be listed here.'));
       for (const r of rec) body.append(el('div', { class: 'item' }, el('strong', {}, species.get(r.speciesId)?.name ?? r.speciesId), el('span', {}, kg(r.weight)), el('p', {}, `${Math.round(r.length * 100)} cm, ${locations.get(r.locationId)?.name ?? ''}`)));
     }
+    if (this.tab === 'help') body.append(el('h2', { class: 'group' }, 'Picture'), el('div', { class: 'row', role: 'group', 'aria-label': 'Picture quality' }, ...(['auto', 'low', 'medium', 'high'] as (Tier | 'auto')[]).map((c) =>
+      el('button', { class: 'pick', 'aria-pressed': String(qualityChoice() === c), click: () => { chooseQuality(c); location.reload(); } }, c === 'auto' ? `Auto (${game.q.name})` : c[0].toUpperCase() + c.slice(1)))));
     if (this.tab === 'help') for (const [t, k] of [['Mouse and keyboard', KEYS], ['Headset', VR_KEYS]] as const) body.append(el('h2', { class: 'group' }, t), el('dl', { class: 'keys' }, ...k.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])));
     this.menu.replaceChildren(
       el('h1', {}, 'Fishing 4 Real'),
