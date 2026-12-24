@@ -32,6 +32,7 @@ export class Fight {
   private slackTime = 0;
   private surges = 0;
   private leaps = 0;
+  private aired = 0;
   private first = true;
   private away = new Vector3(1, 0, 0);
   private flow = new Vector3();
@@ -84,6 +85,9 @@ export class Fight {
     this.burst = clamp(this.burst + dt * (push > 0.6 ? -0.28 * push : T < 0.25 ? 0.22 : 0.09));
     const cost = 0.25 * push + 0.95 * clamp(T, 0, 1.6) * (0.85 + 0.45 * across);
     fish.stamina = clamp(fish.stamina - (dt / fish.endurance) * cost + dt * 0.006 * (on.tension < 1 ? 2.5 : 0));
+    // A small fish that is lifted out, and hangs on the line, is beaten within seconds. A jump is shorter than that.
+    this.aired = fish.jumping ? this.aired + dt : 0;
+    if (this.aired > 0.9 && on.tension > 1) fish.stamina = Math.max(0, fish.stamina - dt * 0.3);
     return this.holds(dt, on, T);
   }
 

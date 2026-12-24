@@ -141,6 +141,9 @@ describe('fight', () => {
     expect(count({ ...trout, behaviour: { moves: { jump: 0 } } }).jump ?? 0).toBe(0);
     expect(count(species.get('bull-trout')!).bulldog).toBeGreaterThan(count(trout).bulldog);
   });
+  it('is over soon for a fish that hangs in the air', () => {
+    expect(fight(trout, { weight: 0.3, quality: 1, seconds: 4, at: new Vector3(2, 1, 0) }).f.stamina).toBeLessThan(0.3);
+  });
   it('works straight below the angler and under ice', () => {
     fight(trout, {
       seconds: 60, quality: 1, world: lake(8, -0.8), at: new Vector3(0, -1, 0),
