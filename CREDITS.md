@@ -56,6 +56,8 @@
 - `locations/*/satellite.webp`: contains modified Copernicus Sentinel data, https://registry.opendata.aws/sentinel-2-l2a-cogs/
 - `locations/*/height.bin`, unless named below: Tilezen terrain tiles, https://registry.opendata.aws/terrain-tiles/ (sources: https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
+- `textures/lava-rock`, `textures/woolly-moss`, `textures/autumn-heath`: drawn for this game by `tools/make_lava.py`
+- `locations/thingvallavatn/horizon.bin`, `src/content/locations/thingvallavatn/land.ts`: contain modified Copernicus Sentinel data and Tilezen elevation (ArcticDEM), made by `tools/build_thingvellir.py`
 - `textures/seagrass`: drawn for this game by `tools/build_keys.mjs`
 - `sky/stars.bin`: Yale Bright Star Catalog, 5th edition, as packed by Bretton Wade, MIT, https://github.com/brettonw/YaleBrightStarCatalog
 - `sky/moon.webp`: moon map from the three.js examples, MIT, https://github.com/mrdoob/three.js
@@ -95,6 +97,16 @@
 - `models/hatchet.glb`: https://polyhaven.com/a/hatchet
 - `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
 - `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`
+- `textures/black-sand`: https://polyhaven.com/a/coast_sand_05
+- `models/lava-a.glb`: https://polyhaven.com/a/moon_rock_01
+- `models/lava-b.glb`: https://polyhaven.com/a/moon_rock_02
+- `models/lava-c.glb`: https://polyhaven.com/a/moon_rock_05
+- `models/lava-d.glb`: https://polyhaven.com/a/moon_rock_06
+- `models/heath-shrub.glb`: https://polyhaven.com/a/shrub_04
+- `textures/swamp-mud`: https://polyhaven.com/a/brown_mud_02
+- `models/sunken-log.glb`: https://polyhaven.com/a/dead_tree_trunk
+- `models/cypress-*.glb`, `tupelo.glb`, `water-oak.glb`, `palmetto.glb`, `water-hyacinth*.glb`, `lily-pads.glb`, `lotus-dry.glb`, `marsh-grass.glb`, `bayou-dock.glb`, `bayou-camp.glb`, `jon-boat.glb`, `alligator.glb`, `great-blue-heron.glb`, `great-egret.glb`, `slider-turtle.glb`, `ibis-flying.glb`: made for this game by `tools/make_bayou_models.mjs`, with bark, wood and iron from https://polyhaven.com/a/metasequoia_bark, https://polyhaven.com/a/wood_planks_grey, https://polyhaven.com/a/weathered_brown_planks and https://polyhaven.com/a/rusty_corrugated_iron
+- `src/content/locations/atchafalaya-bayou/land.ts`: contains modified Copernicus Sentinel data, made by `tools/build_bayou.py`
 - `locations/rio-vueltas/height.bin`: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. https://registry.opendata.aws/copernicus-dem/
 - `models/gamada-rock-a.glb`: https://polyhaven.com/a/namaqualand_boulder_05
 - `models/gamada-rock-b.glb`: https://polyhaven.com/a/namaqualand_boulder_04

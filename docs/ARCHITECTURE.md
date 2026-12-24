@@ -125,4 +125,8 @@ What was slow on a real integrated Radeon, so that it does not come back:
 - Draw calls. Join small parts with `mergeStatic`, and use instances for anything repeated.
 - Drawing what cannot be seen. The water is drawn first and hides its bed. Only the refraction view shows what is under it.
 
+`speed.html` on the live site draws every place on the computer that opens it, and times it by day, at night with the headlamp and
+with a landed fish (`?at=nile-aswan&quality=high` narrows it down). `node tools/speed.mjs --at nile-aswan` counts triangles and draw
+calls without a graphics card, and lists the biggest meshes.
+
 Budgets for one frame: high 6 M triangles, low 600 k. Each location should stay below 25 MB of downloads.

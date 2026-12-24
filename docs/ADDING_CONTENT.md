@@ -37,6 +37,8 @@
    - For a warm coast: `tools/build_keys.mjs` grows the mangroves and coconut palms and paints seagrass and pale coral sand.
      Ground under water is drawn at half its brightness, because it is wet, so give a white seabed a `tint` near 1.
      `florida-keys/shape.ts` shows how to lay out low islands on the open sea without a `backdrop`.
+     `thingvallavatn/horizon.ts` shows how to draw mountains that stand far beyond the backdrop, and `uplands.ts` how to give hills
+     between 100 m and 1 km more shape than the elevation data has.
    - For a coral reef: `tools/build_reef.py` reads the depth of clear water and the share of coral from satellite pictures, and
      `tools/make_reef.py` draws the sand, rubble and coral textures. `great-barrier-reef/corals.ts` grows the corals. Small fish that
      should be seen from a boat need 15 cm or more, over sand and within 9 m, because the ripples hide anything finer.

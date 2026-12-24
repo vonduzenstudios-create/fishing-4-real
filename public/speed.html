@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
+<title>Speed check, Fishing 4 Real</title>
+<style>
+  body { margin: 0; padding: 32px; background: #0f1715; color: #f1efe6; font: 16px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 28px; margin: 0 0 6px; } p { max-width: 62ch; margin: 0 0 14px; color: rgba(241, 239, 230, .75); }
+  button { font: 600 16px system-ui; padding: 10px 18px; min-height: 44px; border: 0; border-radius: 4px; background: #dcb35c; color: #1b1606; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; } button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .wrap { overflow-x: auto; margin-top: 20px; } table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 14px; border-bottom: 1px solid rgba(241, 239, 230, .16); white-space: nowrap; } th:first-child, td:first-child { text-align: left; }
+  .slow { color: #ff9b7d; font-weight: 600; }
+  iframe { position: fixed; left: 0; top: 0; border: 0; opacity: .001; pointer-events: none; z-index: -1; }
+</style>
+<h1>Speed check</h1>
+<p>Draws every place on this computer and times it, in milliseconds for one frame. 16 is perfectly smooth, 33 is 30 frames a second. Keep this page in front until it is done. It does not touch your saved game.</p>
+<button id="go">Start</button> <button id="copy" hidden>Copy the results</button>
+<p id="now" role="status" style="margin-top:14px"></p>
+<div class="wrap"><table><thead><tr><th>Place</th><th>Day</th><th>Slowest direction</th><th>Night, headlamp</th><th>Fish landed</th><th>Million triangles</th></tr></thead><tbody id="rows"></tbody></table></div>
+<script type="module">
+/* Options: ?at=a,b  ?quality=medium  ?size=1024x768  ?run=1 starts by itself  ?count=1 counts triangles and does not time. Results: window.results */
+const o = new URLSearchParams(location.search), quality = o.get('quality') ?? 'medium', [W, H] = (o.get('size') ?? '1024x768').split('x').map(Number), count = o.has('count');
+const $ = (id) => document.getElementById(id), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+window.results = [];
+
+function open(at) {
+  return new Promise((done, fail) => {
+    const f = document.createElement('iframe'); f.width = W; f.height = H; f.src = `./?still=1&quality=${quality}${at ? `&at=${at}` : ''}`;
+    document.body.append(f);
+    const t0 = performance.now(), t = setInterval(() => {
+      const w = f.contentWindow;
+      if (w?.game) w.game.progress.save = () => {};
+      if (w?.document.querySelector('.load.gone')) { clearInterval(t); done({ f, w, seconds: (performance.now() - t0) / 1000 }); }
+      else if (/could not/.test(w?.document.querySelector('.load p')?.textContent ?? '') || performance.now() - t0 > 240000) { clearInterval(t); fail(new Error(`${at} did not load`)); }
+    }, 200);
+  });
+}
+
+async function measure(at) {
+  const { f, w, seconds } = await open(at), g = w.game, r = g.renderer, gl = r.getContext(), px = new Uint8Array(4), out = { at, quality, size: [W, H], load: +seconds.toFixed(1) };
+  g.progress.save = () => {}; g.audio.update = () => {};
+  w.document.querySelector('#ui').hidden = true;
+  const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), day = g.location.startHour;
+  // Two rounds, and the faster one counts: whatever else the computer does can only make it slower.
+  const time = async (n, fn) => { fn(); sync(); let best = Infinity; for (let k = 0; k < 2; k++) { await sleep(0); const a = performance.now(); for (let i = 0; i < n; i++) fn(); sync(); best = Math.min(best, (performance.now() - a) / n); } return +best.toFixed(1); };
+  const frame = () => { g.step(1 / 60); g.draw(); }, face = (deg) => { g.player.yaw = (-(g.location.spawn.heading + deg) * Math.PI) / 180; g.desktop.setPitch(-0.08); };
+  const tally = (fn) => { r.info.autoReset = false; r.info.reset(); fn(); r.info.autoReset = true; return { tris: +(r.info.render.triangles / 1e6).toFixed(2), calls: r.info.render.calls }; };
+  const main = (shadow) => { r.shadowMap.needsUpdate = shadow; r.setRenderTarget(g.q.post ? g.post.target : null); r.render(g.scene, g.camera); r.setRenderTarget(null); };
+  const target = () => (g.q.post ? g.post.target : { width: r.domElement.width, height: r.domElement.height });
+  const under = (mirror) => { const { reflectEvery } = g.q; g.water.frame = 1; g.q.reflectEvery = mirror ? 1 : 1e9; g.water.prepare(g.scene, g.camera, target().width, target().height); g.q.reflectEvery = reflectEvery; };
+  face(0); frame(); frame();
+  const sum = (a, b) => ({ tris: +(a.tris + b.tris).toFixed(2), calls: a.calls + b.calls });
+  out.passes = { main: tally(() => main(false)), withShadows: tally(() => main(true)), underwater: tally(() => under(false)), underwaterAndMirror: tally(() => under(true)) };
+  out.total = sum(out.passes.withShadows, out.passes.underwaterAndMirror);
+  if (count) {
+    // Which things hold the triangles.
+    const big = [];
+    g.scene.traverseVisible((m) => { if (!m.isMesh) return; const geo = m.geometry, n = Math.min(geo.drawRange.count, (geo.index ?? geo.attributes.position).count) / 3 * (m.isInstancedMesh ? m.count : geo.isInstancedBufferGeometry ? geo.instanceCount : 1); big.push([Math.round(n / 1000), m.isInstancedMesh ? `${m.count} x ${Math.round(n / Math.max(m.count, 1))}` : '1', m.name || m.parent?.name || m.material.type, m.castShadow ? 'shadow' : '', m.layers.mask]); });
+    out.big = big.sort((a, b) => b[0] - a[0]).slice(0, 14);
+  } else {
+    out.turns = [];
+    for (const deg of [0, 90, 180, 270]) { face(deg); out.turns.push(await time(12, frame)); }
+    face(0);
+    out.day = out.turns[0]; out.worst = Math.max(...out.turns);
+    out.ms = { step: await time(12, () => g.step(1 / 60)), main: await time(6, () => main(false)), withShadows: await time(6, () => main(true)), underwater: await time(6, () => under(false)), underwaterAndMirror: await time(6, () => under(true)) };
+    // Time by group, for the view alone.
+    const kids = [...g.scene.children], seen = kids.map((k) => k.visible), full = out.ms.main; out.saves = {};
+    for (const [i, k] of kids.entries()) if (seen[i]) { k.visible = false; const d = +(full - await time(4, () => main(false))).toFixed(1); k.visible = true; if (Math.abs(d) >= 0.8) out.saves[`${i} ${k === g.water.mesh ? 'water' : k === g.scatter.group ? 'plants' : k.name || k.type} ${k.children.length}`] = d; }
+    g.env.hour = 22.5; g.env.apply(); g.sky.bakeNow(); g.headlamp.on = true; for (let i = 0; i < 20; i++) g.step(1 / 60);
+    out.night = await time(12, frame);
+    g.headlamp.on = false; g.env.hour = day; g.env.apply(); g.sky.bakeNow(); g.step(1 / 60);
+    const s = g.session, fish = s.fish.reduce((a, b) => (b.length > a.length ? b : a)); s.hooked = fish; fish.state = 'landed'; s.phase = 'landed';
+    for (let i = 0; i < 60; i++) g.step(1 / 60);
+    out.landed = await time(12, frame);
+  }
+  gl.getExtension('WEBGL_lose_context')?.loseContext(); f.remove(); await sleep(300);
+  return out;
+}
+
+async function places() {
+  if (o.get('at')) return o.get('at').split(',');
+  const { f, w } = await open(), list = w.places; f.remove(); return list;
+}
+const cell = (v) => { const d = document.createElement('td'); d.textContent = v ?? ''; if (typeof v === 'number' && v > 33) d.className = 'slow'; return d; };
+async function run() {
+  $('go').disabled = true;
+  try {
+    const list = await places();
+    for (const [i, at] of list.entries()) {
+      $('now').textContent = `Place ${i + 1} of ${list.length}: ${at}`;
+      let a; try { a = await measure(at); } catch (e) { a = { at, error: String(e) }; document.querySelector('iframe')?.remove(); }
+      results.push(a);
+      const tr = document.createElement('tr'); tr.append(cell(at), cell(a.error ? 'failed' : a.day), cell(a.worst), cell(a.night), cell(a.landed), cell(a.total ? String(a.total.tris) : '')); $('rows').append(tr);
+    }
+  } catch (e) { $('now').textContent = String(e); return; }
+  $('now').textContent = 'Done.'; $('copy').hidden = false; $('go').disabled = false; window.finished = true;
+}
+$('go').onclick = () => { results.length = 0; $('rows').replaceChildren(); void run(); };
+$('copy').onclick = () => navigator.clipboard.writeText(JSON.stringify(results));
+if (o.has('run')) void run();
+</script>
+</html>
