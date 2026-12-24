@@ -7,6 +7,8 @@ interface GrassKind { blades: number; height: number; spread: number; width: num
 const KINDS: Record<string, GrassKind> = {
   '@meadow': { blades: 34, height: 0.3, spread: 0.2, width: 0.0042, lean: 0.55, root: '#2c3a14', tip: '#7f9442', dry: '#b3a266', dryShare: 0.18, heads: 0 },
   '@sedge': { blades: 46, height: 0.62, spread: 0.15, width: 0.0046, lean: 0.75, root: '#33401a', tip: '#8a9a48', dry: '#c0a969', dryShare: 0.4, heads: 5 },
+  // Coirón, the tussock grass of the Patagonian steppe: stiff, straw-coloured and leaning from the wind.
+  '@coiron': { blades: 95, height: 0.52, spread: 0.1, width: 0.0034, lean: 0.95, root: '#5a4a26', tip: '#b59a58', dry: '#d8c48c', dryShare: 0.55, heads: 7 },
   '@turtle-grass': { blades: 30, height: 0.24, spread: 0.24, width: 0.0052, lean: 0.95, root: '#3a3d1e', tip: '#6d7b38', dry: '#8d8054', dryShare: 0.25, heads: 0 },
 };
 export const isGrass = (name: string) => name.split('#')[0] in KINDS;
