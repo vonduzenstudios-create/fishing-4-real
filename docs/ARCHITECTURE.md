@@ -61,7 +61,8 @@ WebXR owns layers 1 and 2. An object that should show under water or in reflecti
 (`Water.freeze`), and the mirror moves up to the top of the ice, where the terrain shader uses it (`render/mirror.ts`). The ground
 that is drawn and walked on is the top of the snow. The bed is a separate mesh in the refraction layer, which is rendered only
 while a hole is near and in view. `render/iceKit.ts` builds the walls and the chips around a hole. In `sim/tether.ts` the line
-bends at the hole, so its length is `reach`, not the distance from the tip to the lure.
+bends at the hole, so its length is `reach`, not the distance from the tip to the lure. `render/auger.ts` is the drill in both
+hands, and `render/flasher.ts` the round sonar beside the hole: its dial shows the bed, the lure and the fish in the session.
 
 ## A fish
 
@@ -75,6 +76,14 @@ how good was the strike. After the strike a `Fight` picks the moves, spends the 
 
 Units are physical in proportion: the sun is about 20 before the atmosphere, the sky follows from it, and `sky.exposure` is
 the camera. Do not add ambient lights to fix a dark scene: fix the albedo or the exposure.
+
+`G.uAmbient` is the light that a flat ground gets from the sky. `Sky` measures it in each new cube map, so shaders that use this
+number (distant trees, foam, snowflakes) agree with materials that read the cube map. Do not set it by hand. Northern lights
+(from about 60 degrees of latitude, on clear nights), the halo and the mock suns are part of the cube map too, so they light the
+ground and show in reflections. `G.uLamp` is the one lamp of a location. `surface()` adds its light.
+
+`render/precipitation.ts` draws falling snow and rain in a box around the head. The flakes stand still in the world, so both eyes
+see them at the right distance.
 
 ## Quality levels
 
