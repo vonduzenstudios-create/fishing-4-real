@@ -38,6 +38,14 @@ the tackle in the shop can catch.
 
 Add a file in `src/content/tackle/` or `src/content/weather/`. Forces are in newtons (1 kg of drag is 9.81 N), masses in kg.
 
+## Animal sounds
+
+Each animal voice is a file in `src/audio/calls/`, built sample by sample with the tools in `src/audio/synth.ts`. Copy one,
+and a location can use it by its id: `ambience: { ..., insects: 0.8, calls: { 'howler-monkey': 0.3, 'tree-frog': 12 } }`. The
+number is how often a minute it may call. `when` in the file says at which part of the day it does. `insects` is cicadas by day
+and crickets by night. In `build(ctx)`, `ctx.sound(id, x, y, z)` plays one at a place, for an animal that can be seen or a
+sound that is no animal. `tests/audio.test.ts` checks every voice.
+
 ## Check that a beginner catches something
 
 `tests/novice.test.ts` plays as someone who casts out, reels at the default speed and lifts the rod when told to. Give the first
