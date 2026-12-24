@@ -16,6 +16,18 @@
 - `models/boulder-c.glb`: https://polyhaven.com/a/namaqualand_boulder_02
 - `models/boulder.glb`: https://polyhaven.com/a/namaqualand_boulder_05
 - `models/willow.glb`: https://polyhaven.com/a/shrub_02
+- `models/igapo-a.glb`: https://polyhaven.com/a/japanese_sycamore
+- `models/igapo-a.glb`: https://polyhaven.com/a/island_tree_01
+- `models/igapo-b.glb`: https://polyhaven.com/a/bark_willow_02
+- `models/igapo-b.glb`: https://polyhaven.com/a/jacaranda_tree
+- `models/igapo-c.glb`: https://polyhaven.com/a/japanese_sycamore
+- `models/igapo-c.glb`: https://polyhaven.com/a/island_tree_01
+- `models/igapo-bush.glb`: https://polyhaven.com/a/bark_willow_02
+- `models/igapo-bush.glb`: https://polyhaven.com/a/island_tree_01
+- `models/kapok.glb`: https://polyhaven.com/a/tree_bark_03
+- `models/kapok.glb`: https://polyhaven.com/a/pachira_aquatica_01
+- `models/jauari.glb`: https://polyhaven.com/a/palm_tree_bark
+- `models/jauari.glb`: https://polyhaven.com/a/jacaranda_tree
 - `textures/dune-sand`: https://polyhaven.com/a/sandy_gravel_02
 - `textures/dry-earth`: https://polyhaven.com/a/dry_ground_rocks
 - `textures/river-silt`: https://polyhaven.com/a/coast_sand_04
@@ -29,6 +41,16 @@
 - `locations/*/height.bin`: Tilezen terrain tiles, https://registry.opendata.aws/terrain-tiles/ (sources: https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
 - Barlow typeface: Jeremy Tribby, SIL Open Font License, https://github.com/jpt/barlow
+- `textures/leaf-litter`: https://polyhaven.com/a/dry_decay_leaves
+- `textures/dark-mud`: https://polyhaven.com/a/mud_forest
+- `textures/pale-sand`: https://polyhaven.com/a/damp_sand
+- `textures/weathered-wood`: https://polyhaven.com/a/weathered_planks
+- `models/anthurium.glb`: https://polyhaven.com/a/anthurium_botany_01
+- `models/calathea.glb`: https://polyhaven.com/a/calathea_orbifolia_01
+- `models/pachira.glb`: https://polyhaven.com/a/pachira_aquatica_01
+- `models/fallen-trunk.glb`: https://polyhaven.com/a/dead_tree_trunk_02
+- `models/wicker-basket.glb`: https://polyhaven.com/a/wicker_basket_01
+- `models/machete.glb`: https://polyhaven.com/a/machete
 - `textures/lichen-granite`: https://polyhaven.com/a/mossy_rock
 - `textures/tidal-rock`: https://polyhaven.com/a/seaside_rock
 - `textures/shell-sand`: https://polyhaven.com/a/shell_floor_01

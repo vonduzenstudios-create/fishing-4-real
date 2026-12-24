@@ -99,7 +99,7 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
           #endif
           if (vWP.y < 0.0) sh *= clamp(uSunDir.y * 1.5, 0.0, 1.0);
           // A leaf is lit as part of its crown. Where that direction points away from the eye, it would mirror the sky at a grazing angle and turn grey.
-          outgoingLight -= reflectedLight.indirectSpecular * (1.0 - smoothstep(0.0, 0.6, dot(normal, normalize(vViewPosition))));
+          outgoingLight -= (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - smoothstep(0.0, 0.6, dot(normal, normalize(vViewPosition))));
           outgoingLight += diffuseColor.rgb * uSunColor * thru * sh * ${(o.translucency * 0.22).toFixed(4)};
         }` : ''}
         if (uLampColor.r > 0.0) {
