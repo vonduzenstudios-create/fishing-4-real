@@ -206,6 +206,18 @@ function frozenCamera() {
   return c;
 }
 
+/** Height above the water up to which the refraction view draws, metres. */
+const CLIP = 0.35;
+
+/** Put the near plane of a camera on a plane in the world (Lengyel's oblique frustum). The camera must be behind it. */
+function clipAt(c: THREE.PerspectiveCamera, plane: THREE.Plane) {
+  plane.applyMatrix4(c.matrixWorldInverse);
+  const cp = new THREE.Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant), e = c.projectionMatrix.elements;
+  const q = new THREE.Vector4((Math.sign(cp.x) + e[8]) / e[0], (Math.sign(cp.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+  cp.multiplyScalar(2 / cp.dot(q));
+  e[2] = cp.x; e[6] = cp.y; e[10] = cp.z + 1; e[14] = cp.w;
+}
+
 export class Water {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   readonly waves: Waves;
@@ -216,6 +228,7 @@ export class Water {
   private planarCam = frozenCamera();
   private views: View[] = [0, 1].map(() => ({ camera: frozenCamera(), rect: new THREE.Vector4(0, 0, 1, 1) }));
   private size = new THREE.Vector2();
+  private frame = 0;
 
   constructor(private renderer: THREE.WebGLRenderer, private q: Quality, noise: THREE.Texture) {
     this.waves = new Waves(renderer, q);
@@ -243,7 +256,7 @@ export class Water {
     });
     this.mesh = new THREE.Mesh(polarGrid(q.name === 'low' ? 96 : 200, q.name === 'low' ? 70 : 150, 9000), material);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 900;
+    this.mesh.renderOrder = -20; // first: it is opaque, so nothing under it is drawn twice
     this.mesh.onBeforeRender = (_r, _s, camera) => this.bind(camera as THREE.PerspectiveCamera);
   }
 
@@ -266,9 +279,9 @@ export class Water {
   }
 
   /** The buffers that the surface needs. Call this once per frame, before the main render. */
-  prepare(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+  prepare(scene: THREE.Scene, camera: THREE.PerspectiveCamera, width: number, height: number) {
     const r = this.renderer, xr = r.xr.isPresenting;
-    const full = r.getDrawingBufferSize(this.size);
+    const full = this.size.set(width, height);
     let eyes: THREE.PerspectiveCamera[] = [camera];
     if (xr) {
       r.xr.updateCamera(camera);
@@ -279,6 +292,7 @@ export class Water {
     }
     const oldTarget = r.getRenderTarget(), oldXr = r.xr.enabled, oldShadow = r.shadowMap.needsUpdate;
     const oldTone = r.toneMapping;
+    G.uPass.value = 1;
     r.xr.enabled = false; r.shadowMap.needsUpdate = false; r.toneMapping = THREE.NoToneMapping;
     this.mesh.visible = false;
 
@@ -295,6 +309,8 @@ export class Water {
       if (xr && vp) v.rect.set(vp.x / full.x, vp.y / full.y, vp.z / full.x, vp.w / full.y); else v.rect.set(0, 0, 1, 1);
       this.follow(v.camera, eye);
       v.camera.projectionMatrix.premultiply(new THREE.Matrix4().makeScale(1 / OVERSCAN, 1 / OVERSCAN, 1));
+      // Leave out everything well above the water. The near plane does this at no cost.
+      if (v.camera.matrixWorld.elements[13] > CLIP + 0.1) clipAt(v.camera, new THREE.Plane(new THREE.Vector3(0, -1, 0), CLIP));
       v.camera.projectionMatrixInverse.copy(v.camera.projectionMatrix).invert();
       v.camera.layers.set(LAYER_REFRACT);
       this.refr.viewport.set(v.rect.x * rw, v.rect.y * rh, v.rect.z * rw, v.rect.w * rh);
@@ -302,7 +318,8 @@ export class Water {
       r.render(scene, v.camera);
     });
 
-    this.renderPlanar(scene, camera, eyes, xr);
+    if (this.frame++ % this.q.reflectEvery === 0) { G.uPass.value = 2; this.renderPlanar(scene, camera, eyes, xr); }
+    G.uPass.value = 0;
     r.autoClear = oldAuto; r.setClearColor(oldColor, oldAlpha);
     this.mesh.visible = true;
     r.setRenderTarget(oldTarget); r.xr.enabled = oldXr; r.shadowMap.needsUpdate = oldShadow; r.toneMapping = oldTone;
@@ -332,13 +349,8 @@ export class Water {
     c.matrixWorldInverse.copy(c.matrixWorld).invert();
     const near = 0.2, far = 20000;
     c.projectionMatrix.makePerspective(-near * tanH, near * tanH, near * tanV, -near * tanV, near, far);
-    // Oblique near plane at the surface (Lengyel), so that nothing under water is mirrored.
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.02).applyMatrix4(c.matrixWorldInverse);
-    const cp = new THREE.Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
-    const e = c.projectionMatrix.elements;
-    const qv = new THREE.Vector4((Math.sign(cp.x) + e[8]) / e[0], (Math.sign(cp.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
-    cp.multiplyScalar(2 / cp.dot(qv));
-    e[2] = cp.x; e[6] = cp.y; e[10] = cp.z + 1; e[14] = cp.w;
+    // Nothing under water is mirrored.
+    clipAt(c, new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.02));
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     c.layers.set(LAYER_REFLECT);
     const u = this.mesh.material.uniforms;

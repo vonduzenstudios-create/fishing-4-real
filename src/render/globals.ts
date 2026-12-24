@@ -23,6 +23,8 @@ export const G = {
   uWaterSigma: { value: new THREE.Vector3(0.35, 0.08, 0.07) },
   uCaustics: { value: 1 },
   uWetness: { value: 0 },
+  /** What is being drawn: 0 = the view, 1 = the scene under water, 2 = the mirrored scene. The last two can be simpler. */
+  uPass: { value: 0 },
 };
 
 export const ATMOSPHERE_GLSL = /* glsl */ `

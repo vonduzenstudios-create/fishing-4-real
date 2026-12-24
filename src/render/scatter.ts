@@ -3,11 +3,17 @@ import type { ScatterDef } from '../content/types';
 import type { Quality } from '../core/quality';
 import { rng } from '../core/math';
 import { loadModel } from './assets';
+import { GRASS_LOD_RANGE, isGrass } from './grass';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, G, LAYER_REFLECT, LAYER_REFRACT } from './globals';
 import { surface } from './surface';
 
 const VIEWS = 8;
-const CELL = 256;
+
+
+/** The scanned needles are darker than a living tree in the sun. */
+const TREE_TINT = new THREE.Color(1.2, 1.28, 1.1);
+
+const tintOf = (d: ScatterDef) => (d.tint ? new THREE.Color(...d.tint) : d.kind === 'tree' ? TREE_TINT : new THREE.Color(1, 1, 1));
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }
 
@@ -35,8 +41,8 @@ function parts(model: THREE.Group, def: ScatterDef): Part[] {
       material.depthWrite = true;
     }
     material.envMapIntensity = def.kind === 'stone' ? 1 : 0.85;
-    if (leafy && def.kind === 'tree') material.color.setRGB(1.5, 1.45, 1.2);
-    if (material.map) material.map.anisotropy = 8;
+    if (leafy && !src.vertexColors) material.color.copy(tintOf(def));
+    if (material.map) material.map.anisotropy = 4;
     surface(material, {
       wind: def.kind === 'stone' ? undefined : def.kind === 'tree' ? { stiffness: 18, amount: 0.9 } : src.vertexColors ? { stiffness: 0.4, amount: 0.3 } : { stiffness: 1.4, amount: 0.3 },
       translucency: leafy ? 0.6 : 0,
@@ -55,7 +61,7 @@ class Impostor {
   readonly normal: THREE.WebGLRenderTarget;
   readonly width: number;
   readonly height: number;
-  constructor(renderer: THREE.WebGLRenderer, model: THREE.Group) {
+  constructor(renderer: THREE.WebGLRenderer, model: THREE.Group, leafTint: THREE.Color, CELL: number) {
     const box = new THREE.Box3().setFromObject(model);
     this.height = box.max.y;
     this.width = 2 * Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z);
@@ -70,7 +76,7 @@ class Impostor {
       if (!m.isMesh) return;
       const src = (m.userData.src ??= m.material) as THREE.MeshStandardMaterial;
       m.material = new THREE.ShaderMaterial({
-        uniforms: { map: { value: src.map }, tint: { value: src.alphaTest > 0 || src.transparent ? new THREE.Color(1.5, 1.45, 1.2) : src.color }, useMap: { value: src.map ? 1 : 0 }, leaf: { value: src.alphaTest > 0 || src.transparent ? 1 : 0 }, cut: { value: src.alphaTest > 0 || src.transparent ? 0.35 : 0 } },
+        uniforms: { map: { value: src.map }, tint: { value: src.alphaTest > 0 || src.transparent ? leafTint : src.color }, useMap: { value: src.map ? 1 : 0 }, leaf: { value: src.alphaTest > 0 || src.transparent ? 1 : 0 }, cut: { value: src.alphaTest > 0 || src.transparent ? 0.35 : 0 } },
         vertexShader: 'uniform float leaf; varying vec2 vUv; varying vec3 vN; void main() { vUv = uv; vec3 p = (modelMatrix * vec4(position, 1.0)).xyz; vN = normalize(mat3(modelMatrix) * normal); if (leaf > 0.5) vN = normalize(vec3(p.x, 0.45 * length(p.xz) + 0.15, p.z) + vN * 0.35); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform float useMap, cut; varying vec2 vUv; varying vec3 vN;
           void main() { vec4 c = mix(vec4(1.0), texture2D(map, vUv), useMap); if (c.a < cut) discard; vec3 col = c.rgb * tint; ${frag} }`,
@@ -138,11 +144,11 @@ class Impostor {
           float ca = cos(vA), sa = sin(vA);
           n = normalize(vec3(ca * n.x - sa * n.z, n.y, sa * n.x + ca * n.z));
           vec3 albedo = c.rgb * c.rgb * vTone;
-          float nl = clamp(dot(n, uSunDir) * 0.75 + 0.25, 0.0, 1.0);
+          float nl = clamp(dot(n, uSunDir) * 0.62 + 0.38, 0.0, 1.0);
           float low = smoothstep(0.0, 0.75, vUv.y);
           vec3 view = normalize(vWP - cameraPosition);
           float back = pow(max(dot(view, uSunDir), 0.0), 4.0) * 0.35;
-          vec3 col = albedo * (uSunColor * (nl * nl * mix(0.35, 0.95, low) + back * low) / 3.14159 + uAmbient * mix(0.3, 0.85, low) * (0.65 + 0.35 * n.y));
+          vec3 col = albedo * (uSunColor * (nl * nl * mix(0.5, 0.95, low) + back * low) / 3.14159 + uAmbient * mix(0.6, 1.0, low) * (0.65 + 0.35 * n.y));
           col = aerial(col, vWP, cameraPosition);
           gl_FragColor = vec4(col, cut);
           #include <tonemapping_fragment>
@@ -153,6 +159,7 @@ class Impostor {
     const mesh = new THREE.InstancedMesh(plane, material, items.length);
     items.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.frustumCulled = false;
+    mesh.renderOrder = 6.5; // before the distant mountains
     mesh.layers.enable(LAYER_REFLECT);
     return mesh;
   }
@@ -161,17 +168,19 @@ class Impostor {
 /** Where the player stands. Levels of detail must agree between the eyes, the mirror and the shadow pass. */
 const viewer = new THREE.Vector3();
 
-interface Group { def: ScatterDef; items: THREE.Matrix4[]; pos: Float32Array; meshes: THREE.InstancedMesh[]; range: number }
+interface Group { def: ScatterDef; items: THREE.Matrix4[]; pos: Float32Array; meshes: THREE.InstancedMesh[]; from: number; range: number }
 
 export class Scatter {
   readonly group = new THREE.Group();
   private groups: Group[] = [];
+  private cards = new Map<string, Impostor>();
   private last = new THREE.Vector3(1e9, 0, 0);
 
   constructor(private renderer: THREE.WebGLRenderer, private q: Quality, private ground: (x: number, z: number) => number) {}
 
   async add(def: ScatterDef, seed: number) {
-    const model = await loadModel(def.model), r = rng(seed), items: THREE.Matrix4[] = [];
+    const lods = isGrass(def.model) ? GRASS_LOD_RANGE.map((from, i) => ({ from, name: `${def.model}#${i}` })) : [{ from: 0, name: def.model }];
+    const model = await loadModel(lods[0].name), r = rng(seed), items: THREE.Matrix4[] = [];
     // Trees shape the view, so weak hardware loses few of them. Small plants thin out first.
     const spacing = def.spacing / Math.sqrt(def.kind === 'tree' ? Math.max(this.q.density, 0.6) : this.q.density);
     const [r0, r1] = def.radius, n = Math.ceil(r1 / spacing);
@@ -189,30 +198,42 @@ export class Scatter {
       items.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h - (def.sink ?? 0) * s, z), qa.multiply(qb), new THREE.Vector3(s, s, s)));
     }
     if (!items.length) return;
-    const range = def.kind === 'tree' ? this.q.treeMeshDistance : (def.far ?? 60) * (this.q.name === 'low' ? 0.6 : 1);
-    if (def.kind === 'tree') this.group.add(new Impostor(this.renderer, model).mesh(items, { value: range }));
+    const pictured = def.kind === 'tree' || def.impostor;
+    const range = def.kind === 'tree' ? this.q.treeMeshDistance : def.impostor ? this.q.treeMeshDistance * 0.7 : (def.far ?? 60) * (this.q.name === 'low' ? 0.6 : 1);
+    if (pictured) {
+      let card = this.cards.get(def.model);
+      if (!card) this.cards.set(def.model, (card = new Impostor(this.renderer, model, tintOf(def), this.q.name === 'low' ? 256 : 384)));
+      this.group.add(card.mesh(items, { value: range }));
+    }
     const pos = new Float32Array(items.length * 3);
     items.forEach((m, i) => { pos[i * 3] = m.elements[12]; pos[i * 3 + 1] = m.elements[13]; pos[i * 3 + 2] = m.elements[14]; });
-    let most = 0;
-    for (let i = 0; i < items.length; i += 7) {
-      let c = 0;
-      for (let k = 0; k < items.length; k++) if (Math.hypot(pos[k * 3] - pos[i * 3], pos[k * 3 + 2] - pos[i * 3 + 2]) < range) c++;
-      most = Math.max(most, c);
-      if (i > 900) break;
+    let wet = 0;
+    for (let i = 0; i < items.length; i++) if (pos[i * 3 + 1] < 0.05) wet++;
+    const submerged = wet > items.length * 0.02;
+    for (const [i, lod] of lods.entries()) {
+      const to = Math.min(range, lods[i + 1]?.from ?? range);
+      if (to <= lod.from) continue;
+      let most = 0;
+      for (let a = 0; a < items.length && a < 900; a += 7) {
+        let c = 0;
+        for (let k = 0; k < items.length; k++) { const d = Math.hypot(pos[k * 3] - pos[a * 3], pos[k * 3 + 2] - pos[a * 3 + 2]); if (d < to && d >= lod.from) c++; }
+        most = Math.max(most, c);
+      }
+      const cap = Math.min(items.length, Math.ceil(most * 1.5) + 40);
+      const meshes = parts(i ? await loadModel(lod.name) : model, def).map((p) => {
+        const mesh = new THREE.InstancedMesh(p.geometry, p.material, cap);
+        mesh.count = 0;
+        mesh.frustumCulled = false;
+        mesh.castShadow = def.castShadow ?? def.kind !== 'plant';
+        mesh.receiveShadow = true;
+        mesh.renderOrder = 1 + i;
+        if (submerged) mesh.layers.enable(LAYER_REFRACT);
+        if (def.kind !== 'plant') mesh.layers.enable(LAYER_REFLECT);
+        this.group.add(mesh);
+        return mesh;
+      });
+      this.groups.push({ def, items, pos, meshes, from: lod.from, range: to });
     }
-    const cap = Math.min(items.length, Math.ceil(most * 1.5) + 40);
-    const meshes = parts(model, def).map((p) => {
-      const mesh = new THREE.InstancedMesh(p.geometry, p.material, cap);
-      mesh.count = 0;
-      mesh.frustumCulled = false;
-      mesh.castShadow = def.castShadow ?? def.kind !== 'plant';
-      mesh.receiveShadow = true;
-      if (def.kind !== 'tree') mesh.layers.enable(LAYER_REFRACT);
-      if (def.kind !== 'plant') mesh.layers.enable(LAYER_REFLECT);
-      this.group.add(mesh);
-      return mesh;
-    });
-    this.groups.push({ def, items, pos, meshes, range });
     this.last.x = 1e9;
   }
 
@@ -226,7 +247,8 @@ export class Scatter {
       const cap = g.meshes[0].instanceMatrix.count;
       for (let i = 0; i < g.items.length && n < cap; i++) {
         const dx = g.pos[i * 3] - p.x, dz = g.pos[i * 3 + 2] - p.z;
-        if (dx * dx + dz * dz >= g.range * g.range) continue;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= g.range * g.range || d2 < g.from * g.from) continue;
         for (const m of g.meshes) m.setMatrixAt(n, g.items[i]);
         n++;
       }
