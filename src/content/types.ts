@@ -83,7 +83,7 @@ export interface LocationDef {
   /** Height of something to stand on that is not the drawn ground, such as a jetty or a boat. Null = the ground. Fish and water ignore it. */
   floor?(x: number, z: number): number | null;
   /** Distance over which the authored ground turns into real elevation data. Leave out for no backdrop. */
-  backdrop?: { blend: [number, number]; minHeight: number };
+  backdrop?: { blend: [number, number]; minHeight: number; /** How strongly tree crowns show on dark, distant slopes. Default 1. Use less for scrub and heath. */ crowns?: number };
   /** Water velocity in m/s. */
   flow(x: number, z: number): [number, number];
   water: WaterParams;
