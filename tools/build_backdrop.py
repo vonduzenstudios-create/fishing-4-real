@@ -79,11 +79,18 @@ def scenes(tile, month):
     return [s for _, s in sorted(out)]
 
 
+def bands(tile):
+    """A satellite tile that straddles two latitude bands carries the name of only one, so try the neighbours too."""
+    abc = "CDEFGHJKLMNPQRSTUVWX"
+    i = abc.index(tile[-3])
+    return [tile[:-3] + abc[k] + tile[-2:] for k in (i, i - 1, i + 1) if 0 <= k < len(abc)]
+
+
 def imagery(lat, lon, extent, n, month):
     crs, la, lo = grid(lat, lon, extent, n)
     conv = mgrs.MGRS()
     pts = [(la[i, j], lo[i, j]) for i in (n // 2, 0, -1) for j in (n // 2, 0, -1)]
-    tiles = list(dict.fromkeys(conv.toMGRS(a, b, MGRSPrecision=0) for a, b in pts))
+    tiles = [t for name in dict.fromkeys(conv.toMGRS(a, b, MGRSPrecision=0) for a, b in pts) for t in bands(name)]
     out = np.zeros((n, n, 3), np.uint8)
     used = []
     t = from_origin(-extent / 2, extent / 2, extent / n, extent / n)
