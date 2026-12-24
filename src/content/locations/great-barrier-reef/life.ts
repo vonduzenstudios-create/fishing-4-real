@@ -188,8 +188,8 @@ function buildMooring(ctx: BuildContext, bird: THREE.InstancedMesh) {
   buoy.add(ball, band, eye);
   buoy.traverse((o) => { o.castShadow = o.receiveShadow = true; o.layers.enable(LAYER_REFLECT); o.layers.enable(LAYER_REFRACT); });
   ctx.scene.add(buoy);
-  // The rope from the bow lies partly on the water. A chain goes down to a block on the sand.
-  const [ax, az] = toWorld(BOW_ROLLER.a, 0), rope = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(ax, BOW_ROLLER.y, az), V(lerp(ax, bx, 0.14), 0.52, lerp(az, bz, 0.14)), V(lerp(ax, bx, 0.36), 0.12, lerp(az, bz, 0.36) + 0.1), V(lerp(ax, bx, 0.6), 0.03, lerp(az, bz, 0.6) + 0.16), V(lerp(ax, bx, 0.84), 0.05, lerp(az, bz, 0.84) + 0.06), V(bx, 0.2, bz)]), 60, 0.012, 7);
+  // The rope from the bow hangs low over the water. A chain goes down to a block on the sand.
+  const [ax, az] = toWorld(BOW_ROLLER.a, 0), rope = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(ax, BOW_ROLLER.y, az), V(lerp(ax, bx, 0.14), 0.7, lerp(az, bz, 0.14)), V(lerp(ax, bx, 0.36), 0.4, lerp(az, bz, 0.36) + 0.1), V(lerp(ax, bx, 0.6), 0.23, lerp(az, bz, 0.6) + 0.16), V(lerp(ax, bx, 0.84), 0.18, lerp(az, bz, 0.84) + 0.06), V(bx, 0.2, bz)]), 60, 0.012, 7);
   const bed = height(bx, bz), chain = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(bx, -0.2, bz), V(bx + 0.1, bed * 0.5, bz + 0.12), V(bx + 0.05, bed + 0.3, bz)]), 14, 0.025, 6);
   const block = new THREE.Mesh(new RoundedBoxGeometry(0.9, 0.5, 0.9, 2, 0.05), mat('#8a8672', 0.95, '{ float a = texture2D(uNoise2, vWP.xz * 1.1).r; diffuseColor.rgb *= 0.5 + 0.8 * a; }')); block.position.set(bx, bed + 0.12, bz); block.layers.set(LAYER_REFRACT);
   const line = new THREE.Mesh(rope, mat('#d2ccb4', 0.95)), links = new THREE.Mesh(chain, mat('#4c4a3a', 0.9)); links.layers.set(LAYER_REFRACT);
