@@ -25,6 +25,8 @@ export interface World {
   flow(x: number, z: number, out: Vector3): Vector3;
   /** Ice on top of the water. */
   ice?: IceSheet;
+  /** Height of the underside of the ice, where there is any. Fish stay below it. */
+  roof?: number;
 }
 
 /**

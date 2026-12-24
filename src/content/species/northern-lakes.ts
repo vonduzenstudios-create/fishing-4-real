@@ -11,6 +11,7 @@ const northern: SpeciesDef[] = [
     diet: { spoon: 1, jig: 0.8, crankbait: 0.8, baitfish: 1, cutbait: 0.8, spinner: 0.4 },
     retrieve: { speed: 0.4, tolerance: 0.4 }, wariness: 0.35,
     fight: { power: 15, stamina: 55, speed: 2.4, jumps: 0, headshake: 0.95 }, value: { credits: 42, xp: 60 },
+    behaviour: { bite: 'slam', retrieves: { liftDrop: 1.4, still: 0.6 }, moves: { bulldog: 1, dive: 0.8, shake: 0.6, jump: 0 }, mouth: 0.6, curiosity: 0.5, cruise: 0.28 },
   },
   {
     id: 'burbot', name: 'Burbot', latin: 'Lota lota',
@@ -21,6 +22,7 @@ const northern: SpeciesDef[] = [
     diet: { cutbait: 1, baitfish: 1, worm: 0.7, jig: 0.5, spoon: 0.4, eggs: 0.4 },
     retrieve: { speed: 0.12, tolerance: 0.35 }, wariness: 0.1,
     fight: { power: 11, stamina: 26, speed: 1.6, jumps: 0, headshake: 0.5 }, value: { credits: 55, xp: 65 },
+    behaviour: { bite: 'inhale', retrieves: { still: 1.3, crawl: 1.1, liftDrop: 1 }, moves: { roll: 0.8, dive: 0.5, jump: 0 }, mouth: 0.4, curiosity: 0.6, cruise: 0.12 },
   },
   {
     id: 'arctic-grayling', name: 'Arctic grayling', latin: 'Thymallus arcticus',
@@ -31,6 +33,7 @@ const northern: SpeciesDef[] = [
     diet: { jig: 1, insect: 1, fly: 1, eggs: 0.8, spinner: 0.8, spoon: 0.55, worm: 0.7 },
     retrieve: { speed: 0.25, tolerance: 0.35 }, wariness: 0.25,
     fight: { power: 12, stamina: 22, speed: 2.6, jumps: 0, headshake: 0.5 }, value: { credits: 55, xp: 75 },
+    behaviour: { bite: 'peck', retrieves: { twitch: 1.4, liftDrop: 1.2 }, moves: { circle: 0.8, shake: 0.6, jump: 0 }, mouth: 0.25, schooling: 0.8, cruise: 0.25 },
   },
   {
     id: 'dolly-varden', name: 'Dolly Varden', latin: 'Salvelinus malma',
@@ -41,6 +44,7 @@ const northern: SpeciesDef[] = [
     diet: { spoon: 1, jig: 0.85, eggs: 1, spinner: 0.8, cutbait: 0.6, baitfish: 0.6, worm: 0.7 },
     retrieve: { speed: 0.35, tolerance: 0.4 }, wariness: 0.3,
     fight: { power: 15, stamina: 34, speed: 2.8, jumps: 0, headshake: 0.7 }, value: { credits: 60, xp: 80 },
+    behaviour: { bite: 'slam', retrieves: { liftDrop: 1.4, twitch: 1.2 }, moves: { run: 0.9, shake: 0.7, jump: 0 }, mouth: 0.5, schooling: 0.5, curiosity: 0.4, cruise: 0.26 },
   },
 ];
 export default northern;
