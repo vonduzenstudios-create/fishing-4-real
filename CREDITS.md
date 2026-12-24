@@ -85,6 +85,10 @@
 - `models/hatchet.glb`: https://polyhaven.com/a/hatchet
 - `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
 - `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`
+- `textures/swamp-mud`: https://polyhaven.com/a/brown_mud_02
+- `models/sunken-log.glb`: https://polyhaven.com/a/dead_tree_trunk
+- `models/cypress-*.glb`, `tupelo.glb`, `water-oak.glb`, `palmetto.glb`, `water-hyacinth*.glb`, `lily-pads.glb`, `lotus-dry.glb`, `marsh-grass.glb`, `bayou-dock.glb`, `bayou-camp.glb`, `jon-boat.glb`, `alligator.glb`, `great-blue-heron.glb`, `great-egret.glb`, `slider-turtle.glb`, `ibis-flying.glb`: made for this game by `tools/make_bayou_models.mjs`, with bark, wood and iron from https://polyhaven.com/a/metasequoia_bark, https://polyhaven.com/a/wood_planks_grey, https://polyhaven.com/a/weathered_brown_planks and https://polyhaven.com/a/rusty_corrugated_iron
+- `src/content/locations/atchafalaya-bayou/land.ts`: contains modified Copernicus Sentinel data, made by `tools/build_bayou.py`
 - `models/gamada-rock-a.glb`: https://polyhaven.com/a/namaqualand_boulder_05
 - `models/gamada-rock-b.glb`: https://polyhaven.com/a/namaqualand_boulder_04
 - `models/gamada-rock-c.glb`: https://polyhaven.com/a/namaqualand_boulder_02

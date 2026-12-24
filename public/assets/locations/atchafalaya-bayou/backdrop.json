@@ -1,0 +1,14 @@
+{
+  "lat": 30.01997,
+  "lon": -91.5458,
+  "extent": 8000,
+  "heightSize": 384,
+  "scale": 5.9510185397116046e-05,
+  "offset": -3.0,
+  "waterElevation": 0.0,
+  "scenes": [
+    "S2A_15RXP_20221111_0_L2A",
+    "S2B_15RXP_20221106_0_L2A"
+  ],
+  "credit": "Contains modified Copernicus Sentinel data 2022."
+}
