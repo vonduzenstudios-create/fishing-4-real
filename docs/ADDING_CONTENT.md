@@ -6,6 +6,7 @@
    `pip install rasterio mgrs pyproj scipy pillow numpy`
    `python3 tools/build_backdrop.py nile-aswan 24.0600 32.8750 --month 2023-03`
    Skip this for open sea, and leave out `backdrop`.
+   For a wide river with islands, `tools/build_nile.py` also reads the real shorelines, plants and current from the satellite.
 2. **Ground and models.** Browse https://polyhaven.com (CC0), then
    `node tools/polyhaven.mjs texture desert-sand sand_01`
    `node tools/polyhaven.mjs list island_tree_01` and `... model <name> <assetId> --nodes ... --tris ...`

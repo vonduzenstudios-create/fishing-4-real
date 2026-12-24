@@ -21,6 +21,10 @@ const VR_KEYS: [string, string][] = [
   ['Rod hand trigger', 'Hold, swing the rod, and let go to cast.'], ['Free hand grip', 'Squeeze beside the reel and turn your hand to wind. The trigger winds for you.'],
   ['Lift the rod', 'Sets the hook'], ['A / B', 'Land and keep, or release'], ['X / Y', 'Less or more drag'], ['Sticks', 'Walk and turn. Press the left stick for the menu.'],
 ];
+const ICE_KEYS: [string, string][] = [
+  ['Left button', 'Drop the lure down the hole. Afterwards: reel in.'], ['Right button', 'Tap to jig. Hold it to strike.'], ['X', 'Give line'], ['G, hold', 'Drill a hole'], ['C', 'Kneel and look into the hole'],
+  ['Headset', 'The rod hand trigger drops the lure, and gives line while you hold it. Hold B to drill when no line is out.'],
+];
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export type Tab = 'places' | 'tackle' | 'journal' | 'goals' | 'help';
@@ -106,7 +110,7 @@ export class Menu {
 
     const right = el('div', { class: 'items', tabindex: '-1' });
     if (busy) right.append(el('p', { class: 'note' }, 'Reel in to change your tackle. You can still buy.'));
-    if (this.slot === 'terminal') right.append(el('div', { class: 'groups', role: 'group', 'aria-label': 'Kind' }, ...GROUPS.map(([name], i) => el('button', { class: 'pick', 'data-key': `group-${i}`, 'aria-pressed': String(this.group === i), click: () => { this.group = i; this.render(); } }, name))));
+    if (this.slot === 'terminal') right.append(el('div', { class: 'groups', role: 'group', 'aria-label': 'Kind' }, ...GROUPS.flatMap(([name], i) => !itemsFor(game, 'terminal', i).length ? [] : el('button', { class: 'pick', 'data-key': `group-${i}`, 'aria-pressed': String(this.group === i), click: () => { this.group = i; this.render(); } }, name))));
     for (const t of itemsFor(game, this.slot, this.group)) {
       const locked = !p.owns(t.id) && p.level < t.unlockLevel, state = stateOf(game, t);
       right.append(el('article', { class: `item${locked ? ' locked' : ''}` }, icon(t),
@@ -159,7 +163,7 @@ export class Menu {
       el('button', { class: 'pick', 'aria-pressed': String(qualityChoice() === c), click: () => { chooseQuality(c); location.reload(); } }, c === 'auto' ? `Auto (${game.q.name})` : c[0].toUpperCase() + c.slice(1)))),
     el('h2', { class: 'group' }, 'Mouse speed'), el('input', { type: 'range', min: '0.3', max: '2.5', step: '0.1', value: String(game.desktop.mouse), 'aria-label': 'Mouse speed',
       input: (e) => { game.desktop.mouse = Number((e.target as HTMLInputElement).value); localStorage.setItem('f4r.mouse', String(game.desktop.mouse)); } }),
-    ...([['Mouse and keyboard', KEYS], ['Headset', VR_KEYS]] as const).flatMap(([t, k]) => [el('h2', { class: 'group' }, t), el('dl', { class: 'keys' }, ...k.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)]))]),
+    ...((game.session.ice ? [['On the ice', ICE_KEYS], ['Mouse and keyboard', KEYS], ['Headset', VR_KEYS]] : [['Mouse and keyboard', KEYS], ['Headset', VR_KEYS], ['On the ice', ICE_KEYS]]) as [string, [string, string][]][]).flatMap(([t, k]) => [el('h2', { class: 'group' }, t), el('dl', { class: 'keys' }, ...k.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)]))]),
     el('p', { class: 'credit' }, 'Contains modified Copernicus Sentinel data. Elevation: Tilezen terrain tiles.'));
   }
 }

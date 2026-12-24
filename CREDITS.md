@@ -16,6 +16,11 @@
 - `models/boulder-c.glb`: https://polyhaven.com/a/namaqualand_boulder_02
 - `models/boulder.glb`: https://polyhaven.com/a/namaqualand_boulder_05
 - `models/willow.glb`: https://polyhaven.com/a/shrub_02
+- `textures/dune-sand`: https://polyhaven.com/a/sandy_gravel_02
+- `textures/dry-earth`: https://polyhaven.com/a/dry_ground_rocks
+- `textures/river-silt`: https://polyhaven.com/a/coast_sand_04
+- `textures/granite`: https://polyhaven.com/a/rock_boulder_dry
+- `models/granite-a.glb`: https://polyhaven.com/a/namaqualand_boulder_03
 
 ## Other
 
@@ -31,3 +36,5 @@
 - `models/mossy-rock-c.glb`: https://polyhaven.com/a/rock_moss_set_02
 - `models/wooden-bucket.glb`: https://polyhaven.com/a/wooden_bucket_01
 - `models/fallen-log.glb`: https://polyhaven.com/a/dead_tree_trunk_02
+- `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
+- `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`

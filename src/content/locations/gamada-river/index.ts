@@ -1,21 +1,26 @@
 import { clamp, smoothstep } from '../../../core/math';
 import type { LocationDef, ScatterDef } from '../../types';
 import { addBath } from './bath';
+import { addBoulders, GRANITE } from './boulders';
 import { addBridge } from './bridge';
 import { addCascade } from './cascade';
 import { addLeaves } from './leaves';
 import { addShrine } from './shrine';
 import { BATH_AT, BRIDGE, FALL, SHRINE, across, along, bank, clump, flow, height, place } from './valley';
 
-/** The rock of this valley is pale grey, without the warm brown of the scanned stones. */
-const GRANITE = 'diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.34, 0.5, 0.16))), diffuseColor.rgb, 0.35) * vec3(1.08, 1.12, 1.17);';
-
 const from = (at: readonly [number, number], x: number, z: number) => Math.hypot(x - at[0], z - at[1]);
 const SHRINE_AT = place(SHRINE.s, SHRINE.n);
 /** Trees and bushes stay off the bath, the shrine and the bridge. */
 const clear = (x: number, z: number) => smoothstep(4.2, 6.2, from(BATH_AT, x, z)) * smoothstep(3.2, 5, from(SHRINE_AT, x, z)) * (Math.abs(along(x, z) - BRIDGE.s) < 3.5 ? 0 : 1);
-/** Keeps the view up the valley to the snow open. */
-const sight = (x: number, z: number) => { const s = along(x, z), n = across(x, z) - 4; return s > -20 ? 1 : smoothstep(0.1, 0.16, Math.abs(n) / -s); };
+/** Keeps the view up the valley open, from the pool to the snow on the ridge. */
+const sight = (x: number, z: number) => {
+  const s = along(x, z) - 3, n = across(x, z);
+  if (s > -9 || s < -210) return 1;
+  const a = Math.atan2(n, -s); // to the left of the river's line
+  return 1 - smoothstep(-0.4, -0.3, a) * smoothstep(0.2, 0.13, a);
+};
+/** Dull leaves: without this they shine white against the light. */
+const LEAVES = 'roughnessFactor = 1.0;';
 
 function wood(x: number, z: number, start = 2) {
   const { turf } = bank(x, z);
@@ -46,7 +51,7 @@ const gamada: LocationDef = {
       { set: 'gravel-sand', scale: 2.2, tint: [0.95, 0.97, 1] },
       { set: 'moss-floor', scale: 2.6, tint: [0.62, 0.66, 0.5] },
       { set: 'autumn-leaves', scale: 1.7, tint: [0.95, 0.72, 0.52] },
-      { set: 'cliff-rock', scale: 4, tint: [0.85, 0.88, 0.92] },
+      { set: 'cliff-rock', scale: 4, tint: [0.6, 0.7, 0.86] },
     ],
     weights(x, z, h, slope) {
       const { turf, edge, s } = bank(x, z), patch = clump(x, z, 2.7);
@@ -59,21 +64,22 @@ const gamada: LocationDef = {
     },
   },
   scatter: [
-    { model: 'momiji-red', kind: 'tree', spacing: 5.2, radius: [6, 130], density: (x, z) => riverside(x, z) * (0.2 + 0.8 * smoothstep(0.45, 0.7, clump(x, z, 17, 1))) * 0.75, scale: [0.85, 1.6], sink: 0.1 },
-    { model: 'momiji-orange', kind: 'tree', spacing: 5.4, radius: [6, 150], density: (x, z) => riverside(x, z) * 0.62 + wood(x, z, 5) * 0.12, scale: [0.85, 1.7], sink: 0.1 },
-    { model: 'katsura-gold', kind: 'tree', spacing: 6.6, radius: [10, 260], density: (x, z) => wood(x, z, 5) * (0.25 + 0.6 * smoothstep(0.35, 0.65, clump(x, z, 30, 2))), scale: [0.8, 1.35], sink: 0.15 },
-    { model: 'momiji-orange', kind: 'tree', spacing: 8.5, radius: [150, 480], density: (x, z, h) => (h > 1.4 ? 0.5 : 0) * sight(x, z), scale: [1.3, 2.2], sink: 0.2 },
-    { model: 'katsura-gold', kind: 'tree', spacing: 10, radius: [260, 620], density: (x, z, h) => (h > 1.4 ? 0.55 : 0) * sight(x, z), scale: [0.8, 1.3], sink: 0.2 },
-    { model: 'spruce-b', kind: 'tree', spacing: 7.5, radius: [14, 240], density: (x, z) => wood(x, z, 9) * 0.75 * smoothstep(0.5, 0.72, clump(x, z, 24, 6)), scale: [0.7, 1.35], sink: 0.15 },
-    { model: 'spruce-b', kind: 'tree', spacing: 11, radius: [240, 700], density: (x, z, h) => (h > 1.4 ? 0.55 * smoothstep(0.4, 0.6, clump(x, z, 70, 6)) : 0) * sight(x, z), scale: [0.8, 1.3], sink: 0.3 },
+    { model: 'momiji-red', kind: 'tree', spacing: 5.4, radius: [6, 120], density: (x, z) => riverside(x, z) * (0.08 + 0.92 * smoothstep(0.52, 0.72, clump(x, z, 15, 1))) * 0.75, scale: [0.8, 1.5], sink: 0.1, fragment: LEAVES },
+    { model: 'momiji-orange', kind: 'tree', spacing: 5.4, radius: [6, 130], density: (x, z) => riverside(x, z) * 0.55 + wood(x, z, 5) * 0.12, scale: [0.8, 1.7], sink: 0.1, fragment: LEAVES },
+    { model: 'katsura-gold', kind: 'tree', spacing: 6.4, radius: [10, 130], density: (x, z) => wood(x, z, 4) * (0.3 + 0.6 * smoothstep(0.35, 0.65, clump(x, z, 30, 2))), scale: [0.75, 1.35], sink: 0.15, fragment: LEAVES },
+    { model: 'spruce-b', kind: 'tree', spacing: 6.4, radius: [12, 130], density: (x, z) => wood(x, z, 6) * 0.85 * smoothstep(0.4, 0.62, clump(x, z, 19, 6)), scale: [0.6, 1.35], sink: 0.15 },
+    // The slopes, out to where the satellite picture takes over.
+    { model: 'momiji-orange', kind: 'tree', spacing: 8.6, radius: [130, 900], density: (x, z, h) => (h > 1.6 ? 0.45 : 0) * sight(x, z), scale: [1.4, 2.3], sink: 0.3, fragment: LEAVES },
+    { model: 'katsura-gold', kind: 'tree', spacing: 8.6, radius: [130, 900], density: (x, z, h) => (h > 1.6 ? 0.55 : 0) * sight(x, z), scale: [0.7, 1.25], sink: 0.3, fragment: LEAVES },
+    { model: 'spruce-b', kind: 'tree', spacing: 9, radius: [130, 900], density: (x, z, h) => (h > 1.6 ? 0.75 * smoothstep(0.42, 0.62, clump(x, z, 80, 6)) : 0) * sight(x, z), scale: [0.8, 1.35], sink: 0.3 },
     ...(['boulder', 'boulder-b', 'boulder-c'] as const).map((model, i): ScatterDef => ({
-      model, kind: 'stone', spacing: 3.4, radius: [2.6, 110], far: 90, align: 0.4, sink: 0.22, scale: i === 1 ? [0.16, 0.75] : [0.22, 1.25],
-      density: (x, z) => { const { edge, turf, s } = bank(x, z); return turf < 1.2 && edge > -9 ? (0.05 + 0.4 * smoothstep(0.45, 0.8, clump(x, z, 6, i * 7))) * (edge < -2.5 && s > -30 && s < 22 ? 0.12 : 1) * clear(x, z) : 0; },
+      model, kind: 'stone', spacing: 3.4, radius: [2.6, 110], far: 90, align: 0.4, sink: 0.22, scale: i === 0 ? [0.4, 2.2] : [0.18, 1.05],
+      density: (x, z) => { const { edge, turf, s } = bank(x, z); return turf < 1.2 && edge > -9 ? (0.1 + 0.5 * smoothstep(0.4, 0.75, clump(x, z, 6, i * 7))) * (edge < -2 && s > -32 && s < 22 ? 0.06 : 1) * clear(x, z) : 0; },
       fragment: GRANITE,
     })),
     ...(['mossy-rock-a', 'mossy-rock-b', 'mossy-rock-c'] as const).map((model, i): ScatterDef => ({
-      model, kind: 'stone', spacing: 5.5, radius: [5, 80], far: 80, align: 0.5, sink: 0.3, scale: [0.25, 0.95],
-      density: (x, z) => { const { turf } = bank(x, z); return turf > -0.4 ? (0.12 + 0.3 * smoothstep(0.5, 0.8, clump(x, z, 8, i * 5))) * (1 - 0.6 * smoothstep(6, 20, turf)) * clear(x, z) : 0; },
+      model, kind: 'stone', spacing: 5.5, radius: [5, 80], far: 80, align: 0.5, sink: 0.3, scale: [0.25, 1.15],
+      density: (x, z) => { const { turf } = bank(x, z); return turf > -0.4 ? (0.2 + 0.4 * smoothstep(0.45, 0.75, clump(x, z, 8, i * 5))) * (1 - 0.6 * smoothstep(6, 20, turf)) * clear(x, z) : 0; },
     })),
     { model: 'stones', kind: 'stone', spacing: 0.8, radius: [1, 26], density: (x, z) => { const { edge, turf } = bank(x, z); return turf < 0.6 && edge > -6 ? 0.36 : 0; }, scale: [0.8, 4], sink: 0.012, align: 1, far: 24, fragment: GRANITE },
     { model: 'fallen-log', kind: 'stone', spacing: 26, radius: [9, 70], density: (x, z) => wood(x, z, 1) * 0.6, scale: [0.7, 1.1], sink: 0.12, align: 0.9, far: 70 },
@@ -96,7 +102,7 @@ const gamada: LocationDef = {
     addCascade(ctx);
     addShrine(ctx);
     addBridge(ctx);
-    await Promise.all([addBath(ctx), addLeaves(ctx)]);
+    await Promise.all([addBath(ctx), addLeaves(ctx), addBoulders(ctx)]);
   },
 };
 export default gamada;

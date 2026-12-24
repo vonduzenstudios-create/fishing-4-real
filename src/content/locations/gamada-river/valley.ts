@@ -14,10 +14,10 @@ export const FALL = -34, UPPER_FALL = -60;
 /** Openings in the rock step, as fractions of the half width, with the half width of each in metres. */
 export const CHUTES = [[-0.52, 0.75], [0.08, 1.25], [0.66, 0.6]] as const;
 
-export const centre = (s: number) => 11 + 0.8 * Math.sin(s / 17) + (s > 0 ? -58 * (1 - Math.exp(-((s / 105) ** 2))) : 3 * Math.sin(s / 48));
+export const centre = (s: number) => 9.2 + 0.8 * Math.sin(s / 17) + (s > 0 ? -58 * (1 - Math.exp(-((s / 105) ** 2))) : 3 * Math.sin(s / 48));
 export function halfWidth(s: number) {
   if (s < FALL) return 6 + 1.6 * Math.sin(s / 13) + 1.5 * smoothstep(-60, -120, s);
-  return 5.4 + 3.6 * smoothstep(FALL, -16, s) - 2 * smoothstep(12, 30, s) + 1.4 * Math.sin(s / 19 + 1) * smoothstep(10, 40, s);
+  return 5 + 2.1 * smoothstep(FALL, -18, s) - 0.8 * smoothstep(10, 26, s) + 0.55 * Math.sin(s / 4.7 + 1) * smoothstep(-30, -20, s) + 0.9 * Math.sin(s / 17 + 1) * smoothstep(10, 40, s);
 }
 /** Height of the water. The big water surface of the game is at 0, and what lies above it is drawn by cascade.ts. */
 export function level(s: number) {
@@ -45,9 +45,9 @@ export function bank(x: number, z: number) {
 export const clump = (x: number, z: number, scale: number, offset = 0) => noise2(x / scale + offset, z / scale - offset);
 
 /** The hot spring pool on the terrace behind the player. */
-export const BATH = { s: 12.5, n: -8.6, radius: 1.75, floor: 0.72, water: 1.1, rim: 1.2 };
+export const BATH = { s: 12.5, n: -8.2, radius: 1.75, floor: 0.72, water: 1.1, rim: 1.2 };
 export const BATH_AT = place(BATH.s, BATH.n);
-export const SHRINE = { s: -9, n: 28.5 };
+export const SHRINE = { s: -10, n: 23.5 };
 export const BRIDGE = { s: -92, from: -13, to: 36, deck: 8.2 };
 
 export function height(x: number, z: number) {
@@ -65,7 +65,7 @@ export function height(x: number, z: number) {
       if (d > 3) continue;
       let open = 0;
       for (const [c, half] of CHUTES) open = Math.max(open, smoothstep(half + 0.55, half - 0.15, Math.abs(off - c * w)));
-      const crest = y + (1 - open) * (0.35 + 0.9 * noise2(off * 0.9 + at, 3.3)) - open * 0.16;
+      const crest = y + (1 - open) * 0.2 * noise2(off * 0.9 + at, 3.3) - open * 0.16;
       h = Math.max(h, h + (crest - h) * smoothstep(2.1, 0.5, d));
     }
     return h;
@@ -75,7 +75,7 @@ export function height(x: number, z: number) {
     const b = bar(s);
     h = top + 0.075 * Math.min(edge, b + 1) + 0.95 * smoothstep(b - 1, b + 2.6, edge + 3 * fbm2(x * 0.16, z * 0.16, 2)) + 0.05 * Math.max(edge - 9, 0) + 42 * smoothstep(26, 150, edge) + wild;
   } else {
-    h = top + 0.3 * Math.min(edge, 1.2) + 1.7 * smoothstep(0.3, 3.6, edge + 2 * fbm2(x * 0.24, z * 0.24, 2)) * (1 - 0.6 * smoothstep(-40, -80, s)) + 0.045 * Math.max(edge - 5, 0) + 16 * smoothstep(60, 170, edge) + wild;
+    h = top + 0.3 * Math.min(edge, 1.2) + 1.7 * smoothstep(0.2, 3.4, edge + 5 * fbm2(x * 0.17, z * 0.17, 3)) * (1 - 0.6 * smoothstep(-40, -80, s)) + 0.045 * Math.max(edge - 5, 0) + 16 * smoothstep(60, 170, edge) + wild;
   }
   // Mounds that carry the ends of the footbridge.
   const near = Math.exp(-(((s - BRIDGE.s) / 9) ** 2));
