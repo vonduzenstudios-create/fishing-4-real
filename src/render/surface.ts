@@ -21,6 +21,9 @@ export interface SurfaceOptions {
   key?: string;
 }
 
+/** Uniforms that a material got through `surface()`, so that their textures can be freed with it. */
+export const extraUniforms = new WeakMap<THREE.Material, Record<string, THREE.IUniform>>();
+
 let shared: THREE.Texture | null = null;
 export const setSharedNoise = (t: THREE.Texture) => { shared = t; };
 
@@ -30,6 +33,7 @@ export const setSharedNoise = (t: THREE.Texture) => { shared = t; };
  */
 export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOptions = {}): T {
   const shore = o.shore !== false;
+  if (o.uniforms) extraUniforms.set(m, o.uniforms);
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, ATMOSPHERE_UNIFORMS, {
       uTime: G.uTime, uWind: G.uWind, uWaterSigma: G.uWaterSigma, uCaustics: G.uCaustics, uWetness: G.uWetness, uPass: G.uPass, uIce: G.uIce, uLamp: G.uLamp, uLampColor: G.uLampColor,

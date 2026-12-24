@@ -451,6 +451,7 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
   }
   return {
     group, update: (p: THREE.Vector3) => ground.update(p.x, p.z),
+    dispose() { for (const t of [color, normal, arm, splatTex, backdrop?.color, backdrop?.normal]) t?.dispose(); },
     /** Leave these discs out of the ground. */
     cut(list: { x: number; z: number; r: number }[]) { holes.forEach((h, i) => { const o = list[i]; if (o) h.set(o.x, o.z, o.r, 0); else h.set(0, 0, 0, 0); }); },
   };

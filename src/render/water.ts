@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, G, LAYER_REFLECT, LAYER_REFRACT } from './globals';
 import { Waves, type WaveParams } from './waves';
-import { Ripples } from './ripples';
+import { AREA as OPEN, Ripples } from './ripples';
 import { MIRROR_GLSL } from './mirror';
 import type { Field } from './field';
 import type { Quality } from '../core/quality';
@@ -279,7 +279,7 @@ export class Water {
     const material = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,
       uniforms: {
-        ...ATMOSPHERE_UNIFORMS, ...this.mirror, uIce: G.uIce, uRippleArea: { value: 28 }, uRefrOn: { value: 1 }, uIceBottom: { value: -1 }, uTime: G.uTime, uAmbient: G.uAmbient, uWind: G.uWind,
+        ...ATMOSPHERE_UNIFORMS, ...this.mirror, uIce: G.uIce, uRippleArea: { value: OPEN }, uRefrOn: { value: 1 }, uIceBottom: { value: -1 }, uTime: G.uTime, uAmbient: G.uAmbient, uWind: G.uWind,
         uWaveA: { value: this.waves.large.target.texture }, uWaveB: { value: this.waves.small.target.texture },
         uField: { value: null }, uFieldSize: { value: 1 }, uNoise2: { value: noise },
         uRipple: { value: null }, uRippleCenter: { value: this.ripples.center },
@@ -290,7 +290,7 @@ export class Water {
         uDisplace: { value: 1 },
       },
     });
-    this.mesh = new THREE.Mesh(polarGrid(q.name === 'low' ? 96 : 200, q.name === 'low' ? 70 : 150, 9000), material);
+    this.mesh = new THREE.Mesh(sheet(q), material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -20; // first: it is opaque, so nothing under it is drawn twice
     this.mesh.onBeforeRender = (_r, _s, camera) => this.bind(camera as THREE.PerspectiveCamera);
@@ -321,6 +321,16 @@ export class Water {
     this.ripples.area = 1.6;
     const u = this.mesh.material.uniforms;
     u.uRippleArea.value = this.ripples.area; u.uDisplace.value = 0; u.uIceBottom.value = bottom;
+  }
+
+  /** Open water again, everywhere. */
+  thaw() {
+    if (!this.holes) return;
+    this.holes = null; this.level = 0;
+    this.mesh.geometry.dispose(); this.mesh.geometry = sheet(this.q);
+    this.ripples.area = OPEN;
+    const u = this.mesh.material.uniforms;
+    u.uRippleArea.value = OPEN; u.uDisplace.value = 1; u.uIceBottom.value = -1; u.uRefrOn.value = 1;
   }
 
   update(dt: number, focus: { x: number; z: number }, viewer: THREE.Vector3) {
@@ -444,6 +454,8 @@ export class Water {
     this.mesh.material.uniformsNeedUpdate = true;
   }
 }
+
+const sheet = (q: Quality) => (q.name === 'low' ? polarGrid(96, 70, 9000) : polarGrid(200, 150, 9000));
 
 /** Disc of rings whose spacing grows with distance, so near waves are detailed and the horizon is cheap. */
 function polarGrid(sectors: number, rings: number, radius: number) {

@@ -91,6 +91,8 @@ class Impostor {
         side: THREE.DoubleSide, toneMapped: false,
       });
     });
+    // On the way to another place a headset is on, and would put its own eyes in place of this camera.
+    const xr = renderer.xr.enabled; renderer.xr.enabled = false;
     const old = renderer.getRenderTarget(), oldC = renderer.getClearColor(new THREE.Color()), oldA = renderer.getClearAlpha(), auto = renderer.autoClear;
     const shoot = (rt: THREE.WebGLRenderTarget) => {
       renderer.setRenderTarget(rt); renderer.clear(); renderer.autoClear = false;
@@ -111,7 +113,7 @@ class Impostor {
     swap(`${snow > 0 ? `vec3 n = normalize(vN); float lump = 0.5 + 0.25 * (sin(vP.x * 9.1 + vP.y * 5.3) + sin(vP.z * 8.3 - vP.y * 7.1)); col = mix(col, vec3(0.84, 0.87, 0.9), ${SNOW} * ${snow.toFixed(3)});` : ''} gl_FragColor = vec4(sqrt(col), 1.0);`); shoot(this.color);
     renderer.autoClear = auto;
     swap('vec3 n = normalize(vN); if (n.y < -0.2) n = -n; gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);'); shoot(this.normal);
-    renderer.autoClear = auto; renderer.setRenderTarget(old); renderer.setClearColor(oldC, oldA);
+    renderer.autoClear = auto; renderer.setRenderTarget(old); renderer.setClearColor(oldC, oldA); renderer.xr.enabled = xr;
   }
 
   mesh(items: THREE.Matrix4[], fadeStart: { value: number }) {
@@ -254,6 +256,9 @@ export class Scatter {
     }
     this.last.x = 1e9;
   }
+
+  /** Free the pictures of trees. The meshes go with the group. */
+  dispose() { for (const c of this.cards.values()) { c.color.dispose(); c.normal.dispose(); } this.cards.clear(); }
 
   /** Refill the detailed instances when the player has moved. */
   update(p: THREE.Vector3) {

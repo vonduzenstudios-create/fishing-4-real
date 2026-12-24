@@ -3,7 +3,7 @@ import { FullscreenPass } from './fullscreen';
 
 const MAX = 8;
 /** Metres covered by the simulation on open water. */
-const AREA = 28;
+export const AREA = 28;
 
 const FRAG = /* glsl */ `
 precision highp float;

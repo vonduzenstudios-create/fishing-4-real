@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '../game';
-import { species } from '../content/registry';
+import { locations, species } from '../content/registry';
 import { review } from '../progression/advice';
 import { GOALS } from '../progression/goals';
 import { RIGS } from '../progression/profile';
@@ -11,7 +11,7 @@ import { actionsFor, current, equip, facts, itemsFor, SLOTS, slotUsable, stateOf
 const W = 1280, H = 960, WIDTH = 1.2;
 const INK = '#f1efe6', DIM = 'rgba(241,239,230,0.72)', BRASS = '#dcb35c', LEAF = '#8fbf8a', ALARM = '#f08a70', RULE = 'rgba(241,239,230,0.18)';
 interface Spot { x: number; y: number; w: number; h: number; run: () => string | null | void }
-type Page = 'tackle' | 'jobs' | 'day' | 'comfort';
+type Page = 'places' | 'tackle' | 'jobs' | 'day' | 'comfort';
 const ROWS = 5;
 
 /** The menu inside the headset: a board that hangs in the air in front of the player, worked by pointing at it. */
@@ -112,10 +112,17 @@ export class VRMenu {
 
     text(`Level ${p.level}`, 36, 66, 44, INK, 600); text(`${p.profile.credits.toLocaleString('en')} credits`, 190, 64, 28, DIM);
     text(this.say || `Net ${kg(p.catchWeight)} of ${p.net.capacity} kg`, 520, 64, 28, this.say ? BRASS : DIM);
-    ([['tackle', 'Tackle'], ['jobs', 'Jobs'], ['day', 'Day'], ['comfort', 'Comfort']] as [Page, string][]).forEach(([id, name], i) => button(name, 36 + i * 180, 96, 170, 60, () => { this.page = id; this.first = 0; }, this.page === id));
+    ([['places', 'Places'], ['tackle', 'Tackle'], ['jobs', 'Jobs'], ['day', 'Day'], ['comfort', 'Comfort']] as [Page, string][]).forEach(([id, name], i) => button(name, 36 + i * 146, 96, 138, 60, () => { this.page = id; this.first = 0; }, this.page === id));
     button('Back to fishing', 780, 96, 238, 60, () => { this.open(false); });
     button('Leave VR', 1032, 96, 212, 60, () => { void game.renderer.xr.getSession()?.end(); });
 
+    if (this.page === 'places') {
+      [...locations.values()].sort((a, b) => a.order - b.order).slice(0, 14).forEach((l, i) => {
+        const x = 36 + (i % 2) * 610, y = 184 + Math.floor(i / 2) * 106, here = l.id === game.location.id;
+        button('', x, y, 598, 96, here ? () => 'You are here.' : () => { if (p.profile.catch.length) p.endDay(); this.open(false); void game.travel(l.id); }, here);
+        text(l.name, x + 22, y + 44, 34, INK, 600, 555); text(`${l.region}${l.unlockLevel > p.level ? `. Hard below level ${l.unlockLevel}` : ''}`, x + 22, y + 76, 22, l.unlockLevel > p.level ? ALARM : DIM, 400, 555);
+      });
+    }
     if (this.page === 'tackle') {
       if (!slotUsable(game, this.slot)) this.slot = 'terminal';
       if (!p.onIce) for (let i = 0; i < RIGS; i++) button(`Rod ${i + 1}`, 36 + i * 87, 182, 79, 54, i === p.profile.rig ? () => {} : () => takeRig(game, i), i === p.profile.rig);

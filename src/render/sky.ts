@@ -295,14 +295,15 @@ void main() {
 const DOME_FRAG = /* glsl */ `
 ${ATMOSPHERE_GLSL}
 varying vec3 vDir;
-uniform float uTexel, uDark;
+uniform float uTexel, uDark, uSoft;
 uniform vec3 uSun, uSunDisc, uMoonDir, uMoonUp, uMoonLight;
 uniform sampler2D uMoonMap;
 ${MILKY_WAY_GLSL}
 void main() {
   vec3 d = normalize(vDir);
   vec3 side = normalize(cross(d, abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))) * uTexel, rise = normalize(cross(side, d)) * uTexel;
-  vec4 s = 0.25 * (skyLod(d + side + rise, 0.0) + skyLod(d + side - rise, 0.0) + skyLod(d - side + rise, 0.0) + skyLod(d - side - rise, 0.0));
+  // The clouds are drawn with a pattern of 4 x 4 texels. A small sky shows it as dots on their edges, so blur it a little more.
+  vec4 s = 0.25 * (skyLod(d + side + rise, uSoft) + skyLod(d + side - rise, uSoft) + skyLod(d - side + rise, uSoft) + skyLod(d - side - rise, uSoft));
   vec3 col = s.rgb;
   float m = dot(d, uSun);
   float ang = acos(clamp(m, -1.0, 1.0));
@@ -363,7 +364,9 @@ export class Sky {
   /** How strong the northern lights can get, and how much ice floats in the air, 0..1. */
   aurora = 0; crystals = 0;
   /** Average ground colour, for light bounced up from below the horizon. */
-  readonly groundAlbedo = new THREE.Color(0.1, 0.11, 0.07);
+  readonly groundAlbedo = new THREE.Color();
+  /** What the ground throws back at the sky. */
+  ground(snow: number | undefined) { if (snow) this.groundAlbedo.setRGB(0.62, 0.66, 0.7); else this.groundAlbedo.setRGB(0.1, 0.11, 0.07); }
   private targets: THREE.WebGLCubeRenderTarget[];
   private pass: FullscreenPass;
   private noise: THREE.WebGL3DRenderTarget;
@@ -404,7 +407,7 @@ export class Sky {
       new THREE.SphereGeometry(1, 32, 16),
       new THREE.ShaderMaterial({
         uniforms: {
-          ...ATMOSPHERE_UNIFORMS, ...this.night.uniforms, uTexel: { value: 2 / q.skySize }, uSun: G.sun, uSunDisc: this.moon.sunDisc,
+          ...ATMOSPHERE_UNIFORMS, ...this.night.uniforms, uTexel: { value: 2 / q.skySize }, uSoft: { value: q.skySize < 700 ? 1 : 0 }, uSun: G.sun, uSunDisc: this.moon.sunDisc,
           uMoonDir: this.moon.dir, uMoonUp: this.moon.up, uMoonLight: this.moon.light,
         },
         vertexShader: /* glsl */ `varying vec3 vDir;

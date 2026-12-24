@@ -24,6 +24,8 @@ import { Hand, RELAXED, STICK } from './render/hands';
 import { mixPose } from './render/grip';
 import { Hold, type Angler } from './render/hold';
 import { bakeNoise2D } from './render/noise';
+import { disposeTree } from './render/dispose';
+import { Passage } from './ui/passage';
 import { Precipitation } from './render/precipitation';
 import { multisampledXR } from './render/xrContext';
 import { Veil } from './render/veil';
@@ -74,6 +76,10 @@ export class Game {
   private adapted = 0;
   private scatter: Scatter | null = null;
   private updaters: ((dt: number, time: number) => void)[] = [];
+  /** What is in the scene at every place. */
+  private always: Set<THREE.Object3D>;
+  private terrain: Awaited<ReturnType<typeof buildTerrain>> | null = null;
+  private passage: Passage | null = null; private between = false;
   private rod!: RodModel; private lure!: LureModel; private line!: LineModel;
   private hand: Hand | null = null; private offHand: Hand | null = null;
   private fishModels = new Map<Fish, FishModel>();
@@ -115,6 +121,7 @@ export class Game {
     this.falling = new Precipitation(q);
     this.panel = new XRPanel(this);
     this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.drops.mesh, this.falling.group, this.panel.group, this.veil.mesh);
+    this.always = new Set(this.scene.children);
     this.scene.matrixWorldAutoUpdate = true;
     const { bus } = this;
     this.desktop.onLamp = this.xr.onLamp = () => { this.headlamp.toggle(); this.xr.pulse(0.3, 15); this.audio.press(); };
@@ -140,21 +147,67 @@ export class Game {
     this.post.resize(Math.floor(w * k), Math.floor(h * k));
   }
 
-  async load(id: string, report: (part: string, done: number) => void) {
+  /** Take the current place apart. Everything that a location adds hangs in the scene, so it need not know about this. */
+  private leave() {
+    for (const o of [...this.scene.children]) if (!this.always.has(o)) { this.scene.remove(o); disposeTree(o); }
+    this.terrain?.dispose(); this.scatter?.dispose(); this.field?.texture.dispose();
+    this.terrain = null; this.scatter = null; this.hold = null; this.fishModels.clear(); this.updaters = [];
+    this.kit = null; this.auger = null; this.flasher = null; this.ice = null; this.lamp = false; this.adapted = 0;
+    this.water.thaw(); this.veil.edge = 0;
+    G.uLamp.value.set(0, -100, 0); G.uLampColor.value.setRGB(0, 0, 0); G.uCaustics.value = 1;
+    this.first = true;
+  }
+
+  private async fade(to: number, ms: number) {
+    const from = this.veil.black, t0 = performance.now();
+    for (let k = 0; k < 1;) { k = clamp((performance.now() - t0) / ms); this.veil.black = from + (to - from) * k; await new Promise((next) => setTimeout(next, 8)); }
+  }
+  /** Go to another place without leaving the headset: into the dark, and out of it there. */
+  async travel(id: string) {
+    if (this.between || id === this.location.id) return;
+    const from = this.location.id, to = locations.get(id)!, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+    this.playing = false;
+    await this.fade(1, 450);
+    this.between = true;
+    const { passage } = this, sign = passage ?? (this.passage = new Passage()), eye = this.camera.getWorldPosition(new THREE.Vector3());
+    this.sight.eye.copy(eye); this.sight.dir.copy(this.camera.getWorldDirection(new THREE.Vector3()));
+    const go = async (place: LocationDef) => {
+      sign.open(place.name, place.region, this.sight.eye, this.sight.dir);
+      await wait(30);
+      this.leave();
+      await this.load(place.id, (part, done) => sign.report(part, done * 0.92));
+    };
+    try { await go(to); } catch (e) { console.error(e); await go(locations.get(from)!); this.bus.emit('message', { text: `The way to ${to.name} is closed. Try again later.` }); }
+    const sp = this.location.spawn;
+    this.audio.settle(this.location, this.riverPoints(sp.x, sp.z));
+    history.replaceState(null, '', `?at=${this.location.id}`);
+    this.xr.arrive();
+    // Draw it in the dark first. The shaders are built then, which takes a moment.
+    this.veil.black = 1; this.between = false;
+    await wait(400);
+    this.playing = this.renderer.xr.isPresenting; // who took the headset off on the way finds the menu
+    await this.fade(0, 1100);
+  }
+  /** Where the player looked when the journey began. The sign hangs there. */
+  private sight = { eye: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1) };
+
+  async load(id: string, tell: (part: string, done: number) => void) {
+    // Let the page draw between two steps, in a headset too.
+    const report = (part: string, done: number) => { tell(part, done); return new Promise<void>((next) => setTimeout(next)); };
     const def = (this.location = locations.get(id) ?? [...locations.values()][0]);
-    report('Reading the land', 0.05);
+    await report('Reading the land', 0.05);
     const backdrop = def.backdrop ? await Backdrop.load(def) : null;
     this.bed = groundFunction(def, backdrop);
     this.ground = surfaceFunction(def, this.bed);
     this.ice = def.ice ? new IceSheet(def.ice, this.bed) : null;
     G.uIce.value.set(def.ice ? 1 : 0, def.ice?.light ?? 1);
-    if (def.snow) this.sky.groundAlbedo.setRGB(0.62, 0.66, 0.7);
+    this.sky.ground(def.snow);
     this.field = new Field(SPLAT_EXTENT, this.bed, def.flow);
     // Walking and casting need the same ground that is drawn, so both read the exact function near the player.
     this.env = new Environment(def, this.sky, this.water, this.progress.profile.day);
     this.water.configure(def.water, this.field);
-    report('Laying stones', 0.25);
-    const terrain = await buildTerrain(def, this.ground, backdrop, this.q, this.water.mirror);
+    await report('Laying stones', 0.25);
+    const terrain = (this.terrain = await buildTerrain(def, this.ground, backdrop, this.q, this.water.mirror));
     this.scene.add(terrain.group);
     if (this.ice) {
       const { ice } = this;
@@ -165,24 +218,27 @@ export class Game {
     }
     this.updaters.push(() => terrain.update(this.player.feet));
     this.env.apply();
-    report('Drawing the sky', 0.4);
+    await report('Drawing the sky', 0.4);
     this.sky.bakeNow();
     this.scene.environment = this.sky.environment.value;
     this.scatter = new Scatter(this.renderer, this.q, this.ground, def.snow);
-    for (const [i, s] of def.scatter.entries()) { report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
+    for (const [i, s] of def.scatter.entries()) { await report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
     this.scene.add(this.scatter.group);
     await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), lamp: (x, y, z) => { G.uLamp.value.set(x, y, z); this.lamp = true; }, sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain), viewer: this.player.feet, density: this.q.density });
-    report('Rigging the rod', 0.9);
-    [this.hand, this.offHand] = await Promise.all([Hand.load('right', this.renderer), Hand.load('left', this.renderer)]);
+    await report('Rigging the rod', 0.9);
+    if (!this.hand || !this.offHand) {
+      [this.hand, this.offHand] = await Promise.all([Hand.load('right', this.renderer), Hand.load('left', this.renderer)]);
+      this.scene.add(this.hand.group, this.offHand.group);
+      this.always.add(this.hand.group).add(this.offHand.group);
+    }
     this.hand.fist(); this.offHand.pose(RELAXED);
-    this.scene.add(this.hand.group, this.offHand.group);
     this.player.place(def.spawn.x, def.spawn.z, def.spawn.heading);
     this.progress.profile.lastLocation = def.id;
     this.session = new Session({ ground: (x, z) => this.bed(x, z), flow: (x, z, o) => this.field.flow(x, z, o), ...(this.ice && { ice: this.ice, roof: this.ice.bottom }) }, def, species, this.bus, this.progress.loadoutFor(def), Date.now() & 0xffff);
     this.buildTackle();
     this.desktop.update(0.016, this.session, this.input);
     this.session.tether.base.copy(this.input.rodBase); this.session.tether.axis.copy(this.input.rodAxis); this.session.tether.reset(0.75);
-    report('Ready', 1);
+    await report('Ready', 1);
   }
 
   private buildTackle() {
@@ -205,8 +261,17 @@ export class Game {
     // A page in the background gets few frames, which says nothing about the graphics card.
     if (!this.renderer.xr.isPresenting && document.hasFocus() && this.auto.update(real)) this.resize();
     this.last = now;
+    if (this.between) return this.journey();
     if (real > 0 && real < 0.4) this.fps += (1 / real - this.fps) * 0.03;
     this.step(dt); this.draw();
+  }
+
+  /** On the way, there is only the sign. */
+  private journey() {
+    const { renderer: r, passage } = this;
+    if (!passage) return;
+    if (r.xr.isPresenting) this.head();
+    r.render(passage.scene, this.camera);
   }
 
   step(dt: number) {
