@@ -1,10 +1,10 @@
 import { Vector3 } from 'three';
-import { tackleOf } from '../content/registry';
 import type { FloatRigDef, LocationDef, LureDef, SpeciesDef } from '../content/types';
 import { clamp, damp, rng, type Rng } from '../core/math';
 import type { EventBus } from '../core/events';
 import { lengthOf, rollWeight, tierOf, type Conditions, type Presentation } from './appeal';
 import { Fish } from './fish';
+import { biteOff, hookHold, rigOf, safeDrag } from './rig';
 import { Tether, castSpeed, type EndBody, type World } from './tether';
 import type { CatchRecord, Loadout } from './types';
 
@@ -49,26 +49,27 @@ export class Session {
   private overload = 0;
   private clicks = 0;
   private nibble = 0;
+  private wire = false;
 
   constructor(private world: World, private location: LocationDef, private species: Map<string, SpeciesDef>, private bus: EventBus, loadout: Loadout, seed = 7) {
     this.r = rng(seed);
     this.loadout = loadout;
-    this.terminal = this.findTerminal(loadout.terminal);
-    this.tether = new Tether(tackleOf(loadout.rod, 'rod'), tackleOf(loadout.reel, 'reel'), tackleOf(loadout.line, 'line'));
+    const rig = rigOf(loadout);
+    this.terminal = rig.terminal; this.wire = rig.wire;
+    this.tether = new Tether(rig.rod, rig.reel, rig.line);
+    this.tether.drag = safeDrag(rig);
     this.tether.body = this.lureBody();
     this.populate();
-  }
-
-  private findTerminal(id: string): LureDef | FloatRigDef {
-    return id.startsWith('float-') ? tackleOf(id, 'floatRig') : tackleOf(id, 'lure');
   }
 
   equip(l: Loadout) {
     if (this.phase !== 'ready') return false;
     if (l.line !== this.loadout.line) this.wear = 0;
+    const rig = rigOf(l), old = this.loadout;
     this.loadout = { ...l };
-    this.terminal = this.findTerminal(l.terminal);
-    Object.assign(this.tether, { rod: tackleOf(l.rod, 'rod'), reel: tackleOf(l.reel, 'reel'), line: tackleOf(l.line, 'line') });
+    this.terminal = rig.terminal; this.wire = rig.wire;
+    Object.assign(this.tether, { rod: rig.rod, reel: rig.reel, line: rig.line });
+    if (l.rod !== old.rod || l.reel !== old.reel || l.line !== old.line || l.leader !== old.leader) this.tether.drag = safeDrag(rig);
     this.tether.body = this.lureBody();
     this.tether.reset(LEADER);
     return true;
@@ -76,7 +77,7 @@ export class Session {
 
   private lureBody(): EndBody {
     const t = this.terminal;
-    return { mass: t.mass, sink: t.type === 'lure' ? t.sink : -0.5, dive: t.type === 'lure' ? t.dive : 0, force: new Vector3(), waterDrag: null };
+    return { mass: t.mass, sink: t.type === 'lure' ? t.sink : t.rig === 'bottom' ? t.sink ?? 1.4 : -0.5, dive: t.type === 'lure' ? t.dive : 0, force: new Vector3(), waterDrag: null };
   }
 
   private populate() {
@@ -171,7 +172,9 @@ export class Session {
 
   private track(dt: number) {
     const flow = this.world.flow(this.hook.x, this.hook.z, new Vector3());
-    const v = this.tether.vel.clone().sub(this.tether.inWater ? flow : new Vector3()).length();
+    // Bait behind a sinker should lie still on the bed. Everything else is judged by its speed through the water.
+    const still = this.terminal.type === 'floatRig' && this.terminal.rig === 'bottom' && this.tether.onGround;
+    const v = this.tether.vel.clone().sub(this.tether.inWater && !still ? flow : new Vector3()).length();
     const k = damp(1.4, dt);
     this.speedVar += ((v - this.speed) ** 2 - this.speedVar) * k;
     this.speed += (v - this.speed) * k;
@@ -212,6 +215,7 @@ export class Session {
 
   private setHook(f: Fish, quality: number) {
     const t = this.tether;
+    quality *= hookHold(this.terminal.hook, f.length);
     this.biter = null; this.hooked = f; f.state = 'hooked'; f.hookQuality = quality;
     t.pos.copy(this.hook); t.lineOut = Math.min(t.lineOut + 0.2, t.pos.distanceTo(t.tip) + 0.1);
     t.body = f.body(this.force.clone());
@@ -226,14 +230,15 @@ export class Session {
     if (load > 0.7) this.wear = clamp(this.wear + (load - 0.7) * 0.05 * dt);
     this.overload = load > 1 ? this.overload + dt * (load * load) : Math.max(0, this.overload - dt);
     if (this.overload > 0.35) return this.lose('line');
-    if (t.tension > t.rod.maxLoad) this.lose('rod');
+    if (t.tension > t.rod.maxLoad) return this.lose('rod');
+    if (this.hooked?.species.teeth && t.tension > 1 && this.r() < biteOff(this.hooked.species, this.wire, t.line) * dt) this.lose('teeth');
   }
 
-  private lose(reason: 'line' | 'hook' | 'rod') {
+  private lose(reason: 'line' | 'hook' | 'rod' | 'teeth') {
     const f = this.hooked;
     this.hooked = null;
     if (f) { f.state = 'flee'; f.timer = 4; f.wary = 90; f.pos.y = Math.min(f.pos.y, -0.2); }
-    this.bus.emit('lost', { reason, speciesId: f?.species.id });
+    this.bus.emit('lost', { reason, speciesId: f?.species.id, lineOut: this.tether.lineOut, weight: f?.weight });
     const t = this.tether;
     t.body = this.lureBody();
     if (reason === 'hook') this.phase = 'fishing';

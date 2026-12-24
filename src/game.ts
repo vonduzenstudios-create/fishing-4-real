@@ -81,7 +81,7 @@ export class Game {
     this.sky = new Sky(r, q);
     this.water = new Water(r, q, noise);
     this.post = new Post(r, q);
-    this.player = new Player(this.camera, (x, z) => this.ground(x, z));
+    this.player = new Player(this.camera, (x, z) => this.location.floor?.(x, z) ?? this.ground(x, z));
     this.desktop = new DesktopControls(this.player, canvas, () => this.onHelp());
     this.xr = new XRControls(r, this.player);
     this.drops = new SplashDrops((x, z, s) => this.water.ripples.add(x, z, 0.05, -s * 0.6));
@@ -129,7 +129,7 @@ export class Game {
     this.scatter = new Scatter(this.renderer, this.q, this.ground);
     for (const [i, s] of def.scatter.entries()) { report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
     this.scene.add(this.scatter.group);
-    await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f) });
+    await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain) });
     report('Rigging the rod', 0.9);
     [this.hand, this.offHand] = await Promise.all([Hand.load('right'), Hand.load('left')]);
     this.hand.pose(FIST); this.offHand.pose(RELAXED);
@@ -182,7 +182,7 @@ export class Game {
     this.scene.environment = this.sky.environment.value;
     const t = s.tether, p = this.player.rig.position;
     // Wading makes rings.
-    if (this.ground(p.x, p.z) < -0.03 && p.distanceTo(this.wade) > 0.22) { this.wade.copy(p); this.water.ripples.add(p.x, p.z, 0.16, -0.018); }
+    if (p.y < -0.03 && p.distanceTo(this.wade) > 0.22) { this.wade.copy(p); this.water.ripples.add(p.x, p.z, 0.16, -0.018); }
     if (s.phase === 'fishing' && t.inWater && t.pos.y > -0.12 && t.reeling > 0) this.water.ripples.add(t.pos.x, t.pos.z, 0.07, 0.006);
     if (s.hooked && t.pos.y > -0.3 && t.pos.y < 0.05) this.water.ripples.add(t.pos.x, t.pos.z, 0.14, 0.02 * s.hooked.effort);
     this.rise -= dt;
@@ -194,7 +194,7 @@ export class Game {
     this.drops.update(dt);
     const focus = s.phase === 'ready' ? p : t.pos;
     this.water.update(dt, focus, this.camera.getWorldPosition(new THREE.Vector3()));
-    this.audio.update(dt, input.angler, this.camera.getWorldDirection(new THREE.Vector3()), this.env.wind, this.env.rain, this.env.daylight);
+    this.audio.update(dt, input.angler, this.camera.getWorldDirection(new THREE.Vector3()), this.env.wind, this.env.rain, this.env.daylight, this.env.hour);
     this.panel.update(dt, xr);
   }
 

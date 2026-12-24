@@ -30,6 +30,8 @@ export interface ScatterDef {
   kind: 'tree' | 'plant' | 'stone';
   /** Push into the ground, metres. */
   sink?: number;
+  /** Water plants: they lie on the surface instead of on the bed. */
+  floats?: boolean;
   /** Tilt with the slope, 0..1. */
   align?: number;
   /** Drawn no further than this, metres. */
@@ -39,6 +41,8 @@ export interface ScatterDef {
   impostor?: boolean;
   /** Multiplies the leaf colour (linear). */
   tint?: [number, number, number];
+  /** GLSL for `surface()`, run on every part of the model near the player. It may change `diffuseColor` and `roughnessFactor`; `vWP` is the place in the world. */
+  fragment?: string;
 }
 
 export interface LocationDef {
@@ -60,6 +64,8 @@ export interface LocationDef {
   spawn: { x: number; z: number; /** Compass heading in degrees, 0 = north. */ heading: number };
   /** Ground height in metres. The water surface is y = 0. +x is east, -z is north. */
   height(x: number, z: number): number;
+  /** Height of something to stand on that is not the drawn ground, such as a jetty or a boat. Null = the ground. Fish and water ignore it. */
+  floor?(x: number, z: number): number | null;
   /** Distance over which the authored ground turns into real elevation data. Leave out for no backdrop. */
   backdrop?: { blend: [number, number]; minHeight: number };
   /** Water velocity in m/s. */
@@ -72,7 +78,11 @@ export interface LocationDef {
   fish: { species: string; /** Number of fish present. */ count: number; /** Multiplies the size. */ size?: number }[];
   /** Chance of each weather id. */
   weather: Record<string, number>;
-  ambience: { birds: number; insects: number; river: number; wind: number };
+  ambience: {
+    birds: number; insects: number; river: number; wind: number;
+    /** Animals that are heard but not seen: a name from src/audio/calls, and how often a minute one may call. */
+    calls?: Record<string, number>;
+  };
   /** Anything that the data above cannot say: buildings, ice sheets, animals. */
   build?(ctx: BuildContext): void | Promise<void>;
 }
@@ -84,6 +94,8 @@ export interface BuildContext {
   loadModel(name: string): Promise<THREE.Group>;
   /** Called every frame. */
   onUpdate(fn: (dt: number, time: number) => void): void;
+  /** Play a sound from src/audio/calls at a place in the world. Silent until the player has started the game. */
+  sound(id: string, x: number, y: number, z: number, gain?: number): void;
 }
 
 export type { FishLook };
@@ -110,6 +122,8 @@ export interface SpeciesDef {
   retrieve: { speed: number; tolerance: number };
   /** How easily it is scared off, 0..1. */
   wariness: number;
+  /** Sharp teeth, 0..1. They cut every leader that is not wire. Leave out for none. */
+  teeth?: number;
   fight: { /** Pull in newtons per kg^(2/3). */ power: number; stamina: number; /** m/s */ speed: number; jumps: number; headshake: number };
   /** Price per kg and experience per kg. */
   value: { credits: number; xp: number };
@@ -117,13 +131,20 @@ export interface SpeciesDef {
 
 export type BaitKind = 'spinner' | 'spoon' | 'crankbait' | 'jig' | 'fly' | 'worm' | 'eggs' | 'insect' | 'baitfish' | 'dough' | 'cutbait' | 'crustacean';
 
-export type TackleDef = RodDef | ReelDef | LineDef | LureDef | FloatRigDef;
+export type TackleDef = RodDef | ReelDef | LineDef | LureDef | FloatRigDef | BaitDef | HookDef | LeaderDef | NetDef;
+/** `price` 0 means that every player has it from the start and that it never runs out. */
 interface TackleBase { id: string; name: string; price: number; unlockLevel: number; blurb: string }
-export interface RodDef extends TackleBase { type: 'rod'; length: number; /** Newtons per metre at the tip. */ stiffness: number; /** Newtons before it breaks. */ maxLoad: number; castWeight: [number, number]; /** 1 = bends all along, 4 = only at the tip. */ action: number; color: string }
-export interface ReelDef extends TackleBase { type: 'reel'; /** Metres of line per turn of the handle. */ retrieve: number; /** Maximum drag in newtons. */ maxDrag: number; capacity: number }
-export interface LineDef extends TackleBase { type: 'line'; /** Breaking load in newtons. */ strength: number; /** Millimetres. */ diameter: number; stretch: number; visibility: number; color: string }
-export interface LureDef extends TackleBase { type: 'lure'; kind: BaitKind; /** kg */ mass: number; /** Sink rate in m/s, negative floats. */ sink: number; /** Depth it dives to when pulled, metres. */ dive: number; size: number; flash: number; hook: number; look: 'spinner' | 'spoon' | 'crankbait' | 'jig'; color: string }
-export interface FloatRigDef extends TackleBase { type: 'floatRig'; kind: BaitKind; mass: number; leader: number; size: number; hook: number; color: string }
+export interface RodDef extends TackleBase { type: 'rod'; /** For the shop. */ use?: string; /** For fishing through a hole in the ice. */ ice?: true; length: number; /** Newtons per metre at the tip. */ stiffness: number; /** Newtons before it breaks. */ maxLoad: number; castWeight: [number, number]; /** 1 = bends all along, 4 = only at the tip. */ action: number; color: string }
+export interface ReelDef extends TackleBase { type: 'reel'; /** Metres of line per turn of the handle. */ retrieve: number; /** Maximum drag in newtons. */ maxDrag: number; /** Metres of line of `spoolFor` mm. Thicker line takes more room. */ capacity: number; /** Line diameter in mm that `capacity` is given for. Leave out if every line fits. */ spoolFor?: number; /** Size of the model, 1 = a 2500. */ size?: number }
+export interface LineDef extends TackleBase { type: 'line'; /** Breaking load in newtons. */ strength: number; /** Millimetres. */ diameter: number; stretch: number; visibility: number; color: string; /** Metres on a new spool. */ metres?: number; material?: 'mono' | 'fluoro' | 'braid' }
+export interface LureDef extends TackleBase { type: 'lure'; kind: BaitKind; /** kg */ mass: number; /** Sink rate in m/s, negative floats. */ sink: number; /** Depth it dives to when pulled, metres. */ dive: number; size: number; flash: number; /** Hook size: 10 is small, 1 is medium, -4 stands for 4/0. */ hook: number; look: 'spinner' | 'spoon' | 'crankbait' | 'jig' | 'soft' | 'popper'; ice?: true; color: string }
+/** Carries bait: below a float, or on the bed behind a sinker. A bait and a hook from the loadout replace its own. */
+export interface FloatRigDef extends TackleBase { type: 'floatRig'; kind: BaitKind; mass: number; /** Metres between the float or sinker and the hook. */ leader: number; size: number; hook: number; color: string; rig?: 'float' | 'bottom'; /** Sink rate in m/s of a bottom rig. */ sink?: number }
+/** Bait comes in packs. `count` is the number in one. */
+export interface BaitDef extends TackleBase { type: 'bait'; kind: BaitKind; size: number; count: number; look: 'worm' | 'eggs' | 'insect' | 'fly' | 'fish' | 'chunk' | 'dough' | 'shrimp'; color: string }
+export interface HookDef extends TackleBase { type: 'hook'; hook: number; count: number }
+export interface LeaderDef extends TackleBase { type: 'leader'; strength: number; visibility: number; /** Stands up to teeth. */ wire: boolean; count: number }
+export interface NetDef extends TackleBase { type: 'net'; /** Total kg. */ capacity: number; /** Heaviest single fish in kg. */ maxFish: number }
 
 export interface WeatherDef {
   id: string;

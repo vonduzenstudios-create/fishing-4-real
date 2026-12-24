@@ -13,6 +13,8 @@
    Check that the texture's real size matches `scale`. Grass is built in code: `@meadow`, `@sedge`. Add kinds in `render/grass.ts`.
 3. **The place.** Copy `src/content/locations/bow-river/index.ts` to a new folder. The important functions:
    - `height(x, z)`: the bed below 0, the land above. It must be smooth and fast, because it runs millions of times.
+   - `floor(x, z)`, optional: where the angler stands on a jetty, a boat or the like. Return null to stand on the ground.
+     Steps higher than about 0.4 m cannot be climbed.
    - `flow(x, z)`: the current in m/s. Return `[0, 0]` for a lake.
    - `water`: absorption and scattering per metre give the colour. Clear alpine `[0.36, 0.055, 0.075]` with little
      scattering. Silty rivers scatter about `[0.5, 0.35, 0.15]`. Sea water absorbs about `[0.35, 0.05, 0.03]`.
@@ -42,6 +44,14 @@ the tackle in the shop can catch.
 ## Tackle and weather
 
 Add a file in `src/content/tackle/` or `src/content/weather/`. Forces are in newtons (1 kg of drag is 9.81 N), masses in kg.
+
+## Animal sounds
+
+Each animal voice is a file in `src/audio/calls/`, built sample by sample with the tools in `src/audio/synth.ts`. Copy one,
+and a location can use it by its id: `ambience: { ..., insects: 0.8, calls: { 'howler-monkey': 0.3, 'tree-frog': 12 } }`. The
+number is how often a minute it may call. `when` in the file says at which part of the day it does. `insects` is cicadas by day
+and crickets by night. In `build(ctx)`, `ctx.sound(id, x, y, z)` plays one at a place, for an animal that can be seen or a
+sound that is no animal. `tests/audio.test.ts` checks every voice.
 
 ## Check that a beginner catches something
 
