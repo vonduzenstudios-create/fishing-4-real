@@ -37,3 +37,11 @@ the tackle in the shop can catch.
 ## Tackle and weather
 
 Add a file in `src/content/tackle/` or `src/content/weather/`. Forces are in newtons (1 kg of drag is 9.81 N), masses in kg.
+
+## Check that a beginner catches something
+
+`tests/novice.test.ts` plays as someone who casts out, reels at the default speed and lifts the rod when told to. Give the first
+places in the menu the same test. If it fails, look at `retrieve.speed` (a lure at the default setting moves at about 0.75 m/s),
+at the depth of the fish against the depth of the lure, and at the number of fish within casting range.
+
+Shrubs that shape the view should set `impostor: true`, so that they stay visible in the distance. `tint` corrects leaf colour.

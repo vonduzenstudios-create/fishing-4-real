@@ -30,9 +30,11 @@ These do not touch the same files:
 - **Progression and shop** (`src/progression`, `src/ui`)
 - **Fish behaviour and fight** (`src/sim/fish.ts`, `src/sim/appeal.ts`)
 - **Sound** (`src/audio`)
+- **Fish models** (`src/render/fishModel.ts`)
 
 These are shared, so give each to one thread at a time: `src/render/water.ts`, `src/render/surface.ts`, `src/render/sky.ts`,
-`src/render/terrain.ts`, `src/game.ts`, `src/sim/session.ts`, `src/content/types.ts`.
+`src/render/terrain.ts`, `src/render/scatter.ts`, `src/game.ts`, `src/sim/session.ts`, `src/input/controls.ts`, `src/content/types.ts`.
+Ice fishing needs several of these (a frozen surface, a hole, jigging straight down), so nothing else should change them meanwhile.
 
 ## World
 
@@ -60,5 +62,14 @@ the camera. Do not add ambient lights to fix a dark scene: fix the albedo or the
 
 ## Quality levels
 
-`core/quality.ts`: `low` for standalone headsets and phones, `medium`, `high`. Force one with `?quality=low`.
+`core/quality.ts`: `low` for standalone headsets and phones, `medium` for graphics built into a processor, `high` for separate
+cards. Force one with `?quality=low`. On the desktop the resolution also scales to hold the frame rate.
+
+What was slow on a real integrated Radeon, so that it does not come back:
+
+- Slivers. Triangles thinner than a pixel cost several times their area with multisampling. Distant ground needs few points.
+- Texture reads per pixel. The ground reads two layers at most.
+- Draw calls. Join small parts with `mergeStatic`, and use instances for anything repeated.
+- Drawing what cannot be seen. The water is drawn first and hides its bed. Only the refraction view shows what is under it.
+
 Budgets for one frame: high 6 M triangles, low 600 k. Each location should stay below 25 MB of downloads.
