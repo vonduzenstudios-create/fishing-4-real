@@ -75,6 +75,11 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
             c = min(c, length(fract(p) - 0.5)); }
           return pow(clamp(1.0 - c, 0.0, 1.0), 7.0) * 5.5;
         }`)
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+        #ifdef ALPHA_TO_COVERAGE
+          // The pictures for the mirror and the water have no multisampling. Soft edges would be holes there, so cut them hard.
+          if (uPass > 0.5) { if (diffuseColor.a < 0.5) discard; diffuseColor.a = 1.0; }
+        #endif`)
       .replace('#include <normal_fragment_maps>', `${o.normal ? 'normal = normalize(vNormal);' : '#include <normal_fragment_maps>'}
         ${o.fragment ?? ''}
         ${shore ? `{
@@ -92,6 +97,8 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
           #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
             sh = clamp(length(reflectedLight.directDiffuse) / max(length(uSunColor * diffuseColor.rgb * 0.25), 1e-4), 0.15, 1.0);
           #endif
+          // A leaf is lit as part of its crown. Where that direction points away from the eye, it would mirror the sky at a grazing angle and turn grey.
+          outgoingLight -= reflectedLight.indirectSpecular * (1.0 - smoothstep(0.0, 0.6, dot(normal, normalize(vViewPosition))));
           outgoingLight += diffuseColor.rgb * uSunColor * thru * sh * ${(o.translucency * 0.22).toFixed(4)};
         }` : ''}
         ${shore ? `if (vWP.y < 0.0) {
