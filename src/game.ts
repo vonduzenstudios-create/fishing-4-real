@@ -31,6 +31,7 @@ import { Precipitation } from './render/precipitation';
 import { multisampledXR } from './render/xrContext';
 import { Veil } from './render/veil';
 import { Post } from './render/post';
+import { Body } from './render/body';
 import { Scatter } from './render/scatter';
 import { Sight, TURN } from './render/sight';
 import { Sky } from './render/sky';
@@ -87,6 +88,7 @@ export class Game {
   private fishModels = new Map<Fish, FishModel>();
   /** The landed fish in the hands of the player, until it has swum away. */
   hold: Hold | null = null;
+  private body: Body;
   private drops: SplashDrops;
   private turns = 0;
   private input: AnglerInput = { rodBase: new THREE.Vector3(), rodAxis: new THREE.Vector3(0, 1, 0), reel: 0, release: null, action: null, angler: new THREE.Vector3() };
@@ -119,10 +121,11 @@ export class Game {
     this.player = new Player(this.camera, (x, z) => this.location.floor?.(x, z) ?? this.ground(x, z));
     this.desktop = new DesktopControls(this.player, canvas, () => this.onHelp());
     this.xr = new XRControls(r, this.player);
+    this.body = new Body((x, z) => this.location.floor?.(x, z) ?? this.ground(x, z));
     this.drops = new SplashDrops((x, z, s) => this.water.ripples.add(x, z, 0.05, -s * 0.6));
     this.falling = new Precipitation(q);
     this.panel = new XRPanel(this);
-    this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.drops.mesh, this.falling.group, this.panel.group, this.veil.mesh);
+    this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.body.group, this.drops.mesh, this.falling.group, this.panel.group, this.veil.mesh);
     this.always = new Set(this.scene.children);
     this.scene.matrixWorldAutoUpdate = true;
     const { bus } = this;
@@ -235,7 +238,7 @@ export class Game {
       this.always.add(this.hand.group).add(this.offHand.group);
     }
     this.hand.fist(); this.offHand.pose(RELAXED);
-    this.player.place(def.spawn.x, def.spawn.z, def.spawn.heading);
+    this.player.place(def.spawn.x, def.spawn.z, def.spawn.heading); this.body.reset();
     this.progress.profile.lastLocation = def.id;
     this.session = new Session({ ground: (x, z) => this.bed(x, z), flow: (x, z, o) => this.field.flow(x, z, o), ...(this.ice && { ice: this.ice, roof: this.ice.bottom }) }, def, species, this.bus, this.progress.loadoutFor(def), Date.now() & 0xffff);
     this.buildTackle();
@@ -436,7 +439,7 @@ export class Game {
       this.lure.update(t.pos, s.hook, new THREE.Vector3().subVectors(t.tip, t.pos).normalize(), t.vel.length(), t.inWater, dt, this.time);
       this.lure.group.visible = true;
     }
-    this.hands(dt, xr);
+    this.stand(dt, xr); this.hands(dt, xr);
 
     // Fish: only the nearest ones need a model.
     const eye = cam.getWorldPosition(new THREE.Vector3());
@@ -495,6 +498,17 @@ export class Game {
   /** The free hand and the rod hand. On the desktop the rod is always in the right one. */
   private get pair(): [Hand | null, Hand | null] { return this.renderer.xr.isPresenting && this.xr.rodHand === 'left' ? [this.hand, this.offHand] : [this.offHand, this.hand]; }
   /** Both hands: on the rod, on the reel, on the fish, free in a headset, or on their way between those. */
+  /** The body under the head. On a flat screen the head leans over a hole without the shoulders coming along. */
+  private stand(dt: number, xr: boolean) {
+    const { camera: cam, player } = this, m = cam.matrixWorld.clone(), eye = cam.getWorldPosition(new THREE.Vector3());
+    let { yaw } = player;
+    if (xr) {
+      // Looking straight down, the top of the head points the way.
+      const e = m.elements;
+      yaw = Math.atan2(e[8] - e[4] * e[9], e[10] - e[6] * e[9]);
+    } else m.makeRotationFromEuler(new THREE.Euler(cam.getWorldDirection(new THREE.Vector3()).y * 1.3, yaw, 0, 'YXZ')).setPosition(player.feet.x, eye.y, player.feet.z);
+    this.body.update(dt, m, player.feet, yaw, xr ? this.xr.tall : 1.66);
+  }
   private hands(dt: number, xr: boolean) {
     const { hold } = this, winding = xr && this.xr.handle !== null;
     this.onKnob += ((winding ? 1 : 0) - this.onKnob) * damp(22, dt);
@@ -502,8 +516,6 @@ export class Game {
       if (!hand) return;
       const h = hand.group, seat = this.rod.seat, busy = i === 0 || (hold?.twoHands && hold.stage !== 'leave'), real = xr && busy ? this.xr.grip(i === 1 ? this.xr.rodHand : this.xr.freeHand) : null, on = hold?.hand(i), w = on?.weight ?? 0;
       let pose = i ? hand.closed : RELAXED;
-      h.visible = i === 1 || !!real || w > 0.01;
-      if (!h.visible) return;
       if (real) {
         real.getWorldPosition(h.position); real.getWorldQuaternion(h.quaternion); pose = RELAXED;
         if (i === 0 && this.onKnob > 0.01) {
@@ -511,9 +523,15 @@ export class Game {
           h.position.lerp(this.rod.knob(new THREE.Vector3()).sub(STICK.clone().applyQuaternion(h.quaternion)), this.onKnob); pose = mixPose(pose, hand.closed, this.onKnob);
         }
       } else if (i === 1) { h.position.copy(HAND_POS).applyQuaternion(seat.quaternion).add(seat.position); h.quaternion.copy(seat.quaternion).multiply(HAND_ROT); }
+      else {
+        // It hangs beside the body with the thumb in front.
+        const side = hand.side === 'right' ? 1 : -1, turn = new THREE.Quaternion().setFromAxisAngle(UP, this.body.yaw);
+        h.position.set(side * 0.1, -0.52, -0.06).applyQuaternion(turn).add(this.body.shoulder(side, new THREE.Vector3()));
+        h.quaternion.copy(turn).multiply(HANG[hand.side]);
+      }
       if (on && w > 0) {
         const p = new THREE.Vector3(), q = new THREE.Quaternion(); on.matrix.decompose(p, q, new THREE.Vector3());
-        if (i === 0 && !real) { h.position.set(-0.26, -0.85, -0.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.player.yaw).add(this.camera.getWorldPosition(new THREE.Vector3())); h.quaternion.copy(q); } // it hangs beside the body, out of sight
+        if (i === 0 && !real) h.quaternion.copy(q);
         h.position.lerp(p, w); h.quaternion.slerp(q, w); pose = mixPose(pose, on.pose, w);
       }
       hand.pose(pose); h.updateMatrixWorld(); this.arm(hand, hand.side === 'right' ? 1 : -1);
@@ -525,11 +543,7 @@ export class Game {
 
   /** The shoulders hang below the head. */
   private arm(hand: Hand, side: number) {
-    const cam = this.camera, d = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
-    const at = cam.getWorldPosition(new THREE.Vector3());
-    if (!this.renderer.xr.isPresenting) { at.x = this.player.feet.x; at.z = this.player.feet.z; } // a head that leans over a hole does not take the shoulders along
-    const right = new THREE.Vector3(-d.z * side, 0, d.x * side);
-    hand.arm(at.addScaledVector(d, -0.05).addScaledVector(right, 0.19).add(new THREE.Vector3(0, -0.25, 0)), right.multiplyScalar(0.55).add(new THREE.Vector3(0, -1, 0)));
+    hand.arm(this.body.shoulder(side, new THREE.Vector3()), new THREE.Vector3(side * 0.55, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.body.yaw).add(new THREE.Vector3(0, -1, 0)));
   }
 
   draw() {
@@ -587,5 +601,8 @@ export class Game {
 
 // The hand model lives in WebXR grip space: a held stick runs along z, with the thumb at -z and the wrist at +y.
 // On the rod the thumb points to the tip, the palm lies on top, and the reel hangs between the fingers.
+const UP = new THREE.Vector3(0, 1, 0), v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** A hand that hangs down, with its back turned outwards. */
+const HANG = { left: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(0, 0, -1), v3(-1, 0, 0), UP)), right: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(0, 0, 1), v3(1, 0, 0), UP)) };
 const HAND_ROT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)));
 const HAND_POS = new THREE.Vector3(STICK.x, 0.008, STICK.y);
