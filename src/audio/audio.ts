@@ -1,7 +1,13 @@
 import type { Vector3 } from 'three';
 import type { EventBus } from '../core/events';
 import type { LocationDef } from '../content/types';
-import { clamp } from '../core/math';
+import { clamp, rng, smoothstep } from '../core/math';
+import { cicadas, crickets, forestEcho, type CallDef } from './synth';
+
+/** Every animal in src/audio/calls is found by itself. A location names the ones that live there in `ambience.calls`. */
+const calls = new Map(Object.values(import.meta.glob<CallDef>('./calls/*.ts', { eager: true, import: 'default' })).map((c) => [c.id, c]));
+/** Animal voices hold nothing above this, and half the samples render in half the time. */
+const RATE = 24000;
 
 /** All sound is synthesised: water, wind, birds, reel and splashes. */
 export class GameAudio {
@@ -11,6 +17,12 @@ export class GameAudio {
   private river: PannerNode[] = []; private birdAt = 3;
   private ambience: LocationDef['ambience'] = { birds: 0, insects: 0, river: 0, wind: 0 };
   volume = 0.8;
+  private r = rng(Date.now() & 0xffff);
+  private echo!: ConvolverNode;
+  private day: GainNode | null = null; private night: GainNode | null = null;
+  private voices = new Map<string, AudioBuffer[]>();
+  /** Seconds until the next call of each animal. */
+  private due = new Map<string, number>();
 
   constructor(bus: EventBus) {
     bus.on('cast', ({ power }) => { this.sweep(0.35, 700, 2600, 0.12 + power * 0.18, 1.2); });
@@ -31,13 +43,57 @@ export class GameAudio {
       this.noise = c.createBuffer(2, c.sampleRate * 6, c.sampleRate);
       for (let ch = 0; ch < 2; ch++) { const d = this.noise.getChannelData(ch); let b0 = 0, b1 = 0, b2 = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.997 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.296; b2 = 0.57 * b2 + w * 1.05; d[i] = (b0 + b1 + b2 + w * 0.18) * 0.16; } }
       this.wind = this.bed(320, 0.4); this.rain = this.bed(5200, 0.3);
+      this.echo = c.createConvolver(); this.echo.buffer = this.toBuffer(forestEcho(c.sampleRate, this.r), c.sampleRate); this.echo.connect(this.master);
       for (const p of waterAt) this.addRiver(p);
+      this.ambience = def.ambience;
+      void this.prepare();
     }
-    this.ambience = def.ambience;
     await this.ctx.resume();
     this.master.gain.linearRampToValueAtTime(this.volume, this.ctx.currentTime + 2);
   }
   mute(on: boolean) { if (this.ctx) this.master.gain.linearRampToValueAtTime(on ? 0 : this.volume, this.ctx.currentTime + 0.3); }
+
+  private toBuffer(x: Float32Array, rate = RATE) { const b = this.ctx!.createBuffer(1, x.length, rate); b.getChannelData(0).set(x); return b; }
+  /** Render the insects and two versions of every call, one at a time so that no frame is held up for long. */
+  private async prepare() {
+    const rest = () => new Promise((done) => setTimeout(done, 60)), own = this.ambience.calls ?? {};
+    if (this.ambience.insects > 0) {
+      this.day = this.chorus(cicadas(RATE, this.r)); await rest();
+      this.night = this.chorus(crickets(RATE, this.r)); await rest();
+    }
+    for (let k = 0; k < 2; k++) for (const [id, perMinute] of Object.entries(own)) {
+      if (!k) this.due.set(id, (60 / perMinute) * this.r());
+      this.voice(id, k); await rest();
+    }
+  }
+  /** Insects all around: the same recording from two sides at different places in it. */
+  private chorus(x: Float32Array) {
+    const c = this.ctx!, out = c.createGain(), buffer = this.toBuffer(x); out.gain.value = 0; out.connect(this.master);
+    for (const side of [-0.8, 0.8]) { const s = c.createBufferSource(), p = c.createStereoPanner(); s.buffer = buffer; s.loop = true; s.playbackRate.value = 1 + side * 0.02; p.pan.value = side; s.connect(p).connect(out); s.start(0, side > 0 ? buffer.duration * 0.5 : 0); }
+    return out;
+  }
+  private voice(id: string, k: number) {
+    const def = calls.get(id);
+    if (!def) throw new Error(`No animal call "${id}" in src/audio/calls`);
+    const have = this.voices.get(id) ?? []; this.voices.set(id, have);
+    return (have[Math.min(k, have.length)] ??= this.toBuffer(def.render(RATE, this.r)));
+  }
+  /** Play an animal call at a place in the world. */
+  call(id: string, x: number, y: number, z: number, gain = 1) {
+    if (!this.ctx) return;
+    const def = calls.get(id), buffer = this.voice(id, Math.floor(this.r() * 2)), c = this.ctx, l = c.listener;
+    const d = l.positionX ? Math.hypot(x - l.positionX.value, y - l.positionY.value, z - l.positionZ.value) : 20;
+    const s = c.createBufferSource(), air = c.createBiquadFilter(), pan = c.createPanner(), g = c.createGain(), wet = c.createGain();
+    s.buffer = buffer; s.playbackRate.value = 0.96 + this.r() * 0.08;
+    // Leaves and air take the high notes first.
+    air.type = 'lowpass'; air.frequency.value = 900 + 9000 * Math.exp(-d / 160); air.Q.value = 0.3;
+    pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 10; pan.rolloffFactor = 0.55;
+    pan.positionX.value = x; pan.positionY.value = y; pan.positionZ.value = z;
+    g.gain.value = gain * def!.gain * 0.6; wet.gain.value = (0.9 * smoothstep(5, 160, d)) / (1 + d / 60);
+    s.connect(air).connect(g); g.connect(pan).connect(this.master); g.connect(wet).connect(this.echo);
+    s.onended = () => { pan.disconnect(); wet.disconnect(); };
+    s.start();
+  }
 
   private loop() { const s = this.ctx!.createBufferSource(); s.buffer = this.noise; s.loop = true; s.start(0, Math.random() * 5); return s; }
   private bed(freq: number, q: number) { const c = this.ctx!, f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; this.loop().connect(f).connect(g).connect(this.master); return g; }
@@ -70,12 +126,25 @@ export class GameAudio {
     for (let i = 0; i < n; i++) { const o = c.createOscillator(), g = c.createGain(), len = trill ? 0.07 : 0.16 + Math.random() * 0.2, f = base * (1 - i * 0.035 + Math.random() * 0.05); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * (trill ? 1.18 : 0.88), t + len); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1, t + len * 0.25); g.gain.linearRampToValueAtTime(0.0001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len); t += len * (trill ? 1.25 : 1.5); }
   }
 
-  update(dt: number, pos: Vector3, dir: Vector3, wind: number, rain: number, daylight: number) {
+  update(dt: number, pos: Vector3, dir: Vector3, wind: number, rain: number, daylight: number, hour = 12) {
     if (!this.ctx) return;
     const l = this.ctx.listener, t = this.ctx.currentTime;
     if (l.positionX) { l.positionX.value = pos.x; l.positionY.value = pos.y; l.positionZ.value = pos.z; l.forwardX.value = dir.x; l.forwardY.value = dir.y; l.forwardZ.value = dir.z; }
     this.wind!.gain.setTargetAtTime(this.ambience.wind * wind * 0.05 * (1 + 0.5 * Math.sin(t * 0.3) * Math.sin(t * 0.17)), t, 0.8);
     this.rain!.gain.setTargetAtTime(rain * 0.35, t, 1);
+    const loud = this.ambience.insects ** 1.3 * (1 - 0.8 * rain);
+    this.day?.gain.setTargetAtTime(loud * 0.3 * smoothstep(0.25, 0.8, daylight), t, 3);
+    this.night?.gain.setTargetAtTime(loud * 0.34 * (1 - smoothstep(0.1, 0.6, daylight)), t, 3);
+    const near = (h: number) => Math.max(0, 1 - Math.abs(hour - h) / 1.6), dawn = near(6.2), dusk = near(18.4);
+    for (const [id, left] of this.due) {
+      if (left > dt) { this.due.set(id, left - dt); continue; }
+      const def = calls.get(id)!, w = def.when, sun = smoothstep(0.1, 0.6, daylight);
+      const want = Math.max(w.dawn * dawn, w.dusk * dusk, w.day * sun * (1 - dawn) * (1 - dusk), w.night * (1 - sun) * (1 - dawn) * (1 - dusk)) * (1 - 0.7 * rain);
+      this.due.set(id, (-60 / this.ambience.calls![id]) * Math.log(1 - 0.95 * this.r()));
+      if (this.r() > want) continue;
+      const a = this.r() * 6.283, d = def.distance[0] + (def.distance[1] - def.distance[0]) * this.r();
+      this.call(id, pos.x + Math.cos(a) * d, def.height[0] + (def.height[1] - def.height[0]) * this.r(), pos.z + Math.sin(a) * d);
+    }
     this.birdAt -= dt;
     if (this.birdAt <= 0) { this.birdAt = (2 + Math.random() * 9) / Math.max(this.ambience.birds, 0.05); if (daylight > 0.2 && rain < 0.2) this.bird(); }
   }

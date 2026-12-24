@@ -73,7 +73,11 @@ export interface LocationDef {
   fish: { species: string; /** Number of fish present. */ count: number; /** Multiplies the size. */ size?: number }[];
   /** Chance of each weather id. */
   weather: Record<string, number>;
-  ambience: { birds: number; insects: number; river: number; wind: number };
+  ambience: {
+    birds: number; insects: number; river: number; wind: number;
+    /** Animals that are heard but not seen: a name from src/audio/calls, and how often a minute one may call. */
+    calls?: Record<string, number>;
+  };
   /** Anything that the data above cannot say: buildings, ice sheets, animals. */
   build?(ctx: BuildContext): void | Promise<void>;
 }
@@ -85,6 +89,8 @@ export interface BuildContext {
   loadModel(name: string): Promise<THREE.Group>;
   /** Called every frame. */
   onUpdate(fn: (dt: number, time: number) => void): void;
+  /** Play a sound from src/audio/calls at a place in the world. Silent until the player has started the game. */
+  sound(id: string, x: number, y: number, z: number, gain?: number): void;
 }
 
 export interface SpeciesDef {
