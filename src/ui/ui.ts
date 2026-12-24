@@ -48,7 +48,7 @@ export class UI {
     root.append(this.hud, this.card, this.menu, this.loading);
     const { bus } = game;
     bus.on('message', ({ text }) => this.toast(text));
-    bus.on('strike', () => this.toast(game.session.terminal.type === 'floatRig' ? 'It has the bait. Strike!' : 'Strike!'));
+    bus.on('strike', () => this.toast(game.session.terminal.type === 'floatRig' ? 'It has the bait!' : 'A fish has it!'));
     bus.on('hooked', ({ quality }) => this.toast(quality > 0.6 ? 'Fish on' : 'Fish on, but lightly hooked'));
     bus.on('lost', ({ reason }) => this.toast(reason === 'line' ? 'The line broke. Loosen the drag.' : reason === 'rod' ? 'The rod broke' : 'It threw the hook. Keep the line tight.'));
     bus.on('landed', (r) => this.showCatch(r));
@@ -112,6 +112,8 @@ export class UI {
     }
     if (this.tab === 'help') body.append(el('h2', { class: 'group' }, 'Picture'), el('div', { class: 'row', role: 'group', 'aria-label': 'Picture quality' }, ...(['auto', 'low', 'medium', 'high'] as (Tier | 'auto')[]).map((c) =>
       el('button', { class: 'pick', 'aria-pressed': String(qualityChoice() === c), click: () => { chooseQuality(c); location.reload(); } }, c === 'auto' ? `Auto (${game.q.name})` : c[0].toUpperCase() + c.slice(1)))));
+    if (this.tab === 'help') body.append(el('h2', { class: 'group' }, 'Mouse speed'), el('input', { type: 'range', min: '0.3', max: '2.5', step: '0.1', value: String(game.desktop.mouse), 'aria-label': 'Mouse speed',
+      input: (e) => { game.desktop.mouse = Number((e.target as HTMLInputElement).value); localStorage.setItem('f4r.mouse', String(game.desktop.mouse)); } }));
     if (this.tab === 'help') for (const [t, k] of [['Mouse and keyboard', KEYS], ['Headset', VR_KEYS]] as const) body.append(el('h2', { class: 'group' }, t), el('dl', { class: 'keys' }, ...k.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])));
     this.menu.replaceChildren(
       el('h1', {}, 'Fishing 4 Real'),
@@ -134,6 +136,22 @@ export class UI {
     f.load.style.width = `${load * 100}%`; f.load.style.background = load > 0.8 ? 'var(--alarm)' : load > 0.5 ? 'var(--brass)' : 'var(--leaf)';
     f.dragMark.style.left = `${Math.min(100, (t.dragForce / t.line.strength) * 100)}%`;
     const c = game.desktop.charge; f.power.hidden = c === null; f.charge.style.width = `${(c ?? 0) * 100}%`;
-    f.hint.textContent = s.phase === 'fight' && s.canLand(game.camera.getWorldPosition(t.base.clone())) ? 'Space to land it' : s.phase === 'ready' && game.progress.profile.caught === 0 && c === null ? 'Hold the left button to load a cast, then let go' : '';
+f.hint.textContent = this.hint(c);
+  }
+
+  /** What to do next. The basics stop after a few fish, the calls that matter stay. */
+  private hint(charge: number | null) {
+    const { game } = this, s = game.session, t = s.tether, novice = game.progress.profile.caught < 3, float = s.terminal.type === 'floatRig';
+    if (s.biter) return 'Hold the right button now to set the hook!';
+    if (s.phase === 'fight') {
+      if (s.canLand(game.camera.getWorldPosition(t.base.clone()))) return 'Press Space to land it';
+      if (t.tension > t.line.strength * 0.8) return 'Too much pull. Let go of the left button, or press F to loosen the drag';
+      return novice ? (t.slip > 0.1 ? 'It is running. Let it take line' : 'Hold the left button to reel it in, and keep the right button down to hold the rod up') : '';
+    }
+    if (!novice) return '';
+    if (s.phase === 'ready') return charge === null ? 'Look at the water, hold the left button to load a cast, then let go' : 'Let go to cast';
+    if (s.phase === 'fishing' && !t.inWater) return 'That landed on the bank. Hold the left button to reel in, and try again';
+    if (s.phase === 'fishing') return float ? 'Wait, and watch the float' : 'Hold the left button to reel in slowly. Fish follow a moving lure';
+    return '';
   }
 }

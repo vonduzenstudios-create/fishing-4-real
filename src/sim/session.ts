@@ -106,6 +106,17 @@ export class Session {
     };
   }
 
+  /**
+   * The player walked and turned. The rod goes along as a whole, so that looking around does not whip its tip.
+   * A lure that hangs from the rod goes along too. One that is out in the water stays there.
+   */
+  carry(from: Vector3, to: Vector3, turn: number) {
+    const t = this.tether, up = new Vector3(0, 1, 0);
+    const go = (p: Vector3) => p.sub(from).applyAxisAngle(up, turn).add(to);
+    go(t.tip); t.tipVel.applyAxisAngle(up, turn); this.prevAxis.applyAxisAngle(up, turn);
+    if (this.phase === 'ready') { go(t.pos); t.vel.applyAxisAngle(up, turn); }
+  }
+
   update(dt: number, input: AnglerInput) {
     const t = this.tether;
     t.base.copy(input.rodBase); t.axis.copy(input.rodAxis);
@@ -171,10 +182,10 @@ export class Session {
     const p = active ? this.presentation() : null;
     for (const f of this.fish) {
       if (f === this.hooked || f === this.biter || f.state === 'landed') continue;
-      const near = this.phase === 'fishing' && f.pos.distanceToSquared(this.hook) < 90;
+      const near = this.phase === 'fishing' && f.pos.distanceToSquared(this.hook) < 121;
       if (f.think(dt, this.world, near && active ? this.hook : null, p, this.conditions, bang) && !this.biter) {
         this.biter = f;
-        this.strikeTime = this.terminal.type === 'floatRig' ? 2.6 : 0.95;
+        this.strikeTime = this.terminal.type === 'floatRig' ? 3 : 1.7;
         this.nibble = 0;
         this.bus.emit('strike', { speciesId: f.species.id });
       }
@@ -192,7 +203,7 @@ export class Session {
     const tight = t.slack < 0.6;
     if (jerk && tight) return this.setHook(b, clamp(0.55 + turn * 0.12 + (t.line.stretch < 0.1 ? 0.12 : 0)));
     // A lure that is being wound in can hook the fish by itself, but only lightly.
-    if (this.terminal.type === 'lure' && t.reeling > 0.4 && tight && this.r() < 0.8 * dt) return this.setHook(b, 0.35);
+    if (this.terminal.type === 'lure' && t.reeling > 0.4 && tight && this.r() < 0.9 * dt) return this.setHook(b, 0.35);
     if (this.strikeTime <= 0) {
       this.biter = null; b.state = 'flee'; b.timer = 2; b.wary = 25; t.body.force.set(0, 0, 0);
       this.bus.emit('message', { text: 'It let go. Strike sooner next time.' });

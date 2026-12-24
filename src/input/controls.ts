@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import type { Session, AnglerInput } from '../sim/session';
 import { clamp, damp, lerp } from '../core/math';
+import { MouseLook } from './look';
+import { REEL_DEFAULT, reelTurns } from './reel';
 
 /** The body of the player. The camera is a child of it, so a headset moves inside it. */
 export class Player {
   readonly rig = new THREE.Group();
   yaw = 0;
+  /** Set when the player was put somewhere, instead of walking there. */
+  placed = true;
   private bob = 0;
   constructor(readonly camera: THREE.PerspectiveCamera, private ground: (x: number, z: number) => number) { this.rig.add(camera); }
-  place(x: number, z: number, heading: number) { this.yaw = (-heading * Math.PI) / 180; this.rig.position.set(x, this.ground(x, z), z); this.rig.rotation.y = this.yaw; }
+  place(x: number, z: number, heading: number) { this.placed = true; this.yaw = (-heading * Math.PI) / 180; this.rig.position.set(x, this.ground(x, z), z); this.rig.rotation.y = this.yaw; }
   /** Walk on land and wade to the hips. */
   move(dx: number, dz: number, dt: number) {
     const p = this.rig.position, h0 = this.ground(p.x, p.z), slow = clamp(1 + h0 * 0.7, 0.35, 1);
@@ -32,9 +36,11 @@ export interface Controls {
 export class DesktopControls implements Controls {
   charge: number | null = null;
   enabled = false;
-  reelSpeed = 0.55;
+  /** Multiplies the mouse speed. */
+  mouse = Number(localStorage.getItem('f4r.mouse')) || 1;
+  reelSpeed = REEL_DEFAULT;
   private keys = new Set<string>();
-  private pitch = -0.05;
+  private look = new MouseLook();
   private left = false; private right = false;
   private rod = { pitch: 0.75, yaw: -0.12, x: 0 };
   private swing = -1; private power = 0;
@@ -61,29 +67,39 @@ export class DesktopControls implements Controls {
       if (e.button === 2) this.right = true;
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.left = false; if (e.button === 2) this.right = false; });
+    document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) this.look.locked(); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
       if (!this.enabled || (document.pointerLockElement !== canvas && !(e.buttons & 4))) return;
-      const k = 0.0021 * (this.player.camera.fov / 65);
-      this.player.yaw -= e.movementX * k;
-      this.pitch = clamp(this.pitch - e.movementY * k, -1.45, 1.35);
-      this.lag.x = clamp(this.lag.x + e.movementX * 0.0009, -0.35, 0.35);
-      this.lag.y = clamp(this.lag.y + e.movementY * 0.0007, -0.25, 0.25);
+      const k = 0.0021 * this.mouse * (this.player.camera.fov / 65);
+      if (!this.look.move(e.movementX, e.movementY, k)) return;
+      this.lag.x = clamp(this.lag.x + e.movementX * 0.0005, -0.16, 0.16);
+      this.lag.y = clamp(this.lag.y + e.movementY * 0.0004, -0.12, 0.12);
     });
     canvas.addEventListener('wheel', (e) => { if (this.enabled) this.reelSpeed = clamp(this.reelSpeed - Math.sign(e.deltaY) * 0.06, 0.1, 1); }, { passive: true });
   }
-  async lock() { try { await this.canvas.requestPointerLock(); } catch { /* The browser may refuse; dragging still works. */ } }
-  setPitch(p: number) { this.pitch = p; }
+  async lock() {
+    // Raw movement has no pointer acceleration, and none of the jumps that come with it. Not every system offers it.
+    try { await this.canvas.requestPointerLock({ unadjustedMovement: true }); }
+    catch { try { await this.canvas.requestPointerLock(); } catch { /* The browser may refuse; dragging still works. */ } }
+  }
+  /** Look straight at something, without easing. */
+  setPitch(p: number) { this.look.set(this.player.yaw, p); }
   reset() { this.left = this.right = false; this.charge = null; this.swing = -1; this.keys.clear(); }
 
   update(dt: number, s: Session, out: AnglerInput) {
-    const { player, keys } = this, cam = player.camera;
+    const { player, keys, look } = this, cam = player.camera;
+    if (player.placed) { player.placed = false; look.set(player.yaw, look.pitch); }
+    const yaw0 = player.yaw, from = player.rig.position.clone();
+    look.update(dt);
+    player.yaw = look.yaw;
     const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0), r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     const sp = (keys.has('ShiftLeft') ? 3.4 : 1.7) / Math.max(1, Math.hypot(f, r)), sn = Math.sin(player.yaw), cs = Math.cos(player.yaw);
     const bob = player.move((-sn * f + cs * r) * sp, (-cs * f - sn * r) * sp, dt);
+    s.carry(from, player.rig.position, player.yaw - yaw0);
     player.rig.rotation.y = player.yaw;
     cam.position.set(0, 1.66 + bob, 0);
-    cam.rotation.set(this.pitch, 0, 0, 'YXZ');
+    cam.rotation.set(look.pitch, 0, 0, 'YXZ');
     if (keys.has('KeyR')) s.tether.drag = clamp(s.tether.drag + dt * 0.35, 0.03, 1);
     if (keys.has('KeyF')) s.tether.drag = clamp(s.tether.drag - dt * 0.35, 0.03, 1);
     this.lag.multiplyScalar(1 - damp(5, dt));
@@ -98,7 +114,7 @@ export class DesktopControls implements Controls {
         const t = this.swing / 0.2;
         pitch = lerp(2.35, 0.5, Math.min(t, 1)); rate = 40;
         if (t >= 1) {
-          const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(clamp(this.pitch, -0.4, 0.5) + 0.42, player.yaw, 0, 'YXZ'));
+          const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(clamp(look.pitch, -0.4, 0.5) + 0.42, player.yaw, 0, 'YXZ'));
           out.release = { direction: dir, power: this.power };
           this.swing = -1;
         }
@@ -115,11 +131,11 @@ export class DesktopControls implements Controls {
     this.rod.pitch += (pitch - this.rod.pitch) * k; this.rod.yaw += (yaw - this.rod.yaw) * k;
     this.rod.x += ((this.swing >= 0 || (this.charge ?? 0) > 0 ? 0.2 : 0.27) - this.rod.x) * damp(8, dt);
     const reeling = this.left && (s.phase === 'fishing' || s.phase === 'fight' || s.phase === 'flying');
-    out.reel = reeling ? 0.35 + this.reelSpeed * 2.4 : 0;
-    const back = Math.max(0, this.rod.pitch - 1.35) * 0.18, view = new THREE.Euler(this.pitch * 0.55, player.yaw, 0, 'YXZ');
+    out.reel = reeling ? reelTurns(this.reelSpeed, s.phase === 'fight') : 0;
+    const back = Math.max(0, this.rod.pitch - 1.35) * 0.18, view = new THREE.Euler(look.pitch * 0.55, player.yaw, 0, 'YXZ');
     const shake = s.phase === 'fight' ? s.tether.tension * 0.00012 : 0;
     out.rodBase.set(this.rod.x + (Math.random() - 0.5) * shake, -0.36 + back + (Math.random() - 0.5) * shake + (reeling ? Math.sin(performance.now() * 0.02) * 0.0015 : 0), -0.52 + back).applyEuler(view).add(cam.getWorldPosition(new THREE.Vector3()));
-    out.rodAxis.set(0, 0, -1).applyEuler(new THREE.Euler(this.pitch * 0.75 + this.rod.pitch - this.lag.y, player.yaw + this.rod.yaw + this.lag.x, 0, 'YXZ')).normalize();
+    out.rodAxis.set(0, 0, -1).applyEuler(new THREE.Euler(look.pitch * 0.75 + this.rod.pitch - this.lag.y, player.yaw + this.rod.yaw + this.lag.x, 0, 'YXZ')).normalize();
     out.action = this.pending; this.pending = null;
     cam.getWorldPosition(out.angler);
   }

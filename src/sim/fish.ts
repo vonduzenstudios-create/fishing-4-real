@@ -59,21 +59,21 @@ export class Fish {
       this.goal.copy(this.pos).sub(disturbance).setY(0).setLength(7).add(this.pos);
     }
     if (lure && p && this.wary <= 0 && (this.state === 'hold' || this.state === 'follow')) {
-      const d = this.pos.distanceTo(lure), see = (2.2 + 5 * c.clarity) * (0.5 + 0.5 * c.light);
+      const d = this.pos.distanceTo(lure), see = (3 + 7 * c.clarity) * (0.6 + 0.4 * c.light);
       if (d < see) {
         const want = appeal(s, this.length, p, c);
         // Interest builds while the lure behaves well, and fades when it does not.
-        this.interest += (want * 1.7 - 0.22) * dt * (this.state === 'follow' ? 1.3 : 1);
+        this.interest += (want * 2.8 - 0.16) * dt * (this.state === 'follow' ? 1.3 : 1);
         this.interest = clamp(this.interest, 0, 1.2);
-        if (this.state === 'hold' && this.interest > 0.22) { this.state = 'follow'; this.timer = 5 + this.r() * 5; }
-        if (this.state === 'follow' && this.interest > 0.55 + s.wariness * 0.35 && d < 2.2) { this.state = 'strike'; this.timer = 2.2; }
+        if (this.state === 'hold' && this.interest > 0.18) { this.state = 'follow'; this.timer = 5 + this.r() * 5; }
+        if (this.state === 'follow' && this.interest > 0.42 + s.wariness * 0.3 && d < 2.4) { this.state = 'strike'; this.timer = 2.2; }
         if (this.state === 'follow' && (this.timer <= 0 || this.interest < 0.05)) { this.state = 'hold'; this.wary = 6 + this.r() * 14; this.interest = 0; }
       } else if (this.state === 'follow') { this.state = 'hold'; this.interest *= 0.5; }
     } else if (!lure && this.state !== 'flee') { this.state = 'hold'; this.interest = 0; }
 
     if (this.state === 'follow' && lure) {
       this.goal.copy(lure).addScaledVector(this.dir, -this.length * 0.9 - 0.25);
-      speed = Math.max(0.5, (p?.speed ?? 0) * 1.25);
+      speed = Math.max(0.8, (p?.speed ?? 0) * 1.5 + 0.3);
     } else if (this.state === 'strike' && lure) {
       this.goal.copy(lure);
       speed = s.fight.speed * 0.9 + (p?.speed ?? 0);

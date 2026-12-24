@@ -21,6 +21,7 @@ button.main:hover:not(:disabled) { background: #ecc876; }
 .place { text-align: left; display: block; width: 100%; padding: 14px 16px; height: auto; }
 .place[aria-pressed='true'] { border-color: var(--brass); background: rgba(220, 179, 92, 0.1); }
 .place h3 { font-size: 24px; } .place p { margin: 4px 0 0; color: var(--dim); font-size: 15px; font-weight: 400; }
+input[type='range'] { accent-color: var(--brass); width: 100%; min-height: 32px; }
 .pick { padding: 6px 12px; } .pick[aria-pressed='true'] { border-color: var(--brass); color: var(--brass); }
 .item { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--rule); }
 .item p { margin: 0; color: var(--dim); font-size: 14px; } .item strong { font-weight: 600; }
@@ -40,7 +41,7 @@ button.main:hover:not(:disabled) { background: #ecc876; }
 .hud .line { display: flex; justify-content: space-between; }
 .hud .meter { height: 6px; background: rgba(0, 0, 0, 0.45); margin: 3px 0 8px; position: relative; } .hud .meter i { display: block; height: 100%; width: 0; background: var(--leaf); } .hud .meter u { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--ink); }
 .hud .power { position: absolute; left: 50%; bottom: 22%; width: 220px; margin-left: -110px; } .hud .power .meter { height: 8px; } .hud .power i { background: var(--brass); }
-.hud .hint { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); font-size: 18px; text-align: center; max-width: 80vw; }
+.hud .hint { position: absolute; left: 50%; bottom: 140px; transform: translateX(-50%); font-size: 20px; text-align: center; width: max-content; max-width: 86vw; text-wrap: balance; }
 .hud .toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); font: 600 32px 'Barlow Condensed'; opacity: 0; transition: opacity 0.25s; text-align: center; } .hud .toast.on { opacity: 1; }
 .hud .dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255, 255, 255, 0.6); }
 

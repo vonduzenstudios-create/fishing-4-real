@@ -417,9 +417,10 @@ export class Sky {
     G.uSunColor.value.setRGB(t[0] * SUN_E * veil, t[1] * SUN_E * veil, t[2] * SUN_E * veil);
     const day = smoothstep(-0.14, 0.4, y), grey = smoothstep(0.4, 1, s.cloudCover);
     G.uAmbient.value.setRGB(
-      lerp(0.004, lerp(0.55, 1.0, grey), day), lerp(0.006, lerp(0.85, 1.1, grey), day), lerp(0.01, lerp(1.35, 1.25, grey), day));
+      lerp(0.011, lerp(0.55, 1.0, grey), day), lerp(0.016, lerp(0.85, 1.1, grey), day), lerp(0.027, lerp(1.35, 1.25, grey), day));
     const lum = (G.uSunColor.value.g * Math.max(y, 0)) / Math.PI + G.uAmbient.value.g;
-    this.exposure = 1.6 / Math.pow(Math.max(lum, 0.004), 0.82);
+    // Eyes and cameras leave the night dark, and hold back when a low sun shines into them.
+    this.exposure = (1.6 / Math.pow(Math.max(lum, 0.018), 0.82)) * lerp(1, 0.68, smoothstep(-0.02, 0.06, y) * (1 - smoothstep(0.12, 0.5, y)));
     this.stars.value = smoothstep(-0.05, -0.2, y);
     this.sun.color.copy(G.uSunColor.value);
     this.sun.intensity = 1;
