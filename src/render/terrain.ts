@@ -360,9 +360,11 @@ const FAR_FRAG = /* glsl */ `{
   #define CLIFF(q) (texture2D(uNoise2, vec2(dot(q, vec2(0.7)) / 900.0, vWP.y / 150.0)).r + 0.5 * texture2D(uNoise2, (q) / 420.0).g)
   float c0 = CROWN(vWP.xz), k0 = CLIFF(vWP.xz);
   vec2 g = vec2(CROWN(vWP.xz + vec2(3.0, 0.0)) - c0, CROWN(vWP.xz + vec2(0.0, 3.0)) - c0) * 1.9 * forest * uCrowns;
+  g *= mix(mix(0.4, 0.12, smoothstep(0.2, 0.5, steep)), 1.0, smoothstep(1200.0, 5000.0, d)); // on close walls, crowns seen from above stretch into scales
   g += vec2(CLIFF(vWP.xz + vec2(9.0, 0.0)) - k0, CLIFF(vWP.xz + vec2(0.0, 9.0)) - k0) * 9.0 * (1.0 - forest) * smoothstep(0.08, 0.45, steep);
   float fade = exp(-d / 16000.0);
   wn = normalize(vec3(wn.x * 1.35, wn.y, wn.z * 1.35)); // the data is smoother than the real rock
+  g *= mix(0.25, 1.0, smoothstep(-0.12, 0.05, dot(wn, uSunDir))); // a wall in its own shadow must not catch sun on every bump
   wn = normalize(wn + vec3(-g.x, 0.0, -g.y) * fade);
   sat *= mix(1.0, mix(0.55, 1.4, c0), forest * fade * uCrowns);
   float strata = texture2D(uNoise2, vec2(dot(vWP.xz, vec2(0.6, -0.5)) / 900.0, vWP.y / 210.0)).g;

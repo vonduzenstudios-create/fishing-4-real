@@ -85,9 +85,12 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
         ${shore ? `{
           float lap = texture2D(uNoise2, vWP.xz / 3.7 + uTime * 0.012).r;
           float wet = (1.0 - smoothstep(0.02, 0.05 + lap * 0.16, vWP.y)) * (1.0 - uIce.x);
-          wet = max(wet, uWetness * smoothstep(0.2, 0.9, vNormal.y * 0.5 + 0.5));
+          // Rain soaks in and leaves only some places shiny. If all of it shone, every bump would mirror the sky and look like frost.
+          float soaked = uWetness * smoothstep(0.2, 0.9, vNormal.y * 0.5 + 0.5);
+          roughnessFactor = mix(roughnessFactor, mix(0.22, 0.42, uWetness), wet * 0.85 * step(0.0, vWP.y));
+          roughnessFactor = mix(roughnessFactor, min(roughnessFactor, mix(0.72, 0.4, lap)), soaked);
+          wet = max(wet, soaked);
           diffuseColor.rgb *= mix(1.0, 0.52, wet);
-          roughnessFactor = mix(roughnessFactor, 0.22, wet * 0.85 * step(0.0, vWP.y));
         }` : ''}`)
       .replace('#include <opaque_fragment>', `
         ${o.translucency ? `{

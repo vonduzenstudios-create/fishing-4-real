@@ -159,14 +159,29 @@ void main() {
     S = vP + T * t;
     if (S.y > uIceBottom) { vec4 q = uVP * vec4(S, 1.0); uvR = q.xy / q.w * 0.5 + 0.5; ok = true; }
   }
-  if (!ok) for (int i = 0; i < 3; i++) {
-    vec4 q = uVP * vec4(vP + T * (d / down), 1.0);
-    vec2 u = q.xy / q.w * 0.5 + 0.5;
-    vec3 s = sceneAt(u);
-    if (s.y < vP.y + 0.03) { uvR = u; S = s; ok = true; d = clamp(vP.y - s.y, 0.0, 60.0); }
+  float known = 0.0;
+  if (!ok) {
+    // The height of the bed is known near the player, and looking there always converges. The picture does not: on a bed that
+    // slopes away, the straight line to a point just above it passes far over the next one.
+    for (int i = 0; i < 4; i++) {
+      vec2 b = vP.xz + T.xz * (d / down);
+      if (max(abs(b.x), abs(b.y)) > uFieldSize * 0.5) { known = 0.0; break; }
+      d = max(vP.y - textureLod(uField, b / uFieldSize + 0.5, 0.0).b, 0.0); known = inField;
+    }
+    float bedAt = d / down;
+    for (int i = 0; i < 3; i++) {
+      vec4 q = uVP * vec4(vP + T * (d / down), 1.0);
+      vec2 u = q.xy / q.w * 0.5 + 0.5;
+      vec3 s = sceneAt(u);
+      if (s.y < vP.y + 0.03) { uvR = u; S = s; ok = true; if (known < 0.5) d = clamp(vP.y - s.y, 0.0, 60.0); }
+      if (known > 0.5) break;
+    }
+    if (!ok) S = sceneAt(suv);
+    known *= bedAt;
   }
-  if (!ok) { S = sceneAt(suv); }
   float path = ok ? max(length(S - vP), 0.0) : min(length(S - vP), depth * 1.5 + 0.3);
+  // A stone or a fish may be nearer than the bed, but nothing is farther.
+  if (known > 0.0) path = ok ? min(path, known) : known;
   vec3 bed = textureLod(uRefr, eyeUv(uvR), 0.0).rgb * uRefrOn;
 
   vec3 sT = uAbs + uScat;
