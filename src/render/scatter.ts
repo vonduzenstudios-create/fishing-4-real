@@ -150,7 +150,7 @@ class Impostor {
           // Soft edges need multisampling, which the mirrored picture does not have. They would be holes there, so cut them hard.
           if (uPass > 0.5) cut = step(0.5, cut);
           if (cut < 0.02) discard;
-          c.rgb /= max(c.a, 0.01); // a hard edge can pass the cut with no cover at all
+          c.rgb /= max(c.a, 0.01); // on a hard edge the cut can pass where there is no cover at all, and 0/0 is a black blot in the water
           vec4 nm = mix(texture2D(uN, u0), texture2D(uN, u1), b);
           vec3 n = nm.xyz / max(nm.a, 0.01) * 2.0 - 1.0;
           float ca = cos(vA), sa = sin(vA);
