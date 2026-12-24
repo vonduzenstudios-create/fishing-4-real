@@ -105,7 +105,7 @@ function leather(fine: boolean, seed: number) {
 }
 /** Giant clam: two fluted shells, and between them the soft lips in blue, green or violet. */
 function clam(part: 'shell' | 'lips') {
-  const m = new Mesh(), N = 44, shell = C('#b8ad95'), lip = C('#ffffff'), dark = C('#1a1d22');
+  const m = new Mesh(), N = 44, shell = C('#7d6f58'), lip = C('#ffffff'), dark = C('#1a1d22');
   for (const s of [1, -1]) {
     let last = -1;
     for (let i = 0; i <= N; i++) {

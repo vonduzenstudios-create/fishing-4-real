@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { clamp, lerp, smoothstep } from '../../../core/math';
-import { LAYER_REFLECT, LAYER_REFRACT } from '../../../render/globals';
+import { G, LAYER_REFLECT, LAYER_REFRACT } from '../../../render/globals';
 import { mergeStatic } from '../../../render/merge';
 import { surface } from '../../../render/surface';
-import { ahead, HEADING, right } from './shape';
+import type { BuildContext } from '../../types';
+import { ahead, HEADING, right, toWorld } from './shape';
 
 /**
  * A reef boat of welded aluminium plate, as they are built in Queensland. It lies on a mooring in the lee of the island. In its
@@ -104,6 +105,8 @@ export function buildBoat() {
   box(0.62, 0.02, 2.34, 0.008, plate, STERN + 0.32, sheer(STERN) - 0.006, 0);
   // Ribs under the coaming.
   for (const s of [-1, 1]) for (let a = back + 0.4; a < STEP; a += 0.62) box(0.05, 0.6, 0.05, 0.006, plate, a, SOLE + 0.32, s * (halfBeam(a) - RIM - 0.012));
+  // The stem: one bar that closes the plates at the bow.
+  box(0.05, sheer(BOW) - DECK + 0.1, 0.07, 0.01, plate, BOW - 0.045, (sheer(BOW) + DECK - 0.1) / 2, 0);
   // Rub rail.
   for (const s of [-1, 1]) { const p: THREE.Vector3[] = []; for (let i = 0; i <= 26; i++) { const a = lerp(STERN, BOW - 0.004, 1 - (1 - i / 26) ** 1.5); p.push(V(a, sheer(a) - 0.05, s * (halfBeam(a) + 0.008))); } pipe(p, 0.024, rubber, 70); }
 
@@ -174,3 +177,21 @@ export function buildBoat() {
 }
 /** Where the mooring rope leaves the bow. */
 export const BOW_ROLLER = { a: BOW + 0.17, y: sheer(BOW) + 0.07 };
+
+/** A lantern on the bow deck, for the night. */
+export async function buildLantern(ctx: BuildContext) {
+  const lantern = (await ctx.loadModel('lantern')).clone(true), [x, z] = toWorld(0.72, -0.58);
+  lantern.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const k = (m.material as THREE.MeshStandardMaterial).clone();
+    if (k.transparent) { k.opacity = 0.25; k.roughness = 0.05; k.depthWrite = false; }
+    m.material = surface(k, { shore: false, key: 'lantern' }); m.castShadow = !k.transparent; m.layers.enable(LAYER_REFLECT);
+  });
+  lantern.position.set(x, DECK, z); lantern.rotation.y = 0.7;
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 10).scale(0.8, 1.7, 0.8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1.1) }));
+  flame.position.set(x, DECK + 0.115, z);
+  ctx.lamp(x, DECK + 0.13, z);
+  ctx.onUpdate(() => { flame.visible = G.uLampColor.value.r > 0; });
+  ctx.scene.add(lantern, flame);
+}

@@ -1,6 +1,6 @@
 import type { LocationDef } from '../../types';
 import { fbm2, smoothstep } from '../../../core/math';
-import { boatFloor, buildBoat } from './boat';
+import { boatFloor, buildBoat, buildLantern } from './boat';
 import { buildCorals } from './corals';
 import { buildLagoon } from './lagoon';
 import { buildLife } from './life';
@@ -37,7 +37,7 @@ const greatBarrierReef: LocationDef = {
   },
   scatter: [],
   fish: [
-    { species: 'stripey-snapper', count: 26 },
+    { species: 'stripey-snapper', count: 32 },
     { species: 'coral-trout', count: 16 },
     { species: 'spangled-emperor', count: 14 },
     { species: 'bluefin-trevally', count: 10 },
@@ -53,7 +53,7 @@ const greatBarrierReef: LocationDef = {
   ambience: { birds: 0, insects: 0, river: 0.14, wind: 0.4, calls: { 'crested-tern': 1.6 } },
   async build(ctx) {
     ctx.scene.add(buildBoat());
-    await buildLagoon(ctx);
+    await Promise.all([buildLagoon(ctx), buildLantern(ctx)]);
     buildCorals(ctx);
     buildLife(ctx);
   },

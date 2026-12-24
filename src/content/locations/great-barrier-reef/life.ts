@@ -24,11 +24,11 @@ function blade(corners: [number, number, number][]) {
   return g;
 }
 
-/** A reef fish of 90 triangles, one metre long. `deep` is the height of the body, `fork` the depth of the tail. */
+/** A reef fish of about 200 triangles, one metre long. `deep` is the height of the body, `fork` the depth of the tail. */
 function smallFish(deep: number, fork: number, color: Paint) {
-  const body = new THREE.SphereGeometry(0.5, 10, 7).rotateZ(Math.PI / 2), p = body.attributes.position;
+  const body = new THREE.SphereGeometry(0.5, 8, 13).rotateZ(Math.PI / 2), p = body.attributes.position;
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), t = 0.5 - x, k = Math.sin(Math.PI * clamp(t * 0.93 + 0.04) ** 0.72) ** 0.85 / Math.max(2 * Math.sqrt(Math.max(0.25 - x * x, 0)), 0.12);
+    const x = p.getX(i), t = 0.5 - x, k = Math.sin(Math.PI * clamp(t * 0.93 + 0.04) ** 0.72) ** 0.85 * lerp(0.42, 1, smoothstep(0, 0.2, t)) / Math.max(2 * Math.sqrt(Math.max(0.25 - x * x, 0)), 0.12);
     p.setXYZ(i, 0.5 - t * 0.8, p.getY(i) * deep * k, p.getZ(i) * deep * k * 0.38);
   }
   body.computeVertexNormals();
@@ -104,17 +104,19 @@ export function buildLife(ctx: BuildContext) {
       first += count[k];
     });
   };
-  school(smallFish(0.42, 1, (_x, y) => (y > 0.1 ? '#4fb8a0' : y < -0.08 ? '#c4ecd8' : '#7fd8c0')), 'chromis', 0.095, [
-    { n: 70, spread: [1.3, 0.6], at: [9.4, 4.4], level: 0.45 }, { n: 50, spread: [1.1, 0.6], at: [7.2, -5.2], level: 0.5 }, { n: 60, spread: [1.9, 0.6], at: [16.6, -2.4], level: 0.4 }, { n: 40, spread: [1.4, 0.6], at: [2, 11.4], level: 0.45 }]);
-  school(smallFish(0.34, 1, (x, y) => (x > 0.3 && y > 0 ? '#b45ad0' : y < -0.08 ? '#ffc08a' : '#f2762a')), 'anthias', 0.1, [
-    { n: 40, spread: [1, 0.7], at: [10.6, 3.2], level: 0.35 }, { n: 34, spread: [1.2, 0.6], at: [15.4, 12.6], level: 0.4 }, { n: 34, spread: [1.2, 0.6], at: [15.6, -3.4], level: 0.4 }]);
-  school(smallFish(0.5, 0.6, (x, y) => (x < -0.27 ? '#8f978f' : [0.27, 0.13, 0, -0.12, -0.23].some((b) => Math.abs(x - b) < 0.034) ? '#15171b' : y > 0.13 ? '#d8c94a' : '#d9dfd8')), 'sergeant', 0.15, [
-    { n: 16, spread: [1.3, 0.5], at: [0.8, -2.5], level: 2.6, roam: [1.6, 0.5, 0.13] }, { n: 12, spread: [1.2, 0.5], at: [-2.4, 2.4], level: 2.5, roam: [1.5, 0.4, 0.11] }, { n: 12, spread: [1.4, 0.4], at: [10, 5.6], level: 0.4 }]);
-  school(smallFish(0.3, 1, (x, y) => (x < -0.24 || (y > 0.055 && x < 0.2) ? '#f0d02a' : y < -0.09 ? '#dfe8ee' : '#3f86e0')), 'fusilier', 0.23, [{ n: 56, spread: [2.6, 1], at: [9, -1], level: 1.5, roam: [13, 12, 0.085], lively: 0.35 }]);
-  school(smallFish(0.36, 0.2, (x, y) => (y < -0.1 ? '#e88fa0' : x > 0.33 ? '#e0a24a' : Math.sin(x * 60) > 0.35 ? '#2f8fa8' : '#3fc4b0')), 'parrot', 0.42, [{ n: 5, spread: [1.8, 0.2], at: [15, 4], level: 0.35, roam: [5, 7, 0.05], lively: 0.6 }]);
-  school(smallFish(0.56, 0.4, (x, y) => (x < -0.27 ? '#f5d326' : x < 0.2 && y > 0.03 && y < 0.15 ? '#0d1030' : '#2456d8')), 'tang', 0.2, [{ n: 9, spread: [1.4, 0.4], at: [8.6, 5.6], level: 0.35, roam: [1.6, 1.8, 0.09] }, { n: 8, spread: [1.4, 0.4], at: [17, -1.4], level: 0.35, roam: [1.6, 1.8, 0.08] }]);
-  school(smallFish(0.72, 0, (x) => (Math.abs(x - 0.28) < 0.04 ? '#17171a' : x < -0.3 ? '#f4f0dc' : '#ffd83a')), 'butterfly', 0.15, [{ n: 4, spread: [0.6, 0.2], at: [8.8, 3.4], level: 0.3, roam: [1.2, 1, 0.1] }, { n: 4, spread: [0.6, 0.2], at: [7.6, -4.4], level: 0.3, roam: [0.9, 1, 0.09] }]);
-  school(smallFish(0.46, 0, (x) => ([0.24, 0.0, -0.24].some((b) => Math.abs(x - b) < 0.045) ? '#ffffff' : '#ff6a14')), 'clown', 0.085, ANEMONES.map((at) => ({ n: 4, spread: [0.2, 0.1] as [number, number], at, level: 0.24, lively: 1.6 })));
+  school(smallFish(0.42, 1, (_x, y) => (y > 0.1 ? '#4a9fb0' : y < -0.08 ? '#e6fbf0' : '#9fe6d8')), 'chromis', 0.15, [
+    { n: 80, spread: [1.2, 0.7], at: [7.3, 3.3], level: 1.7 }, { n: 60, spread: [1.0, 0.7], at: [6.2, -3.9], level: 1.6 }, { n: 60, spread: [1.9, 0.6], at: [16.6, -2.4], level: 0.95 }, { n: 40, spread: [1.4, 0.6], at: [2, 11.4], level: 1.0 }]);
+  school(smallFish(0.34, 1, (x, y) => (x > 0.3 && y > 0 ? '#b45ad0' : y < -0.08 ? '#ffc08a' : '#f2762a')), 'anthias', 0.15, [
+    { n: 44, spread: [0.9, 0.6], at: [8.6, 2.0], level: 1.5 }, { n: 34, spread: [1.2, 0.6], at: [15.4, 12.6], level: 0.95 }, { n: 34, spread: [1.2, 0.6], at: [15.6, -3.4], level: 0.95 }]);
+  school(smallFish(0.5, 0.6, (x, y) => (x < -0.27 ? '#8f978f' : [0.27, 0.13, 0, -0.12, -0.23].some((b) => Math.abs(x - b) < 0.034) ? '#15171b' : y > 0.13 ? '#d8c94a' : '#d9dfd8')), 'sergeant', 0.19, [
+    { n: 26, spread: [1.3, 0.5], at: [4.7, 1.2], level: 2.6, roam: [0.7, 1.6, 0.13] }, { n: 16, spread: [1.3, 0.5], at: [0.8, -2.7], level: 2.6, roam: [1.6, 0.5, 0.13] }, { n: 12, spread: [1.2, 0.5], at: [-2.4, 2.4], level: 2.5, roam: [1.5, 0.4, 0.11] }, { n: 12, spread: [1.4, 0.4], at: [10, 5.6], level: 0.95 }]);
+  school(smallFish(0.3, 1, (x, y) => (x < -0.24 || (y > 0.055 && x < 0.2) ? '#f0d02a' : y < -0.09 ? '#dfe8ee' : '#3f86e0')), 'fusilier', 0.31, [{ n: 56, spread: [2.6, 1], at: [9, 0], level: 1.7, roam: [4.5, 10, 0.075], lively: 0.35 }]);
+  // Batfish hang around every moored boat and wait for scraps.
+  school(smallFish(0.92, 0, (x, y) => (Math.abs(x - 0.33) < 0.035 || Math.abs(x - 0.14) < 0.04 ? '#2b2a28' : x < -0.27 || y < -0.36 ? '#c9b25c' : '#cfd2cc')), 'batfish', 0.42, [{ n: 7, spread: [1, 0.6], at: [5.4, -1.6], level: 1.9, roam: [1, 1.8, 0.07], lively: 0.5 }]);
+  school(smallFish(0.36, 0.2, (x, y) => (y < -0.1 ? '#e88fa0' : x > 0.33 ? '#e0a24a' : Math.sin(x * 60) > 0.35 ? '#2f8fa8' : '#3fc4b0')), 'parrot', 0.42, [{ n: 5, spread: [1.8, 0.2], at: [15, 4], level: 0.9, roam: [5, 7, 0.05], lively: 0.6 }]);
+  school(smallFish(0.56, 0.4, (x, y) => (x < -0.27 ? '#f5d326' : x < 0.2 && y > 0.03 && y < 0.15 ? '#0d1030' : '#2456d8')), 'tang', 0.27, [{ n: 9, spread: [1.4, 0.4], at: [8.6, 5.6], level: 0.9, roam: [1.6, 1.8, 0.09] }, { n: 8, spread: [1.4, 0.4], at: [17, -1.4], level: 0.9, roam: [1.6, 1.8, 0.08] }]);
+  school(smallFish(0.72, 0, (x) => (Math.abs(x - 0.28) < 0.04 ? '#17171a' : x < -0.3 ? '#f4f0dc' : '#ffd83a')), 'butterfly', 0.2, [{ n: 4, spread: [0.6, 0.2], at: [8.8, 3.4], level: 0.85, roam: [1.2, 1, 0.1] }, { n: 4, spread: [0.6, 0.2], at: [7.6, -4.4], level: 0.85, roam: [0.9, 1, 0.09] }]);
+  school(smallFish(0.46, 0, (x) => ([0.24, 0.0, -0.24].some((b) => Math.abs(x - b) < 0.045) ? '#ffffff' : '#ff6a14')), 'clown', 0.11, ANEMONES.map((at) => ({ n: 4, spread: [0.2, 0.1] as [number, number], at, level: 0.24, lively: 1.6 })));
   const place = (s: School, k: number, t: number, out: THREE.Vector3) => {
     const [a, b, c, ph, own] = s.places[k], [f, rt] = s.middle(t - 0.4 * own), q = s.lively, w = 0.45 * own;
     const [x, z] = toWorld(f + (a + 0.28 * q * Math.sin(t * w + ph) + 0.1 * q * Math.sin(t * w * 2.7 + ph * 3)) * s.spread[0], rt + (c + 0.28 * q * Math.sin(t * w * 1.17 + ph * 2) + 0.1 * q * Math.sin(t * w * 2.3 + ph)) * s.spread[0]);
