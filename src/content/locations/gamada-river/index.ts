@@ -1,0 +1,102 @@
+import { clamp, smoothstep } from '../../../core/math';
+import type { LocationDef, ScatterDef } from '../../types';
+import { addBath } from './bath';
+import { addBridge } from './bridge';
+import { addCascade } from './cascade';
+import { addLeaves } from './leaves';
+import { addShrine } from './shrine';
+import { BATH_AT, BRIDGE, FALL, SHRINE, across, along, bank, clump, flow, height, place } from './valley';
+
+/** The rock of this valley is pale grey, without the warm brown of the scanned stones. */
+const GRANITE = 'diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.34, 0.5, 0.16))), diffuseColor.rgb, 0.35) * vec3(1.08, 1.12, 1.17);';
+
+const from = (at: readonly [number, number], x: number, z: number) => Math.hypot(x - at[0], z - at[1]);
+const SHRINE_AT = place(SHRINE.s, SHRINE.n);
+/** Trees and bushes stay off the bath, the shrine and the bridge. */
+const clear = (x: number, z: number) => smoothstep(4.2, 6.2, from(BATH_AT, x, z)) * smoothstep(3.2, 5, from(SHRINE_AT, x, z)) * (Math.abs(along(x, z) - BRIDGE.s) < 3.5 ? 0 : 1);
+/** Keeps the view up the valley to the snow open. */
+const sight = (x: number, z: number) => { const s = along(x, z), n = across(x, z) - 4; return s > -20 ? 1 : smoothstep(0.1, 0.16, Math.abs(n) / -s); };
+
+function wood(x: number, z: number, start = 2) {
+  const { turf } = bank(x, z);
+  return smoothstep(start, start + 5, turf + 5 * (clump(x, z, 9) - 0.5)) * clear(x, z) * sight(x, z);
+}
+/** Maples stand in the light along the water. */
+const riverside = (x: number, z: number) => { const { turf } = bank(x, z); return smoothstep(0.8, 2.2, turf) * (1 - 0.8 * smoothstep(9, 24, turf)) * clear(x, z) * sight(x, z); };
+
+const gamada: LocationDef = {
+  id: 'gamada-river',
+  name: 'Gamada River',
+  region: 'Gifu, Japan',
+  blurb: 'A mountain stream in the hot spring valley below the Hotaka peaks, in the last week of October. Cast between the boulders for yamame and iwana while the maples let go of their leaves.',
+  order: 6,
+  lat: 36.2504, lon: 137.5447, altitude: 888,
+  dayOfYear: 299, startHour: 9.6, unlockLevel: 2,
+  spawn: { x: 1.2, z: -0.6, heading: 22 },
+  height, flow,
+  backdrop: { blend: [120, 290], minHeight: 1.5 },
+  water: {
+    absorption: [0.33, 0.06, 0.07], scattering: [0.006, 0.02, 0.022], foam: 0.85,
+    calmChop: 0.012, windExposure: 0.22,
+  },
+  waterTemp: 11,
+  ground: {
+    layers: [
+      { set: 'river-stones', scale: 2.1, tint: [0.92, 0.95, 1] },
+      { set: 'gravel-sand', scale: 2.2, tint: [0.95, 0.97, 1] },
+      { set: 'moss-floor', scale: 2.6, tint: [0.62, 0.66, 0.5] },
+      { set: 'autumn-leaves', scale: 1.7, tint: [0.95, 0.72, 0.52] },
+      { set: 'cliff-rock', scale: 4, tint: [0.85, 0.88, 0.92] },
+    ],
+    weights(x, z, h, slope) {
+      const { turf, edge, s } = bank(x, z), patch = clump(x, z, 2.7);
+      const land = smoothstep(-0.6, 1.4, turf + 2.6 * (patch - 0.5));
+      const sand = (1 - land) * clamp(0.7 * smoothstep(0.55, 0.78, patch) + 0.4 * smoothstep(-0.8, -1.8, h));
+      const leaves = land * smoothstep(0.42, 0.62, clump(x, z, 5.5, 4) + 0.35 * smoothstep(3, 9, turf));
+      const step = smoothstep(3.4, 2, Math.abs(s - FALL + 1.5)) * smoothstep(1.5, -0.5, edge);
+      const rock = Math.max(smoothstep(0.8, 1.2, slope) * (edge > 0 ? 1 : 0), step);
+      return [sand * (1 - rock), Math.max(0, land - leaves) * (1 - rock), leaves * (1 - rock), rock];
+    },
+  },
+  scatter: [
+    { model: 'momiji-red', kind: 'tree', spacing: 5.2, radius: [6, 130], density: (x, z) => riverside(x, z) * (0.2 + 0.8 * smoothstep(0.45, 0.7, clump(x, z, 17, 1))) * 0.75, scale: [0.85, 1.6], sink: 0.1 },
+    { model: 'momiji-orange', kind: 'tree', spacing: 5.4, radius: [6, 150], density: (x, z) => riverside(x, z) * 0.62 + wood(x, z, 5) * 0.12, scale: [0.85, 1.7], sink: 0.1 },
+    { model: 'katsura-gold', kind: 'tree', spacing: 6.6, radius: [10, 260], density: (x, z) => wood(x, z, 5) * (0.25 + 0.6 * smoothstep(0.35, 0.65, clump(x, z, 30, 2))), scale: [0.8, 1.35], sink: 0.15 },
+    { model: 'momiji-orange', kind: 'tree', spacing: 8.5, radius: [150, 480], density: (x, z, h) => (h > 1.4 ? 0.5 : 0) * sight(x, z), scale: [1.3, 2.2], sink: 0.2 },
+    { model: 'katsura-gold', kind: 'tree', spacing: 10, radius: [260, 620], density: (x, z, h) => (h > 1.4 ? 0.55 : 0) * sight(x, z), scale: [0.8, 1.3], sink: 0.2 },
+    { model: 'spruce-b', kind: 'tree', spacing: 7.5, radius: [14, 240], density: (x, z) => wood(x, z, 9) * 0.75 * smoothstep(0.5, 0.72, clump(x, z, 24, 6)), scale: [0.7, 1.35], sink: 0.15 },
+    { model: 'spruce-b', kind: 'tree', spacing: 11, radius: [240, 700], density: (x, z, h) => (h > 1.4 ? 0.55 * smoothstep(0.4, 0.6, clump(x, z, 70, 6)) : 0) * sight(x, z), scale: [0.8, 1.3], sink: 0.3 },
+    ...(['boulder', 'boulder-b', 'boulder-c'] as const).map((model, i): ScatterDef => ({
+      model, kind: 'stone', spacing: 3.4, radius: [2.6, 110], far: 90, align: 0.4, sink: 0.22, scale: i === 1 ? [0.16, 0.75] : [0.22, 1.25],
+      density: (x, z) => { const { edge, turf, s } = bank(x, z); return turf < 1.2 && edge > -9 ? (0.05 + 0.4 * smoothstep(0.45, 0.8, clump(x, z, 6, i * 7))) * (edge < -2.5 && s > -30 && s < 22 ? 0.12 : 1) * clear(x, z) : 0; },
+      fragment: GRANITE,
+    })),
+    ...(['mossy-rock-a', 'mossy-rock-b', 'mossy-rock-c'] as const).map((model, i): ScatterDef => ({
+      model, kind: 'stone', spacing: 5.5, radius: [5, 80], far: 80, align: 0.5, sink: 0.3, scale: [0.25, 0.95],
+      density: (x, z) => { const { turf } = bank(x, z); return turf > -0.4 ? (0.12 + 0.3 * smoothstep(0.5, 0.8, clump(x, z, 8, i * 5))) * (1 - 0.6 * smoothstep(6, 20, turf)) * clear(x, z) : 0; },
+    })),
+    { model: 'stones', kind: 'stone', spacing: 0.8, radius: [1, 26], density: (x, z) => { const { edge, turf } = bank(x, z); return turf < 0.6 && edge > -6 ? 0.36 : 0; }, scale: [0.8, 4], sink: 0.012, align: 1, far: 24, fragment: GRANITE },
+    { model: 'fallen-log', kind: 'stone', spacing: 26, radius: [9, 70], density: (x, z) => wood(x, z, 1) * 0.6, scale: [0.7, 1.1], sink: 0.12, align: 0.9, far: 70 },
+    { model: 'leaf-litter', kind: 'plant', spacing: 1.35, radius: [0.8, 34], density: (x, z) => { const { edge } = bank(x, z); return edge > 0.4 ? 0.35 + 0.4 * smoothstep(0.35, 0.6, clump(x, z, 4, 8)) : 0; }, scale: [0.8, 1.3], align: 1, sink: -0.004, far: 24 },
+    { model: 'sasa', kind: 'plant', spacing: 0.62, radius: [3, 60], density: (x, z) => smoothstep(0.6, 2.2, bank(x, z).turf) * smoothstep(0.42, 0.6, clump(x, z, 7, 3)) * smoothstep(2.6, 3.6, from(BATH_AT, x, z)) * smoothstep(2, 3, from(SHRINE_AT, x, z)) * 0.8, scale: [0.8, 1.5], align: 0.3, far: 30 },
+    { model: 'susuki', kind: 'plant', spacing: 1.5, radius: [3.5, 90], density: (x, z) => { const { turf, side } = bank(x, z); return smoothstep(-1.6, 0, turf) * (1 - smoothstep(1.5, 4, turf)) * smoothstep(0.45, 0.65, clump(x, z, 8, 9)) * (side < 0 ? 0.8 : 0.5) * clear(x, z); }, scale: [0.75, 1.25], align: 0.2, far: 60 },
+    { model: '@meadow', kind: 'plant', spacing: 0.42, radius: [2, 40], density: (x, z) => smoothstep(-0.4, 1, bank(x, z).turf) * 0.5 * smoothstep(0.45, 0.65, clump(x, z, 2.3)), scale: [0.5, 1.1], align: 0.5, far: 30, tint: [1.2, 1, 0.75] },
+    { model: 'fern', kind: 'plant', spacing: 1.7, radius: [4, 50], density: (x, z) => smoothstep(1, 3, bank(x, z).turf) * 0.4 * (1 - smoothstep(0.4, 0.55, clump(x, z, 7, 3))), scale: [0.6, 1.2], align: 0.4, far: 30, tint: [1.25, 1.05, 0.7] },
+  ],
+  fish: [
+    { species: 'yamame', count: 22 },
+    { species: 'iwana', count: 16 },
+    { species: 'rainbow-trout', count: 6 },
+    { species: 'ugui', count: 12 },
+    { species: 'kajika', count: 8 },
+  ],
+  weather: { fair: 5, clear: 3, overcast: 2, shigure: 1.5, 'river-mist': 1.5 },
+  ambience: { birds: 0.35, insects: 0, river: 0.9, wind: 0.3, calls: { 'sika-deer': 0.5, 'brown-dipper': 1.2 } },
+  async build(ctx) {
+    addCascade(ctx);
+    addShrine(ctx);
+    addBridge(ctx);
+    await Promise.all([addBath(ctx), addLeaves(ctx)]);
+  },
+};
+export default gamada;

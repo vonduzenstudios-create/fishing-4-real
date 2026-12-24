@@ -23,3 +23,10 @@
 - `locations/*/height.bin`: Tilezen terrain tiles, https://registry.opendata.aws/terrain-tiles/ (sources: https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
 - Barlow typeface: Jeremy Tribby, SIL Open Font License, https://github.com/jpt/barlow
+- `textures/autumn-leaves`: https://polyhaven.com/a/leaves_forest_ground
+- `textures/moss-floor`: https://polyhaven.com/a/forest_leaves_02
+- `models/mossy-rock-a.glb`: https://polyhaven.com/a/rock_moss_set_01
+- `models/mossy-rock-b.glb`: https://polyhaven.com/a/rock_moss_set_01
+- `models/mossy-rock-c.glb`: https://polyhaven.com/a/rock_moss_set_02
+- `models/wooden-bucket.glb`: https://polyhaven.com/a/wooden_bucket_01
+- `models/fallen-log.glb`: https://polyhaven.com/a/dead_tree_trunk_02
