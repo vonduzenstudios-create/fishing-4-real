@@ -29,6 +29,9 @@
      houses, jetties and boats from planks (`lofoten/kit.ts`) and how to place kelp.
      `ctx.lamp(x, y, z)` places the one lantern that lights up at night. `chelatna-ice/camp.ts` is an example.
    - `ice`, optional: a frozen lake. See below.
+   - For a warm coast: `tools/build_keys.mjs` grows the mangroves and coconut palms and paints seagrass and pale coral sand.
+     Ground under water is drawn at half its brightness, because it is wet, so give a white seabed a `tint` near 1.
+     `florida-keys/shape.ts` shows how to lay out low islands on the open sea without a `backdrop`.
 4. **Look at it.** Take pictures at dawn, noon, dusk and in rain, along the water, down into it, and back at the shore:
    `node tools/shot.mjs shots/dawn.jpg --at <id> --js "g.env.hour = 6.3; look(338, -3)"`
    Compare with photographs of the real place.
