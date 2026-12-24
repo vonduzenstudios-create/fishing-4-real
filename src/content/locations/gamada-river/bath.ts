@@ -10,7 +10,7 @@ import { BATH, BATH_AT } from './valley';
 export async function addBath({ scene, rng, ground, loadModel }: BuildContext) {
   const [cx, cz] = BATH_AT, y = BATH.water;
   // Rocks around the rim, taken from the models that lie along the river.
-  const models = await Promise.all(['boulder', 'boulder-c', 'mossy-rock-c'].map(loadModel)), ring = 15;
+  const models = await Promise.all(['gamada-rock-a', 'gamada-rock-c', 'mossy-rock-c'].map(loadModel)), ring = 15;
   const lists = models.map(() => [] as THREE.Matrix4[]);
   for (let i = 0; i < ring; i++) {
     const a = (i / ring) * 6.283 + (rng() - 0.5) * 0.14, r = BATH.radius + 0.24 + rng() * 0.14, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, s = (0.44 + rng() * 0.2) * [1.5, 0.75, 0.8][i % 3];

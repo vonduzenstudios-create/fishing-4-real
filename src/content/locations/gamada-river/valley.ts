@@ -55,11 +55,13 @@ export function height(x: number, z: number) {
   const { s, w, off, t } = river(x, z);
   const rough = fbm2(x * 0.5, z * 0.5, 4), edge = Math.abs(off) - w, top = level(s);
   let h: number;
+  // Small spits and bays in the gravel, so that the water's edge is no straight line.
+  const spit = off < 0 ? (0.17 * noise2(x * 0.42 + 5, z * 0.42) - 0.06) * smoothstep(3.2, 0.4, Math.abs(edge)) * smoothstep(FALL + 2, FALL + 6, s) : 0;
   if (edge < 0) {
     const u = clamp((t + 1) / 2);
     // Shelving stones on the near side, and the deep run under the far bank.
     const profile = Math.pow(Math.sin(Math.PI * Math.pow(u, 1.5)), 1.1);
-    h = top - deepest(s) * profile - 0.05 * smoothstep(0, -1, edge) + rough * 0.42 * smoothstep(0, -2.5, edge);
+    h = top - deepest(s) * profile - 0.05 * smoothstep(0, -1, edge) + rough * 0.42 * smoothstep(0, -2.5, edge) + spit;
     // Rock steps: a sill across the river with openings for the water.
     for (const [at, y] of [[FALL - 1.5, RISE[0]], [UPPER_FALL - 1.5, RISE[0] + RISE[1] + 0.02 * 25]] as const) {
       const d = Math.abs(s - at + 0.5 * Math.sin(off * 1.3));
@@ -74,7 +76,7 @@ export function height(x: number, z: number) {
   const wild = fbm2(x * 0.03 + 7, z * 0.03, 5) * 4 * smoothstep(8, 50, edge) + rough * 0.4 * smoothstep(0, 4, edge);
   if (off < 0) {
     const b = bar(s);
-    h = top + 0.075 * Math.min(edge, b + 1) + 0.95 * smoothstep(b - 1, b + 2.6, edge + 3 * fbm2(x * 0.16, z * 0.16, 2)) + 0.05 * Math.max(edge - 9, 0) + 42 * smoothstep(26, 150, edge) + wild;
+    h = top + 0.075 * Math.min(edge, b + 1) + 0.95 * smoothstep(b - 1, b + 2.6, edge + 3 * fbm2(x * 0.16, z * 0.16, 2)) + 0.05 * Math.max(edge - 9, 0) + 42 * smoothstep(26, 150, edge) + wild + spit;
   } else {
     h = top + 0.3 * Math.min(edge, 1.2) + 1.7 * smoothstep(0.2, 3.4, edge + 5 * fbm2(x * 0.17, z * 0.17, 3)) * (1 - 0.6 * smoothstep(-40, -80, s)) + 0.045 * Math.max(edge - 5, 0) + 16 * smoothstep(60, 170, edge) + wild;
   }
