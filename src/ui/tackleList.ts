@@ -2,7 +2,7 @@ import type { Game } from '../game';
 import { tackle } from '../content/registry';
 import type { TackleDef } from '../content/types';
 import { adviceFor } from '../progression/advice';
-import { packOf } from '../progression/profile';
+import { packOf, suits } from '../progression/profile';
 import { spoolRoom, terminalOf } from '../sim/rig';
 import type { Loadout } from '../sim/types';
 
@@ -32,9 +32,8 @@ export const current = (game: Game, slot: Slot) => { const id = slot === 'net' ?
 export const slotUsable = (game: Game, slot: Slot) => (slot !== 'bait' && slot !== 'hook') || isBaited(game);
 
 export function itemsFor(game: Game, slot: Slot, group = 0) {
-  const types = SLOTS.find((s) => s.slot === slot)!.types, p = game.progress, ice = p.onIce && [...tackle.values()].some((t) => t.type === 'rod' && t.ice);
-  const fits = (t: TackleDef) => (t.type === 'rod' ? !!t.ice === ice : t.type === 'lure' ? (ice ? !!t.ice || (t.sink > 0 && t.mass <= 0.03 && t.look !== 'spinner') : !t.ice) : t.type === 'floatRig' ? !ice || t.mass <= 0.02 : true);
-  return [...tackle.values()].filter((t) => types.includes(t.type) && fits(t) && (slot !== 'terminal' || GROUPS[group][1](t)))
+  const types = SLOTS.find((s) => s.slot === slot)!.types, p = game.progress, ice = p.onIce;
+  return [...tackle.values()].filter((t) => types.includes(t.type) && suits(t, ice) && (slot !== 'terminal' || GROUPS[group][1](t)))
     .sort((a, b) => Number(p.owns(b.id)) - Number(p.owns(a.id)) || a.unlockLevel - b.unlockLevel || a.price - b.price);
 }
 
@@ -45,7 +44,7 @@ export function facts(game: Game, t: TackleDef): Fact[] {
   const than = (a: number, b: number | undefined): Fact['trend'] => (b === undefined || now?.id === t.id || Math.abs(a - b) < 0.02 * Math.max(a, b) ? undefined : a > b ? 1 : -1);
   const f = (text: string, trend?: Fact['trend']): Fact => ({ text, trend });
   switch (t.type) {
-    case 'rod': { const o = now?.type === 'rod' ? now : undefined; return [f(`breaks at ${kilo(t.maxLoad)}`, than(t.maxLoad, o?.maxLoad)), f(`casts ${t.castWeight[0]} to ${t.castWeight[1]} g`), f(t.action < 2 ? 'bends to the grip' : t.action < 3 ? 'bends halfway' : 'bends at the tip'), ...(t.use ? [f(t.use)] : [])]; }
+    case 'rod': { const o = now?.type === 'rod' ? now : undefined; return [f(`breaks at ${kilo(t.maxLoad)}`, than(t.maxLoad, o?.maxLoad)), f(`${t.ice ? 'lures of' : 'casts'} ${t.castWeight[0]} to ${t.castWeight[1]} g`), f(t.action < 2 ? 'bends to the grip' : t.action < 3 ? 'bends halfway' : 'bends at the tip'), ...(t.use ? [f(t.use)] : [])]; }
     case 'reel': { const o = now?.type === 'reel' ? now : undefined, line = tackle.get(l.line); return [f(`brakes ${kilo(t.maxDrag)}`, than(t.maxDrag, o?.maxDrag)), f(`${t.retrieve.toFixed(2)} m per turn`, than(t.retrieve, o?.retrieve)), ...(line?.type === 'line' ? [f(`${Math.round(spoolRoom(t, line))} m of your line`, than(spoolRoom(t, line), o && spoolRoom(o, line)))] : [])]; }
     case 'line': { const o = now?.type === 'line' ? now : undefined; return [f(`holds ${kilo(t.strength)}`, than(t.strength, o?.strength)), f(seen(t.visibility)), f(t.stretch > 0.2 ? 'stretches' : t.stretch > 0.1 ? 'stretches a little' : 'no stretch'), ...(t.metres ? [f(`${t.metres} m`)] : [])]; }
     case 'leader': return [f(`holds ${kilo(t.strength)}`), f(seen(t.visibility)), ...(t.wire ? [f('stops teeth')] : [])];
