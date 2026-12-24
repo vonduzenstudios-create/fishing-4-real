@@ -81,7 +81,7 @@ export class Game {
     this.sky = new Sky(r, q);
     this.water = new Water(r, q, noise);
     this.post = new Post(r, q);
-    this.player = new Player(this.camera, (x, z) => this.ground(x, z));
+    this.player = new Player(this.camera, (x, z) => this.location.floor?.(x, z) ?? this.ground(x, z));
     this.desktop = new DesktopControls(this.player, canvas, () => this.onHelp());
     this.xr = new XRControls(r, this.player);
     this.drops = new SplashDrops((x, z, s) => this.water.ripples.add(x, z, 0.05, -s * 0.6));
@@ -182,7 +182,7 @@ export class Game {
     this.scene.environment = this.sky.environment.value;
     const t = s.tether, p = this.player.rig.position;
     // Wading makes rings.
-    if (this.ground(p.x, p.z) < -0.03 && p.distanceTo(this.wade) > 0.22) { this.wade.copy(p); this.water.ripples.add(p.x, p.z, 0.16, -0.018); }
+    if (p.y < -0.03 && p.distanceTo(this.wade) > 0.22) { this.wade.copy(p); this.water.ripples.add(p.x, p.z, 0.16, -0.018); }
     if (s.phase === 'fishing' && t.inWater && t.pos.y > -0.12 && t.reeling > 0) this.water.ripples.add(t.pos.x, t.pos.z, 0.07, 0.006);
     if (s.hooked && t.pos.y > -0.3 && t.pos.y < 0.05) this.water.ripples.add(t.pos.x, t.pos.z, 0.14, 0.02 * s.hooked.effort);
     this.rise -= dt;

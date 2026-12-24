@@ -13,6 +13,8 @@
    Check that the texture's real size matches `scale`. Grass is built in code: `@meadow`, `@sedge`. Add kinds in `render/grass.ts`.
 3. **The place.** Copy `src/content/locations/bow-river/index.ts` to a new folder. The important functions:
    - `height(x, z)`: the bed below 0, the land above. It must be smooth and fast, because it runs millions of times.
+   - `floor(x, z)`, optional: where the angler stands on a jetty, a boat or the like. Return null to stand on the ground.
+     Steps higher than about 0.4 m cannot be climbed.
    - `flow(x, z)`: the current in m/s. Return `[0, 0]` for a lake.
    - `water`: absorption and scattering per metre give the colour. Clear alpine `[0.36, 0.055, 0.075]` with little
      scattering. Silty rivers scatter about `[0.5, 0.35, 0.15]`. Sea water absorbs about `[0.35, 0.05, 0.03]`.
