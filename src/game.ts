@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EventBus } from './core/events';
 import { Environment } from './core/environment';
-import { clamp, damp, rng } from './core/math';
+import { clamp, damp, rng, smoothstep } from './core/math';
 import { AutoScale, type Quality } from './core/quality';
 import { locations, species } from './content/registry';
 import type { LocationDef } from './content/types';
@@ -14,6 +14,8 @@ import { loadModel } from './render/assets';
 import { Field } from './render/field';
 import { FishModel } from './render/fishModel';
 import { G } from './render/globals';
+import { IceKit } from './render/iceKit';
+import { IceSheet } from './sim/ice';
 import { FIST, Hand, RELAXED } from './render/hands';
 import { bakeNoise2D } from './render/noise';
 import { Post } from './render/post';
@@ -22,7 +24,7 @@ import { Sky } from './render/sky';
 import { SplashDrops } from './render/splash';
 import { setSharedNoise } from './render/surface';
 import { LineModel, LureModel, RodModel } from './render/tackleModel';
-import { Backdrop, buildTerrain, groundFunction, SPLAT_EXTENT } from './render/terrain';
+import { Backdrop, buildTerrain, groundFunction, SPLAT_EXTENT, surfaceFunction } from './render/terrain';
 import { installToneMapping } from './render/tonemap';
 import { Water } from './render/water';
 import { XRPanel } from './ui/xrPanel';
@@ -48,7 +50,13 @@ export class Game {
   onHelp: () => void = () => {};
   private post: Post;
   private field!: Field;
+  /** What one stands on, and the bed below the water. They differ where there is ice. */
   private ground: (x: number, z: number) => number = () => 0;
+  private bed: (x: number, z: number) => number = () => 0;
+  ice: IceSheet | null = null;
+  private kit: IceKit | null = null;
+  /** How far the eyes have opened for the dark of a hole, 0..1. */
+  private adapted = 0;
   private scatter: Scatter | null = null;
   private updaters: ((dt: number, time: number) => void)[] = [];
   private rod!: RodModel; private lure!: LureModel; private line!: LineModel;
@@ -94,6 +102,7 @@ export class Game {
     bus.on('hooked', () => { const p = this.session.hook; this.water.ripples.add(p.x, p.z, 0.3, -0.08); this.xr.pulse(1, 160); });
     bus.on('strike', () => { const p = this.session.hook; if (p.y > -0.6) { this.water.ripples.add(p.x, p.z, 0.25, 0.07); this.drops.burst(p.x, p.z, 0.25); } this.xr.pulse(0.8, 90); });
     bus.on('nibble', () => { const p = this.session.tether.pos; if (this.session.terminal.type === 'floatRig') this.water.ripples.add(p.x, p.z, 0.06, -0.02); this.xr.pulse(0.45, 45); });
+    bus.on('drilled', () => { this.kit?.rebuild(); this.xr.pulse(0.9, 200); });
     bus.on('reelClick', ({ slip }) => this.xr.pulse(slip ? 0.35 : 0.12, 12, slip ? this.xr.rodHand : 'left'));
     addEventListener('resize', () => this.resize());
     this.resize();
@@ -113,20 +122,29 @@ export class Game {
     const def = (this.location = locations.get(id) ?? [...locations.values()][0]);
     report('Reading the land', 0.05);
     const backdrop = def.backdrop ? await Backdrop.load(def) : null;
-    this.ground = groundFunction(def, backdrop);
-    this.field = new Field(SPLAT_EXTENT, this.ground, def.flow);
+    this.bed = groundFunction(def, backdrop);
+    this.ground = surfaceFunction(def, this.bed);
+    this.ice = def.ice ? new IceSheet(def.ice, this.bed) : null;
+    G.uIce.value.set(def.ice ? 1 : 0, def.ice?.light ?? 1);
+    if (def.snow) this.sky.groundAlbedo.setRGB(0.62, 0.66, 0.7);
+    this.field = new Field(SPLAT_EXTENT, this.bed, def.flow);
     // Walking and casting need the same ground that is drawn, so both read the exact function near the player.
     this.env = new Environment(def, this.sky, this.water);
     this.water.configure(def.water, this.field);
     report('Laying stones', 0.25);
-    const terrain = await buildTerrain(def, this.ground, backdrop, this.q);
+    const terrain = await buildTerrain(def, this.ground, backdrop, this.q, this.water.mirror);
     this.scene.add(terrain.group);
+    if (this.ice) {
+      const { ice } = this;
+      this.kit = new IceKit(ice, this.bed, this.q, (holes, cut) => { this.water.freeze(holes, ice.top, ice.bottom); terrain.cut(cut); });
+      this.scene.add(this.kit.group);
+    }
     this.updaters.push(() => terrain.update(this.player.rig.position));
     this.env.apply();
     report('Drawing the sky', 0.4);
     this.sky.bakeNow();
     this.scene.environment = this.sky.environment.value;
-    this.scatter = new Scatter(this.renderer, this.q, this.ground);
+    this.scatter = new Scatter(this.renderer, this.q, this.ground, def.snow);
     for (const [i, s] of def.scatter.entries()) { report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
     this.scene.add(this.scatter.group);
     await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain), viewer: this.player.rig.position, density: this.q.density });
@@ -136,7 +154,7 @@ export class Game {
     this.scene.add(this.hand.group, this.offHand.group);
     this.player.place(def.spawn.x, def.spawn.z, def.spawn.heading);
     this.progress.profile.lastLocation = def.id;
-    this.session = new Session({ ground: (x, z) => this.ground(x, z), flow: (x, z, o) => this.field.flow(x, z, o) }, def, species, this.bus, this.progress.profile.loadout, Date.now() & 0xffff);
+    this.session = new Session({ ground: (x, z) => this.bed(x, z), flow: (x, z, o) => this.field.flow(x, z, o), ...(this.ice && { ice: this.ice, roof: this.ice.bottom }) }, def, species, this.bus, this.progress.loadoutFor(def), Date.now() & 0xffff);
     this.buildTackle();
     this.desktop.update(0.016, this.session, this.input);
     this.session.tether.base.copy(this.input.rodBase); this.session.tether.axis.copy(this.input.rodAxis); this.session.tether.reset(0.75);
@@ -152,7 +170,7 @@ export class Game {
   }
   equip(l: Loadout) {
     if (!this.session.equip(l)) return false;
-    this.progress.profile.loadout = { ...l }; this.progress.save(); this.buildTackle();
+    this.progress.setLoadout(this.location, l); this.buildTackle();
     return true;
   }
 
@@ -186,17 +204,29 @@ export class Game {
     if (s.phase === 'fishing' && t.inWater && t.pos.y > -0.12 && t.reeling > 0) this.water.ripples.add(t.pos.x, t.pos.z, 0.07, 0.006);
     if (s.hooked && t.pos.y > -0.3 && t.pos.y < 0.05) this.water.ripples.add(t.pos.x, t.pos.z, 0.14, 0.02 * s.hooked.effort);
     this.rise -= dt;
-    if (this.rise < 0) {
+    if (this.rise < 0 && !this.ice) {
       this.rise = 4 + Math.random() * 9;
       const f = s.fish[Math.floor(Math.random() * s.fish.length)];
       if (f && f.state === 'hold' && f.species.depth.column < 0.7) this.water.ripples.add(f.pos.x, f.pos.z, 0.12, 0.05);
     }
     this.drops.update(dt);
-    const focus = s.phase === 'ready' ? p : t.pos;
+    const focus = this.ice?.nearest(p.x, p.z) ?? (s.phase === 'ready' ? p : t.pos);
     this.water.update(dt, focus, this.camera.getWorldPosition(new THREE.Vector3()));
     this.audio.update(dt, input.angler, this.camera.getWorldDirection(new THREE.Vector3()), this.env.wind, this.env.rain, this.env.daylight, this.env.hour);
     this.panel.update(dt, xr);
+    this.adapt(dt);
   }
+
+  /** Eyes open up when they look down into a dark hole from close by, and close again on the snow. */
+  private adapt(dt: number) {
+    if (!this.ice) return;
+    const eye = this.camera.getWorldPosition(new THREE.Vector3()), dir = this.camera.getWorldDirection(new THREE.Vector3()), h = this.ice.nearest(eye.x, eye.z);
+    if (!h) return;
+    const to = new THREE.Vector3(h.x, 0, h.z).sub(eye), d = to.length(), size = Math.atan(h.r / d), off = Math.acos(clamp(to.dot(dir) / d, -1, 1));
+    const want = smoothstep(0.075, 0.26, size) * (1 - smoothstep(size, size + 0.4, off));
+    this.adapted += (want - this.adapted) * damp(want > this.adapted ? 1.1 : 3, dt);
+  }
+  private get exposure() { return this.sky.exposure * (this.location.exposure ?? 1) * (1 + 6 * this.adapted); }
 
   private pose(dt: number, xr: boolean) {
     const s = this.session, t = s.tether, cam = this.camera;
@@ -208,7 +238,7 @@ export class Game {
     const light = new THREE.Color().copy(G.uAmbient.value).multiplyScalar(0.7).add(new THREE.Color().copy(G.uSunColor.value).multiplyScalar(0.16));
     const float = s.terminal.type === 'floatRig';
     const landed = s.phase === 'landed';
-    this.line.update(this.rod, t.tip, t.pos, t.slack, float && !s.hooked ? s.hook : null, (x, z) => this.ground(x, z), light);
+    this.line.update(this.rod, t.tip, t.pos, t.slack, float && !s.hooked ? s.hook : null, (x, z) => this.ground(x, z), light, t.bend);
     this.lure.update(t.pos, s.hook, new THREE.Vector3().subVectors(t.tip, t.pos).normalize(), t.vel.length(), t.inWater, dt, this.time);
     this.lure.group.visible = !landed;
 
@@ -228,8 +258,10 @@ export class Game {
 
     // Fish: only the nearest ones need a model.
     const eye = cam.getWorldPosition(new THREE.Vector3());
+    // Under the ice they can only be seen through a hole.
+    const opening = this.ice?.nearest(eye.x, eye.z, 4);
     s.fish.forEach((f, i) => {
-      const show = f === s.hooked || f.pos.distanceToSquared(eye) < 18 * 18;
+      const show = f === s.hooked || (opening ? Math.hypot(f.pos.x - opening.x, f.pos.z - opening.z) < 1.2 - f.pos.y * 0.5 : !this.ice && f.pos.distanceToSquared(eye) < 18 * 18);
       let e = this.fishModels.get(i);
       if (e && e.id !== f.species.id) { this.scene.remove(e.model.group); this.fishModels.delete(i); e = undefined; }
       if (!e && show) { e = { model: new FishModel(f.species), id: f.species.id }; this.fishModels.set(i, e); this.scene.add(e.model.group); }
@@ -263,7 +295,7 @@ export class Game {
 
   draw() {
     const { renderer: r, scene, camera } = this, xr = r.xr.isPresenting;
-    r.toneMappingExposure = this.sky.exposure;
+    r.toneMappingExposure = this.exposure;
     scene.updateMatrixWorld();
     if (this.first) { this.first = false; r.shadowMap.needsUpdate = true; this.water.mesh.visible = false; r.setRenderTarget(this.post.target); r.render(scene, camera); r.setRenderTarget(null); this.water.mesh.visible = true; } // the other passes need a shadow map
     const size = this.q.post ? this.post.target : r.getDrawingBufferSize(new THREE.Vector2());
@@ -274,7 +306,7 @@ export class Game {
     r.setRenderTarget(this.post.target);
     r.render(scene, camera);
     r.setRenderTarget(null);
-    this.post.render(this.sky.exposure, this.time);
+    this.post.render(this.exposure, this.time);
   }
 
   /** A few points on the water around a position, where the sound of the river comes from. */

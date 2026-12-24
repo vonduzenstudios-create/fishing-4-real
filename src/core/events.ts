@@ -12,6 +12,8 @@ export interface GameEvents {
   landed: CatchRecord;
   released: CatchRecord;
   kept: CatchRecord;
+  /** A new hole in the ice. `depth` is the depth of the water below it. */
+  drilled: { x: number; z: number; depth: number };
   reelClick: { slip: boolean };
   message: { text: string };
   progress: Record<string, never>;

@@ -22,7 +22,7 @@ from pyproj import Transformer
 from rasterio.enums import Resampling
 from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
-from scipy.ndimage import distance_transform_edt, map_coordinates
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
 S2 = "https://sentinel-cogs.s3.us-west-2.amazonaws.com"
 DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
@@ -85,11 +85,18 @@ def scenes(tile, month):
     return [s for _, s in sorted(out)]
 
 
+def bands(tile):
+    """A satellite tile that straddles two latitude bands carries the name of only one, so try the neighbours too."""
+    abc = "CDEFGHJKLMNPQRSTUVWX"
+    i = abc.index(tile[-3])
+    return [tile[:-3] + abc[k] + tile[-2:] for k in (i, i - 1, i + 1) if 0 <= k < len(abc)]
+
+
 def imagery(lat, lon, extent, n, month):
     crs, la, lo = grid(lat, lon, extent, n)
     conv = mgrs.MGRS()
     pts = [(la[i, j], lo[i, j]) for i in (n // 2, 0, -1) for j in (n // 2, 0, -1)]
-    tiles = list(dict.fromkeys(conv.toMGRS(a, b, MGRSPrecision=0) for a, b in pts))
+    tiles = [t for name in dict.fromkeys(conv.toMGRS(a, b, MGRSPrecision=0) for a, b in pts) for t in bands(name)]
     out = np.zeros((n, n, 3), np.uint8)
     used = []
     t = from_origin(-extent / 2, extent / 2, extent / n, extent / n)
@@ -107,6 +114,54 @@ def imagery(lat, lon, extent, n, month):
     return out, used
 
 
+def shade(h, cell, az, el):
+    """Light that reached each point when the picture was taken: sun by slope and cast shadow, plus the sky."""
+    gy, gx = np.gradient(h, cell)
+    a, e = math.radians(az), math.radians(el)
+    sun = np.array([math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)])  # east, south, up
+    n = 1 / np.sqrt(gx**2 + gy**2 + 1)
+    cosi = np.clip((-gx * sun[0] - gy * sun[1] + sun[2]) * n, 0, None)
+    j, i = np.mgrid[0:h.shape[0], 0:h.shape[1]].astype(np.float32)
+    clear = np.full(h.shape, 1e9, np.float32)
+    for k in range(1, 200):
+        d = k * 1.0
+        rise = d * cell * math.tan(e)
+        if rise > np.ptp(h):
+            break
+        o = map_coordinates(h, [j + d * sun[1] / math.cos(e), i + d * sun[0] / math.cos(e)], order=1, mode="nearest")
+        clear = np.minimum(clear, h + rise - o)
+    lit = np.clip(clear / 12 + 0.5, 0, 1)
+    return gaussian_filter(0.84 * lit * cosi / sun[2] + 0.16 * (0.5 + 0.5 * n), 0.8)
+
+
+def snow_imagery(lat, lon, extent, n, month, h):
+    """Snow is far brighter than the true-colour product can show, and a low sun leaves long shadows in it. This reads the
+    measured reflectance and takes the light of that day out again, so that the game can light the mountains itself."""
+    crs, _, _ = grid(lat, lon, extent, n)
+    tile = mgrs.MGRS().toMGRS(lat, lon, MGRSPrecision=0)
+    s = scenes(tile, month)[0]
+    name = s.rsplit("/", 1)[1]
+    j = json.loads(get(f"{S2}/{s}/{name}.json"))["properties"]
+    offset = 0 if j.get("earthsearch:boa_offset_applied", True) else 1000
+    t = from_origin(-extent / 2, extent / 2, extent / n, extent / n)
+
+    def band(b):
+        with rasterio.open(f"{S2}/{s}/{b}.tif") as src, WarpedVRT(src, crs=crs, transform=t, width=n, height=n, resampling=Resampling.cubic) as v:
+            return np.clip((v.read(1).astype(np.float32) - offset) / 1e4, 0, 1.6)
+
+    rgb = np.stack([band(b) for b in ("B04", "B03", "B02")], -1)
+    light = shade(h, extent / h.shape[0], j["view:sun_azimuth"], j["view:sun_elevation"])
+    k = (np.arange(n) + 0.5) / n * h.shape[0] - 0.5
+    light = map_coordinates(light, np.meshgrid(k, k, indexing="ij"), order=1, mode="nearest")
+    out = 0.82 * rgb / np.maximum(light, 0.2)[..., None]
+    # Shadows are lit by blue sky. Snow is white, so bright ground loses its colour.
+    lum = out.mean(-1, keepdims=True)
+    white = np.clip((lum - 0.2) / 0.3, 0, 1)
+    out = out * (1 - white) + lum * np.array([0.985, 1.0, 1.02]) * white
+    out = np.minimum(out, 0.9)
+    return (np.sqrt(out) * 255).round().astype(np.uint8), [name]
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("id"); p.add_argument("lat", type=float); p.add_argument("lon", type=float)
@@ -116,6 +171,7 @@ def main():
     p.add_argument("--image-size", type=int, default=2048)
     p.add_argument("--zoom", type=int, help="tile zoom of the elevation: 14 is sharper than the default 12 where the source is good (Norway, Alps, USA)")
     p.add_argument("--sea", action="store_true", help="the water is the sea: y = 0 is sea level, and the sea gets a bed")
+    p.add_argument("--snow", action="store_true", help="winter picture, stored as reflectance without shadows")
     a = p.parse_args()
     out = Path(__file__).parent.parent / "public/assets/locations" / a.id
     out.mkdir(parents=True, exist_ok=True)
@@ -127,11 +183,11 @@ def main():
     lo, hi = float(h.min()), float(h.max())
     scale = max(hi - lo, 1) / 65535
     ((h - lo) / scale).round().astype("<u2").tofile(out / "height.bin")
-    img, used = imagery(a.lat, a.lon, a.extent, a.image_size, a.month)
+    img, used = snow_imagery(a.lat, a.lon, a.extent, a.image_size, a.month, h) if a.snow else imagery(a.lat, a.lon, a.extent, a.image_size, a.month)
     Image.fromarray(img).save(out / "satellite.webp", quality=82, method=6)
     meta = dict(lat=a.lat, lon=a.lon, extent=a.extent, heightSize=a.height_size, scale=scale, offset=lo,
                 waterElevation=0.0 if a.sea else float(np.percentile(near, 10)), scenes=used,
-                credit=f"Contains modified Copernicus Sentinel data {a.month[:4]}. Elevation: Tilezen terrain tiles.")
+                credit=f"Contains modified Copernicus Sentinel data {a.month[:4]}. Elevation: Tilezen terrain tiles.", **(dict(reflectance=True) if a.snow else {}))
     (out / "backdrop.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(json.dumps(meta, indent=2))
 

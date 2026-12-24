@@ -25,7 +25,8 @@ describe('content', () => {
       for (const f of l.fish) expect(species.has(f.species), `${l.id}: ${f.species}`).toBe(true);
       for (const w of Object.keys(l.weather)) expect(weather.has(w), `${l.id}: ${w}`).toBe(true);
       expect(l.ground.layers.length).toBeLessThanOrEqual(5);
-      expect(l.height(l.spawn.x, l.spawn.z)).toBeGreaterThan(-0.9);
+      const { x, z } = l.spawn, stand = l.ice ? l.ice.freeboard + l.ice.snow(x, z) : l.floor?.(x, z) ?? l.height(x, z);
+      expect(stand, `${l.id}: the start is too deep`).toBeGreaterThan(-0.9);
     }
     expect([...tackle.values()].filter((t) => t.price === 0).map((t) => t.type)).toEqual(expect.arrayContaining(['rod', 'reel', 'line', 'lure']));
   });

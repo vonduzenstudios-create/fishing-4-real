@@ -11,7 +11,7 @@ import type { FishLook } from './fishLook';
 /** Names of ground texture sets in public/assets/textures. */
 export interface GroundDef {
   /** Up to five texture sets, metres per repeat, and a tint. The first one is the base. */
-  layers: { set: string; scale: number; tint?: [number, number, number]; roughness?: number }[];
+  layers: { set: string; scale: number; tint?: [number, number, number]; roughness?: number; /** Clear ice with depth: the colour map holds cracks (r), bubbles (g) and frost (b). */ ice?: true }[];
   /** Weights of layers 1..4 at a point. The base takes what is left. */
   weights(x: number, z: number, height: number, slope: number): [number, number, number, number];
 }
@@ -45,6 +45,22 @@ export interface ScatterDef {
   fragment?: string;
 }
 
+/** A frozen lake. The ice covers all water of the location. Snow and bare ice are layers of the ground like any other. */
+export interface IceDef {
+  /** Metres. */
+  thickness: number;
+  /** Height of the top of the ice above the water in a hole. Floating ice stands up by about 8 % of its thickness. */
+  freeboard: number;
+  /** Depth of the snow on the ice, metres. It shapes the ground that is drawn and walked on. */
+  snow(x: number, z: number): number;
+  /** Share of the daylight that gets through, 0..1. */
+  light: number;
+  /** Metres. An auger makes holes of 0.1 to 0.13. */
+  holeRadius: number;
+  /** Holes that are open when the player arrives. */
+  holes: { x: number; z: number }[];
+}
+
 export interface LocationDef {
   id: string;
   name: string;
@@ -71,6 +87,12 @@ export interface LocationDef {
   /** Water velocity in m/s. */
   flow(x: number, z: number): [number, number];
   water: WaterParams;
+  /** The water is frozen over: fish through holes. */
+  ice?: IceDef;
+  /** Snow on trees and stones, 0..1. */
+  snow?: number;
+  /** Multiplies the exposure. Bright places such as snow need less than 1. */
+  exposure?: number;
   /** Celsius, for fish activity. */
   waterTemp: number;
   ground: GroundDef;

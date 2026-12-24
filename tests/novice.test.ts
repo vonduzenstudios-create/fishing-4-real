@@ -5,11 +5,8 @@ import { EventBus } from '../src/core/events';
 import { Session, type AnglerInput } from '../src/sim/session';
 import { REEL_DEFAULT, reelTurns } from '../src/input/reel';
 
-/** Compass direction of the water, for each place tested. */
-const TOWARDS: Record<string, number> = { 'bow-river': 48, lofoten: 315 };
-
 /** Someone who has never played: casts out, holds the button, lifts the rod 0.6 s after the word "Strike". */
-function novice(place: string, seed: number, terminal: string, minutes = 6) {
+function novice(seed: number, terminal: string, place = 'bow-river', towards = 338 + 70, minutes = 6) {
   const loc = locations.get(place)!, bus = new EventBus(), n: Record<string, number> = { strike: 0, hooked: 0, lost: 0, landed: 0, cast: 0 };
   let first = 0, clock = 0, struck = -1;
   for (const e of Object.keys(n)) bus.on(e as 'strike', () => { n[e]++; if (e === 'strike') struck = clock; if (e === 'landed' && !first) first = clock; });
@@ -25,7 +22,7 @@ function novice(place: string, seed: number, terminal: string, minutes = 6) {
     input.release = null; input.action = null; input.reel = 0;
     const lift = (s.biter && clock - struck > 0.6) || (s.phase === 'fight');
     pitch += ((s.phase === 'ready' ? 0.95 : lift ? 1.42 : 0.62) - pitch) * (1 - Math.exp(-11 / 60));
-    const h = (TOWARDS[place] + Math.sin(k * 1.7) * 45) * Math.PI / 180; if (s.phase === 'ready') yaw = h;
+    const h = (towards + Math.sin(k * 1.7) * 45) * Math.PI / 180; if (s.phase === 'ready') yaw = h;
     side.set(Math.sin(yaw), 0, -Math.cos(yaw));
     input.rodAxis.copy(side).multiplyScalar(Math.cos(pitch)).setY(Math.sin(pitch));
     if (s.phase === 'ready' && (wait -= 1 / 60) < 0) { input.release = { direction: side.clone().setY(0.45), power: 0.45 + 0.4 * ((k * 0.37) % 1) }; wait = 2; k++; }
@@ -39,8 +36,12 @@ function novice(place: string, seed: number, terminal: string, minutes = 6) {
   return { ...n, first: Math.round(first), why: why.join() };
 }
 
-it.each([['bow-river', 'lure-spinner-7'], ['bow-river', 'float-worm'], ['lofoten', 'lure-spinner-7']])('a beginner in %s catches something soon with %s', (place, terminal) => {
-  const runs = [1, 2, 3].map((seed) => novice(place, seed, terminal));
+it.each([
+  ['lure-spinner-7', 'bow-river', 338 + 70], ['float-worm', 'bow-river', 338 + 70],
+  ['lure-spinner-7', 'nile-aswan', 290], ['float-worm', 'nile-aswan', 290],
+  ['lure-spinner-7', 'lofoten', 315],
+])('a beginner catches something soon with %s in %s', (terminal, place, towards) => {
+  const runs = [1, 2, 3].map((seed) => novice(seed, terminal, place, towards));
   const firsts = runs.map((r) => r.first || 9999).sort((a, b) => a - b);
   expect(firsts[1]).toBeLessThan(240);
   expect(firsts[2]).toBeLessThan(361);
