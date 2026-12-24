@@ -414,7 +414,7 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
       .replace('ICE_TAKE', ice < 0 ? '' : `for (int i = 0; i < 8; i++) if (uHoles[i].z > 0.0 && distance(vWP.xz, uHoles[i].xy) < uHoles[i].z) discard;
         float iceShare = w[${ice}]; w[${ice}] = 0.0;`)
       .replace('ICE_SHADE', ice < 0 ? '' : ICE_FRAG),
-    final: (snowy ? SNOW_FINAL.replace('SNOWLESS', ice < 0 ? '0.0' : 'gIce') : '') + (ice < 0 ? '' : ICE_FINAL),
+    final: (snowy ? SNOW_FINAL.replaceAll('SNOWLESS', ice < 0 ? '0.0' : 'gIce') : '') + (ice < 0 ? '' : ICE_FINAL),
     uniforms: {
       ...(ice < 0 ? {} : mirror), uHoles: { value: holes }, uSatReflectance: { value: backdrop?.meta.reflectance ? 1 : 0 },
       uTColor: { value: color }, uTNormal: { value: normal }, uTArm: { value: arm }, uSplat: { value: splatTex },

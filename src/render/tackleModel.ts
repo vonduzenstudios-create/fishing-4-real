@@ -3,7 +3,7 @@ import { tackle } from '../content/registry';
 import type { BaitDef, BaitKind, FloatRigDef, LureDef, ReelDef, RodDef } from '../content/types';
 import type { Tether } from '../sim/tether';
 import { baitModel, frogLure, popperLure, sinkerModel, softLure } from './baitModel';
-import { LAYER_REFLECT, LAYER_REFRACT } from './globals';
+import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, LAYER_REFLECT, LAYER_REFRACT } from './globals';
 import { mergeStatic } from './merge';
 import { surface } from './surface';
 import { gape } from '../sim/rig';

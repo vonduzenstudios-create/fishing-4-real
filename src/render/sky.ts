@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FullscreenPass } from './fullscreen';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, G } from './globals';
-import { heavens, type Heavens } from '../core/astro';
+import { heavens } from '../core/astro';
 import { damp, lerp, smoothstep } from '../core/math';
 import { MILKY_WAY_GLSL, MOON_SIZE, NightSky } from './nightSky';
 import type { Quality } from '../core/quality';
@@ -23,11 +23,11 @@ const SUN_E = 20;
  * The real full moon is 400 000 times weaker than the sun. Eyes make up for most of that and a screen cannot, so this one is
  * stronger. The tint is how eyes see moonlight.
  */
-const MOON_E = 0.085, MOON_TINT = [0.82, 0.95, 1.12];
+const MOON_E = 0.045, MOON_TINT = [0.82, 0.95, 1.12];
 /** Light of the upper air and of all the stars, which is left on a night without a moon. */
 const AIRGLOW = 'vec3(0.0009, 0.00125, 0.0019)';
 /** Sine of the height of the sun at which the moon takes over as the light that casts shadows. */
-const HANDOVER = -0.1;
+const HANDOVER = -0.05;
 const BR = [5.802e-6, 13.558e-6, 33.1e-6];
 const BO = [0.65e-6, 1.881e-6, 0.085e-6];
 const BM = 4.2e-6;
@@ -237,8 +237,8 @@ void main() {
     if (dir.y > 0.0) amb += (atmosphere(vec3(0.0, 1.0, 0.0), 1e9, T) + atmosphere(normalize(vec3(-LD.x, 0.35, -LD.z) + vec3(1e-3)), 1e9, T)) * 0.42;
   }
   // The glowing layer lies high up, so one looks through more of it near the horizon.
-  sky += ${AIRGLOW} * (0.85 + 0.75 * pow(1.0 - look.y, 4.0));
-  amb += ${AIRGLOW} * 0.75;
+  sky += ${AIRGLOW} * (0.6 + 0.7 * pow(1.0 - look.y, 4.0));
+  amb += ${AIRGLOW} * 2.4;
   float a = 1.0;
   if (dir.y > 0.0) {
     LD = uKey > 0.5 ? uMoonDir : uSunDir; LE = uKey > 0.5 ? uMoonE : vec3(${SUN_E.toFixed(1)});
@@ -318,7 +318,7 @@ void main() {
     vec3 n = cross(uMoonDir, uMoonUp) * q.x + uMoonUp * q.y - uMoonDir * z;
     float lit = max(dot(n, uSun), 0.0);
     float ground = textureLod(uMoonMap, vec2(atan(q.x, max(z, 1e-3)) / 6.2831853 + 0.5, asin(clamp(q.y, -1.0, 1.0)) / 3.14159 + 0.5), log2(max(px * 80.0, 1.0))).r;
-    col += uMoonLight * (1.0 - smoothstep(1.0 - px, 1.0 + px * 0.5, r)) * smoothstep(0.16, 0.6, ground) * (2.0 * lit / (lit + z + 0.05) + 0.006) * s.a * s.a;
+    col += uMoonLight * (1.0 - smoothstep(1.0 - px, 1.0 + px * 0.5, r)) * smoothstep(0.2, 0.62, ground) * (2.0 * lit / (lit + z + 0.05) + 0.006) * s.a * s.a;
   }
   if (uHeadColor.r > 0.0) col += headHaze(d, 1e4);
   gl_FragColor = vec4(col, 0.0); // the mirror needs to know where the sky is
@@ -377,7 +377,6 @@ export class Sky {
   readonly night: NightSky;
   /** Light that reaches the eyes from lamps, in units of the sky: they close a little for it. */
   glare = 0;
-  private now: Heavens = heavens(45, 172, 12, 12);
   private moon = { dir: { value: new THREE.Vector3(0, -1, 0) }, up: { value: new THREE.Vector3(0, 1, 0) }, light: { value: new THREE.Color() }, sunDisc: { value: new THREE.Color() } };
   /** Light of the moon above the air. */
   private moonE = new THREE.Vector3();
@@ -443,14 +442,14 @@ export class Sky {
 
   /** Turn the sky to a place, a day of the year and a local solar hour. `moonAge` is in days since the new moon. */
   setTime(latDeg: number, day: number, hour: number, moonAge = 12) {
-    const h = (this.now = heavens(latDeg, day, hour, moonAge)), { dir, up } = this.moon;
+    const h = heavens(latDeg, day, hour, moonAge), { dir, up } = this.moon;
     G.sun.value.set(...h.sun).normalize(); dir.value.set(...h.moon).normalize();
     this.night.turn(h.stars);
     // The north of the moon points to the pole of the sky.
     up.value.set(h.stars[0][2], h.stars[1][2], h.stars[2][2]).addScaledVector(dir.value, -dir.value.dot(up.value.set(h.stars[0][2], h.stars[1][2], h.stars[2][2]))).normalize();
     G.uSunDir.value.copy(this.moonlit ? dir.value : G.sun.value);
     // A half moon gives far less than half the light of a full one.
-    this.moonE.fromArray(MOON_TINT).multiplyScalar(MOON_E * h.lit ** 1.6 * smoothstep(HANDOVER, HANDOVER - 0.06, h.sun[1]) * smoothstep(-0.3, -0.05, h.moon[1]));
+    this.moonE.fromArray(MOON_TINT).multiplyScalar(MOON_E * h.lit ** 1.6 * smoothstep(HANDOVER, HANDOVER - 0.05, h.sun[1]) * smoothstep(-0.3, -0.05, h.moon[1]));
   }
   /** The sun is far enough down for the moon to be the main light. */
   private get moonlit() { return G.sun.value.y < HANDOVER; }
@@ -525,13 +524,13 @@ export class Sky {
     G.uSunColor.value.setRGB(t[0] * e[0] * veil, t[1] * e[1] * veil, t[2] * e[2] * veil);
     const lum = (G.uSunColor.value.g * Math.max(y, 0)) / Math.PI + G.uAmbient.value.g;
     // Eyes and cameras leave the night dark, and hold back when a low sun shines into them.
-    this.exposure = (1.6 / Math.pow(Math.max(lum, 0.0045) + this.glare, 0.82)) * lerp(1, 0.68, smoothstep(-0.02, 0.06, sunY) * (1 - smoothstep(0.12, 0.5, sunY)));
+    this.exposure = (1.6 / Math.pow(lum + 0.014 + this.glare, 0.82)) * lerp(1, 0.68, smoothstep(-0.02, 0.06, sunY) * (1 - smoothstep(0.12, 0.5, sunY)));
     this.sun.color.copy(G.uSunColor.value);
     this.sun.intensity = 1;
     const m = sunTransmittance(moonY, this.altitude, s.haze), { light, sunDisc } = this.moon;
     sunDisc.value.copy(G.uSunColor.value).multiplyScalar(moonlit ? 0 : 1);
     // Bright enough to glow, but not so bright that its dark seas drown.
-    light.value.setRGB(m[0], m[1] * 0.98, m[2] * 0.93).multiplyScalar(Math.min(0.35, 6 / this.exposure));
+    light.value.setRGB(m[0], m[1] * 0.98, m[2] * 0.93).multiplyScalar(Math.min(0.3, 2.2 / this.exposure));
     this.night.show(smoothstep(-0.1, -0.24, sunY), this.moon.dir.value);
   }
   /** Is there a light that casts shadows? The light itself stays in the scene, because taking it out would compile every shader anew. */

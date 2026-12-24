@@ -82,6 +82,16 @@ number (distant trees, foam, snowflakes) agree with materials that read the cube
 (from about 60 degrees of latitude, on clear nights), the halo and the mock suns are part of the cube map too, so they light the
 ground and show in reflections. `G.uLamp` is the one lamp of a location. `surface()` adds its light.
 
+**Night.** `core/astro.ts` says where the sun, the moon and the stars stand. `G.uSunDir` and `G.uSunColor` are the light that
+casts shadows: the sun by day, and the moon once the sun is 3 degrees down. So everything that sunlight does (shadows, glitter,
+caustics, glints on snow, lit clouds), moonlight does too, at no extra cost. To ask whether it is dark, use `G.sun`, never `G.uSunDir`.
+`render/nightSky.ts` draws the 8800 real stars and the Milky Way. `develop()` in `render/tonemap.ts` takes the colour out of what is
+too dim for colour vision, on the desktop and in a headset alike.
+
+`render/headlamp.ts` is the lamp of the player (L, or a press of the stick of the rod hand). It has no shadow, because it sits beside
+the eyes. `headLight()` in `render/globals.ts` gives its light at a point. `surface()`, the water and distant trees add it. A shader
+of your own that uses `ATMOSPHERE_GLSL` can call it too, and `aerial()` draws the beam in mist. `Sky.glare` closes the eyes for lamps.
+
 `render/precipitation.ts` draws falling snow and rain in a box around the head. The flakes stand still in the world, so both eyes
 see them at the right distance.
 

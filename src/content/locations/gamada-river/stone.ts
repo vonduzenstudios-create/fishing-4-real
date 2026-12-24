@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { G } from '../../../render/globals';
 import { surface } from '../../../render/surface';
 
 /** Weathered stone and wood without pictures: the grain comes from noise in the world, and moss grows on what faces up. */
@@ -49,5 +50,5 @@ export class Build {
 
 /** Paper in front of a flame. It lights up when the sun goes down. */
 export const lampPaper = () => surface(new THREE.MeshStandardMaterial({ color: '#a8977a', emissive: '#ff9238', emissiveIntensity: 1.4, roughness: 0.9 }), {
-  shore: false, key: 'lamp', fragment: 'totalEmissiveRadiance *= smoothstep(0.1, -0.1, uSunDir.y) * (0.92 + 0.08 * sin(uTime * 9.0 + vWP.x) * sin(uTime * 5.3));',
+  shore: false, key: 'lamp', uniforms: { uSun: G.sun }, fragmentPars: 'uniform vec3 uSun;', fragment: 'totalEmissiveRadiance *= smoothstep(0.1, -0.1, uSun.y) * (0.92 + 0.08 * sin(uTime * 9.0 + vWP.x) * sin(uTime * 5.3));',
 });

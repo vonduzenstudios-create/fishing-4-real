@@ -63,7 +63,7 @@ export class Menu {
     const day = el('section', { class: 'day' }, el('h2', {}, `Day ${p.profile.day}`),
       el('p', {}, n ? `Your net holds ${plural(n, 'fish', 'fish')}, ${kg(p.catchWeight)} of ${p.net.capacity} kg, worth ${p.catchValue} credits.` : this.sold || 'Your net is empty. Keep fish to sell them, or release them for more experience.'),
       el('button', { 'data-key': 'day', click: () => this.endDay() }, n ? 'Sell the catch and sleep' : 'Sleep until dawn'),
-      ...(here && game.env.dusk !== null ? [el('button', { 'data-key': 'dusk', click: () => { game.env.waitForDark(); this.host.toast('It is dark. Press L for your headlamp'); this.render(); } }, 'Rest until dark')] : []));
+      ...(here && game.env.dusk !== null ? [el('button', { 'data-key': 'dusk', click: () => { game.env.waitForDark(); this.render(); } }, 'Rest until dark')] : []));
     const body = el('div', { class: 'body' }, day);
     for (const l of [...locations.values()].sort((a, b) => a.order - b.order)) {
       const on = l.id === here?.id;

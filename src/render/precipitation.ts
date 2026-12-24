@@ -36,7 +36,7 @@ void main() {
   // Light goes through a flake, so it is brightest against the sun.
   vec3 sun = uSunColor * max(sign(uSunDir.y), 0.0) * (0.09 + 0.35 * pow(m, 10.0)), l = uLamp - vW;
   vec3 col = uRainy > 0.5 ? skyLod(vec3(v.x, abs(v.y) + 0.35, v.z), 3.0).rgb * 0.9 + sun * 0.5 : uAmbient * 0.85 + sun + uLampColor * 0.25 / (dot(l, l) + 0.05);
-  if (uHeadColor.r > 0.0) { vec3 hl; col += headLight(vW, hl) * (uRainy > 0.5 ? 0.5 : 0.3); }
+  if (uHeadColor.r > 0.0) { vec3 hl; col += headLight(vW, hl) * (uRainy > 0.5 ? 0.22 : 0.2); }
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

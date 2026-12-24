@@ -52,7 +52,7 @@ vec3 milkyWay(vec3 d) {
   if (b <= 0.0 || b >= 1.0) return vec3(0.0);
   vec2 uv = vec2(atan(g.y, g.x) / 6.2831853 + 0.5, b);
   vec3 c = textureLod(uMilky, uv, 0.0).rgb;
-  return c * c * 0.0033 * smoothstep(0.0, 0.3, d.y);
+  return c * c * 0.0085 * smoothstep(0.0, 0.3, d.y);
 }
 `;
 
@@ -70,7 +70,7 @@ void main() {
   if (d.y < 0.01 || dot(d, uMoonDir) > 0.99997) return;
   float air = 1.0 / (d.y + 0.15 * pow(3.885 + degrees(asin(d.y)), -1.253));
   // Eyes see faint stars better than their light says, so the range is narrower than the real one.
-  float light = 0.17 * pow(10.0, -0.3 * star.w) * exp(-0.13 * (air - 1.0)) * pow(textureLod(uSkyB, d, 0.0).a, 1.5) * uDark;
+  float light = 0.5 * pow(10.0, -0.3 * star.w) * exp(-0.13 * (air - 1.0)) * pow(textureLod(uSkyB, d, 0.0).a, 1.5) * uDark;
   float id = star.x * 917.0 + star.y * 631.0;
   light *= 1.0 + min(0.09 * air, 0.45) * sin(uTime * (7.0 + 5.0 * fract(id)) + id) * sin(uTime * (3.1 + 2.0 * fract(id * 1.7)) + id * 2.0);
   // From orange through white to blue.
@@ -79,7 +79,7 @@ void main() {
   // Low in the sky the air takes the blue.
   c *= exp(-vec3(0.0, 0.035, 0.09) * (air - 1.0));
   float size = uPixels * (1.0 + 0.32 * max(2.0 - star.w, 0.0)), px = max(size, 1.6);
-  vC = c * light * (size * size) / (px * px);
+  vC = c * light * size / px;
   gl_PointSize = px * 2.0;
   vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * d, 1.0);
   gl_Position = p.xyww;
@@ -90,6 +90,9 @@ varying vec3 vC;
 void main() {
   vec2 q = gl_PointCoord * 2.0 - 1.0;
   gl_FragColor = vec4(vC * max(exp(-dot(q, q) * 4.5) - 0.011, 0.0), 1.0);
+  #ifdef TONE_MAPPING
+    gl_FragColor.rgb *= 0.5; // here stars are added to a finished picture, where the same light looks brighter
+  #endif
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   gl_FragColor.a = 0.0; // it adds light, and the mirror must still know that this is the sky
@@ -145,7 +148,7 @@ export class NightSky {
     points.onBeforeRender = (r, _s, camera) => {
       // A star is as wide as a sharp eye blurs it, whatever the picture holds.
       const t = r.getRenderTarget(), vp = (camera as unknown as { viewport?: THREE.Vector4 }).viewport, h = vp?.w || t?.height || r.getDrawingBufferSize(size).y;
-      pixels.value = Math.max(0.0011 * 0.5 * h * camera.projectionMatrix.elements[5], 0.4);
+      pixels.value = Math.max(0.0016 * 0.5 * h * camera.projectionMatrix.elements[5], 0.4);
       (points.material as THREE.ShaderMaterial).uniformsNeedUpdate = true;
     };
     this.group.add(points);

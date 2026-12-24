@@ -44,18 +44,18 @@ uniform vec3 uSunDir, uSunColor, uFogBeta;
 uniform vec2 uHaze;
 uniform vec3 uHeadPos, uHeadDir, uHeadColor;
 /** A headlamp has a narrow beam inside a wide, weak one. c is the cosine of the angle to its middle. */
-float headBeam(float c) { return 0.8 * exp((c - 1.0) * 70.0) + 0.2 * smoothstep(0.42, 0.88, c); }
+float headBeam(float c) { return 0.84 * exp((c - 1.0) * 60.0) + 0.16 * smoothstep(0.42, 0.88, c); }
 /** Light of the headlamp that arrives at p, and the direction it comes from. */
 vec3 headLight(vec3 p, out vec3 l) {
   l = uHeadPos - p;
   float d2 = dot(l, l);
   l *= inversesqrt(max(d2, 1e-6));
-  // Close things get less than a small lamp would give them, as the eye does not adapt to its own hand.
-  return uHeadColor * headBeam(-dot(l, uHeadDir)) / (d2 + 1.5);
+  // Weaker close by and stronger far off than a real lamp, because eyes adapt to each part of what they see and a screen does not.
+  return uHeadColor * headBeam(-dot(l, uHeadDir)) / (pow(d2, 0.65) + 4.0);
 }
 /** The beam, seen in mist, rain and snow. */
 vec3 headHaze(vec3 dir, float d) {
-  return uHeadColor * headBeam(dot(dir, uHeadDir)) * min(uHaze.x, 4e-3) * exp(-max(uHeadPos.y, 0.0) / uHaze.y) * 0.4 * atan(d * 0.8);
+  return uHeadColor * headBeam(dot(dir, uHeadDir)) * min(uHaze.x, 4e-3) * exp(-max(uHeadPos.y, 0.0) / uHaze.y) * 0.14 * atan(d * 0.8);
 }
 vec4 skyLod(vec3 d, float lod) {
   return mix(textureLod(uSkyA, d, lod), textureLod(uSkyB, d, lod), uSkyMix);
