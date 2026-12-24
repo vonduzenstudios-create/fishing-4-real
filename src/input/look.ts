@@ -25,6 +25,8 @@ export class MouseLook {
     this.toPitch = clamp(this.toPitch - dy * sensitivity, -1.45, 1.35);
     return true;
   }
+  /** Turn the eyes to something by itself. The mouse still works. */
+  drift(pitch: number, k: number) { this.toPitch += (pitch - this.toPitch) * k; }
   update(dt: number) {
     const k = damp(38, dt);
     this.yaw += (this.toYaw - this.yaw) * k;

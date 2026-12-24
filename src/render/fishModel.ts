@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { SpeciesDef } from '../content/types';
-import { clamp, smoothstep } from '../core/math';
+import { clamp, lerp, smoothstep } from '../core/math';
 import { LAYER_REFLECT, LAYER_REFRACT } from './globals';
 import { buildBody, buildEyes, buildFins, resolveShape, type Shape } from './fishShape';
 import { FishSkin } from './fishSkin';
@@ -28,7 +28,7 @@ function kit(s: SpeciesDef, detail: Detail): Kit {
 // A wave runs down the body. A stiff fish moves only its tail, an eel moves all of itself. The jaw turns around the corner of the mouth.
 const MOVE_PARS = /* glsl */ `
 attribute vec4 tint; attribute vec3 move; varying vec4 vTint; varying vec2 vDisc;
-uniform float uBeat, uEffort, uGape; uniform vec2 uSwim; uniform vec4 uHinge;`;
+uniform float uBeat, uEffort, uGape; uniform vec2 uSwim; uniform vec4 uHinge; uniform vec2 uPin; uniform vec3 uSag;`;
 const MOVE = /* glsl */ `{
   vTint = tint; vDisc = uv;
   vec3 n = normal;
@@ -39,7 +39,11 @@ const MOVE = /* glsl */ `{
   float grow = mix(u, u * u * u, uSwim.y), a = (0.010 + 0.088 * grow) * (0.35 + uEffort);
   transformed.z += a * sin(ph) + move.z * 0.006 * sin(uBeat * 0.7 + u * 21.0);
   float slope = a * k * cos(ph) - 0.088 * mix(1.0, 3.0 * u * u, uSwim.y) * (0.35 + uEffort) * sin(ph);
-  n = normalize(vec3(n.x + slope * n.z, n.y, n.z - slope * n.x));
+  // In the hand it bends around the places where it is held, and its ends hang down.
+  transformed.z -= uPin.x + uPin.y * u; slope += uPin.y;
+  transformed.y -= uSag.x * (u - uSag.y) * (u - uSag.z);
+  float dip = uSag.x * (2.0 * u - uSag.y - uSag.z);
+  n = normalize(vec3(n.x - slope * n.z - dip * n.y, n.y + dip * n.x, n.z + slope * n.x));
   #ifndef FLAT_SHADED
     vNormal = normalize(normalMatrix * n);
     #ifdef FLIP_SIDED
@@ -76,6 +80,9 @@ const EYE = /* glsl */ `{
   diffuseColor.rgb *= 1.0 - 0.95 * smoothstep(0.82, 0.96, r);
 }`;
 
+/** The places along the body where hands hold a fish, and how far its ends hang down. */
+export interface Held { at: [number, number]; sag: number }
+
 /** One metre long, nose towards +x. Scale it to the length of the fish. */
 export class FishModel {
   readonly group = new THREE.Group();
@@ -85,9 +92,12 @@ export class FishModel {
   private under = false;
   private waiting: Kit | null = null;
   private lie = 1;
+  /** Set while the fish is out of the water in someone's hands. */
+  held: Held | null = null;
+  get shape() { return kit(this.species, 'far').shape; }
   constructor(private species: SpeciesDef) {
     const S = kit(species, 'far').shape;
-    this.uniforms = { uBeat: { value: 0 }, uEffort: { value: 0.3 }, uGape: { value: 0.05 }, uSwim: { value: new THREE.Vector2(S.swim.waves, S.swim.stiff) }, uHinge: { value: new THREE.Vector4(0.5 - S.mouth * 1.12, S.mouthY(S.mouth) - S.droop * 0.5, 0, 0) } };
+    this.uniforms = { uBeat: { value: 0 }, uEffort: { value: 0.3 }, uGape: { value: 0.05 }, uSwim: { value: new THREE.Vector2(S.swim.waves, S.swim.stiff) }, uHinge: { value: new THREE.Vector4(0.5 - S.mouth * 1.12, S.mouthY(S.mouth) - S.droop * 0.5, 0, 0) }, uPin: { value: new THREE.Vector2() }, uSag: { value: new THREE.Vector3() } };
     this.group.add(this.body);
     this.show('far');
   }
@@ -100,7 +110,7 @@ export class FishModel {
     const eye = surface(new THREE.MeshStandardMaterial({ color: k.shape.eye.color, roughness: 0.04, metalness: 0.1 }), { ...move, fragment: EYE, key: 'fish-eye' });
     const meshes = [new THREE.Mesh(k.body, skin), new THREE.Mesh(k.fins, web), new THREE.Mesh(k.eyes, eye)];
     meshes[0].castShadow = meshes[1].castShadow = true;
-    for (const m of meshes) { m.receiveShadow = true; m.onBeforeRender = (r) => { k.skin.bake(r as THREE.WebGLRenderer); if (this.waiting) { this.waiting.skin.step(r as THREE.WebGLRenderer); this.waiting = null; } }; this.body.add(m); }
+    for (const m of meshes) { m.receiveShadow = true; this.body.add(m); }
     return meshes;
   }
   private show(detail: Detail) {
@@ -110,10 +120,18 @@ export class FishModel {
       if (this.under) m.layers.set(LAYER_REFRACT); else { m.layers.enable(0); m.layers.enable(LAYER_REFLECT); m.layers.enable(LAYER_REFRACT); }
     }
   }
+  /**
+   * Paint the skins that are missing. Call it before a frame is drawn, never while one is: in a headset, another picture in the
+   * middle of a frame puts everything after it in the wrong place for one of the eyes.
+   */
+  paint(r: THREE.WebGLRenderer) {
+    for (const d of Object.keys(this.sets) as Detail[]) if (this.sets[d]![0].visible) kit(this.species, d).skin.bake(r);
+    if (this.waiting) { this.waiting.skin.step(r); this.waiting = null; }
+  }
   /** A fish under water is only ever seen through the water surface, so the main view can skip it. */
   submerged(on: boolean) {
     this.under = on;
-    const y = this.group.position.y;
+    const y = this.held ? 1 : this.group.position.y;
     if (on || y < -0.12) { this.show('far'); return; }
     // The close-up version is painted one texture per frame while the fish comes up, so that nothing stutters.
     const near = kit(this.species, 'near');
@@ -123,12 +141,21 @@ export class FishModel {
     this.waiting = near.skin.ready ? null : near;
     this.show(near.skin.ready ? 'near' : 'far');
   }
+  /** The sideways bend of the body at `u`, as in the shader. */
+  private wave(u: number) {
+    const { waves, stiff } = this.shape.swim, { uBeat, uEffort } = this.uniforms;
+    return (0.01 + 0.088 * lerp(u, u * u * u, stiff)) * (0.35 + uEffort.value) * Math.sin(uBeat.value - u * waves * 6.2832);
+  }
   pose(beat: number, effort: number) {
-    const u = this.uniforms, air = smoothstep(0, 0.25, this.group.position.y);
+    const u = this.uniforms, air = this.held ? 1 : smoothstep(0, 0.25, this.group.position.y);
     u.uBeat.value = beat; u.uEffort.value = clamp(effort);
     // It breathes in the water and gulps in the air.
     u.uGape.value = 0.025 + 0.025 * Math.sin(beat * 0.45) + air * 0.32 * Math.max(0, Math.sin(beat * 0.31)) ** 3;
+    if (this.held) {
+      const [a, b] = this.held.at, slope = b - a > 0.05 ? (this.wave(b) - this.wave(a)) / (b - a) : (this.wave(a + 0.01) - this.wave(a - 0.01)) / 0.02;
+      u.uPin.value.set(this.wave(a) - slope * a, slope); u.uSag.value.set(this.held.sag, a, b);
+    } else { u.uPin.value.set(0, 0); u.uSag.value.set(0, 0, 0); }
     // A flatfish swims on its side, and shows its marbled flank when it is held up.
-    if (kit(this.species, 'far').shape.flat) { this.lie += ((air > 0.3 ? 0 : 1) - this.lie) * 0.12; this.body.rotation.x = -this.lie * Math.PI * 0.5; }
+    if (this.shape.flat) { this.lie += ((air > 0.3 ? 0 : 1) - this.lie) * 0.12; this.body.rotation.x = -this.lie * Math.PI * 0.5; }
   }
 }

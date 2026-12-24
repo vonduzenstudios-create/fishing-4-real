@@ -28,7 +28,7 @@ export class XRPanel {
         g.font = 'italic 34px Barlow'; g.fillStyle = '#b9b8a8'; g.fillText(s.latin, 48, 160);
         g.fillStyle = '#f2efe6'; g.font = '600 96px "Barlow Condensed"'; g.fillText(l.weight, 48, 290); g.fillText(l.length, w / 2 + 10, 290);
         g.font = '36px Barlow'; g.fillStyle = '#d8b25a'; g.fillText(l.reward, 48, 360);
-        g.fillStyle = '#cfcdbf'; g.fillText(why ? `${why}. B: release` : 'A: keep     B: release', 48, 455, w - 96);
+        g.fillStyle = '#cfcdbf'; g.fillText(why ? `${why}. B or into the water: release` : 'A: keep     B or into the water: release', 48, 455, w - 96);
       });
     });
   }
@@ -55,7 +55,7 @@ export class XRPanel {
     const s = this.game.session, cam = this.game.camera;
     this.sync();
     if (xr) this.menu.update();
-    this.tag.mesh.visible = xr;
+    this.tag.mesh.visible = xr && !(s.phase === 'landed' && this.game.hold?.twoHands); // the rod is out of the hands then
     this.catchCard.mesh.visible = xr && s.phase === 'landed';
     if (!xr) return;
     this.noteTime -= dt; this.tick -= dt;

@@ -93,6 +93,7 @@ export class UI {
   update() {
     if (this.hud.hidden) return;
     const { game, f } = this, s = game.session, t = s.tether, load = Math.min(t.tension / (t.line.strength * (1 - s.wear * 0.7)), 1), l = game.progress.loadout, bait = s.terminal.type === 'floatRig' && l.bait ? game.progress.left(l.bait) : Infinity;
+    this.hud.classList.toggle('landed', s.phase === 'landed');
     f.where.textContent = `${game.location.name}   ${game.env.clock()}   ${game.env.current.name}`;
     f.lure.textContent = `${s.terminal.name}${Number.isFinite(bait) ? `, ${bait} left` : ''}`;
     f.out.textContent = s.phase === 'ready' ? (s.terminal.type === 'floatRig' && s.terminal.rig !== 'bottom' ? `${s.terminal.leader.toFixed(1)} m deep` : '') : `${t.lineOut.toFixed(1)} m ${t.hole ? 'down' : 'out'}`;

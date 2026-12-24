@@ -50,6 +50,8 @@ export class Session {
   /** Wear of the line, 0 new .. 1 gone. */
   wear = 0;
   readonly hook = new Vector3();
+  /** Where the mouth of a landed fish is, once someone holds it. The line follows it. */
+  held: Vector3 | null = null;
   conditions: Conditions = { hour: 9, waterTemp: 10, pressure: 0, bite: 1, clarity: 0.8, light: 1 };
   private r: Rng;
   private force = new Vector3();
@@ -158,7 +160,7 @@ export class Session {
     }
     if (input.reel > 0.05 && t.bail) { t.bail = false; this.sinking = false; }
 
-    if (this.hooked) {
+    if (this.hooked && this.phase === 'fight') {
       const lost = this.hooked.fight(dt, this.world, input.angler, t.tension, t.slack, this.force, t.tip);
       t.body.force.copy(this.force);
       if (lost) this.lose('hook');
@@ -169,7 +171,10 @@ export class Session {
       const k = damp(20, dt);
       t.pos.x += (t.hole.x - t.pos.x) * k; t.pos.z += (t.hole.z - t.pos.z) * k; t.vel.set(0, Math.max(t.vel.y, -2.5), 0);
     }
+    const held = this.phase === 'landed' ? this.held : null;
+    if (held) t.lineOut = t.tip.distanceTo(held) + 0.3;
     t.update(dt, this.world);
+    if (held) { t.pos.copy(held); t.vel.set(0, 0, 0); t.tension = 0; t.impact = 0; }
     if (t.impact > 0.5 && !wasWet) this.bus.emit(this.hooked ? 'jump' : 'splash', this.hooked ? { x: t.pos.x, z: t.pos.z, weight: this.hooked.weight } : { x: t.pos.x, z: t.pos.z, strength: clamp(t.impact / 18) } as never);
     if (this.phase === 'flying' && (t.inWater || t.onGround)) {
       this.phase = 'fishing';
@@ -360,7 +365,7 @@ export class Session {
   private finish(how: 'keep' | 'release') {
     const f = this.hooked!, rec = this.lastCatch!;
     this.fish.splice(this.fish.indexOf(f), 1);
-    this.hooked = null;
+    this.hooked = null; this.held = null;
     const own = this.location.fish.find((x) => x.species === f.species.id);
     this.spawn(f.species.id, own?.size ?? 1, this.tether.base);
     this.bus.emit(how === 'keep' ? 'kept' : 'released', rec);

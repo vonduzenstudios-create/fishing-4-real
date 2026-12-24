@@ -21,6 +21,14 @@ export class SplashDrops {
     }
     this.live = 1.6; this.mesh.visible = true;
   }
+  /** Water that runs off something wet. `spray` above 0 throws it around. */
+  drip(p: THREE.Vector3, spray: number) {
+    for (let i = 0, n = 1 + Math.round(spray * 22); i < n; i++) {
+      const d = this.p[this.next++ % MAX], a = Math.random() * 6.283, sp = spray * 1.3 * Math.random(), w = spray * 0.12;
+      d.x = p.x + (Math.random() - 0.5) * w; d.y = p.y; d.z = p.z + (Math.random() - 0.5) * w; d.vx = Math.cos(a) * sp; d.vz = Math.sin(a) * sp; d.vy = spray * 1.2 * Math.random(); d.s = 0.0012 + Math.random() ** 2 * 0.0016;
+    }
+    this.live = Math.max(this.live, 1); this.mesh.visible = true;
+  }
   update(dt: number) {
     if (this.live <= 0) { this.mesh.visible = false; return; }
     this.live -= dt;

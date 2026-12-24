@@ -51,5 +51,5 @@ ids.forEach((id, i) => {
 sky.update(0, new THREE.Vector3()); sky.sun.target.position.set(0, 2, 0); sky.sun.position.copy(G.uSunDir.value).multiplyScalar(50); if (num('front', 1)) sky.sun.position.z = Math.abs(sky.sun.position.z) + 20;
 renderer.toneMappingExposure = sky.exposure * num('exposure', 0.8);
 // The close-up textures take three frames. Only the last picture counts.
-for (let k = 0; k < 4; k++) { for (const m of models) { m.submerged(!!num('far', 0)); m.group.traverse((o) => o.layers.enable(0)); } renderer.render(scene, camera); }
+for (let k = 0; k < 4; k++) { for (const m of models) { m.submerged(!!num('far', 0)); m.paint(renderer); m.group.traverse((o) => o.layers.enable(0)); } renderer.render(scene, camera); }
 Object.assign(window, { done: true, info: renderer.info.render });

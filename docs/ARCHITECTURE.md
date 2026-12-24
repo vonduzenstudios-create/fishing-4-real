@@ -72,6 +72,24 @@ wants it. Interest builds from there: `hold`, `follow`, `peck` (bait only), `str
 turned away is harder to fool with the same kind of lure for some minutes. `Session` only asks: does it take, how does it pull,
 how good was the strike. After the strike a `Fight` picks the moves, spends the stamina and decides if the hook holds.
 
+## Holding a fish
+
+`sim/hold.ts` decides how a fish is held, from its species, length and weight: in the `palm`, in `one` hand, in `two` hands, or on the
+`ground` with the angler on their knees (from about 18 kg or 1.3 m). `render/hold.ts` moves the fish and the hands: it is fetched from
+the water, lifted, held, and then let go or kept. On the desktop `present()` chooses the pose. In a headset `follow()` lets the fish hang
+between the real hands: turn a palm up under the fish and it rests there, take one hand away and it hangs from the other, dip it into the water
+and it swims off. A giant lies on its side and can be heaved up at the head.
+
+`render/grip.ts` closes the fingers. No grip is drawn by hand: each finger bends until it touches the body of the fish, whose shape
+(`FishBody`) comes from the same numbers as the model. So a new species needs nothing extra, and `tests/hold.test.ts` checks every one
+at its usual and its record weight. The rod and the auger use the same fingers through `Hand.fist()`. `Hand.arm()` places the elbow
+between the shoulder and the hand. `handSkin.ts` paints the skin once per hand at the start.
+
+`FishModel.held` bends the body around the grips. `Session.held` is the mouth of a landed fish, so that the line leads there.
+
+**Paint before the frame.** `FishModel.paint()` renders the skin into a texture. Call it before the scene is drawn, never in
+`onBeforeRender`: in a headset, drawing to a texture in the middle of a frame leaves the wrong camera for one eye.
+
 ## Light
 
 Units are physical in proportion: the sun is about 20 before the atmosphere, the sky follows from it, and `sky.exposure` is

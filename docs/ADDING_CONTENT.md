@@ -75,6 +75,9 @@ the colours, then compare with photographs of a live fish and add what is missin
 `node tools/fish.mjs shots/fish.jpg nile-perch,nile-tilapia` (a few seconds, with `npx vite` running). `--view three|front|top|other`
 turns the fish, `--zoom 4 --u 0.1` looks closely at the head. `form:catfish` shows a plain example of a form.
 
+`node tools/hold.mjs shots/held.jpg nile-tilapia,nile-perch:60 --view eye,front,below` shows the fish in the hands (15 to 25 seconds).
+The number is the weight in kg. The hands find their own grip, so this is only to see that it looks right.
+
 `activity`, `diet` and `retrieve` decide which tackle works. `tests/sim.test.ts` checks that every location has a fish that
 the tackle in the shop can catch.
 

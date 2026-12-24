@@ -70,10 +70,12 @@ input[type='range'] { accent-color: var(--brass); width: 100%; min-height: 32px;
 .toast { position: fixed; z-index: 3; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65); left: 50%; top: 9%; max-width: 86vw; text-wrap: balance; transform: translateX(-50%); font: 600 32px 'Barlow Condensed'; opacity: 0; transition: opacity 0.25s; text-align: center; } .toast.on { opacity: 1; }
 .hud .dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255, 255, 255, 0.6); }
 
-.catch { position: fixed; right: 5vw; top: 50%; transform: translateY(-50%); width: min(340px, 88vw); background: var(--panel); padding: 26px 28px; border-radius: 6px; }
-.catch h2 { font-size: 38px; } .catch em { color: var(--dim); } .catch .tier { color: var(--brass); font-weight: 600; }
-.catch .size { display: flex; gap: 30px; font: 600 44px 'Barlow Condensed'; margin: 12px 0; font-variant-numeric: tabular-nums; } .catch p { margin: 0 0 14px; color: var(--dim); }
+/* The fish itself is in the lower half of the view, so the card stays above it. */
+.catch { position: fixed; right: 28px; top: 24px; width: min(290px, 88vw); background: var(--panel); padding: 16px 20px; border-radius: 6px; }
+.catch h2 { font-size: 30px; } .catch em { color: var(--dim); } .catch .tier { color: var(--brass); font-weight: 600; }
+.catch .size { display: flex; gap: 30px; font: 600 34px 'Barlow Condensed'; margin: 6px 0; font-variant-numeric: tabular-nums; } .catch p { margin: 0 0 8px; color: var(--dim); }
+.hud.landed .tackle, .hud.landed .hint, .hud.landed .dot { visibility: hidden; }
 [hidden] { display: none !important; }
 @media (max-width: 860px) { .menu[data-tab='tackle'] { overflow-y: auto; } .tackle-tab { grid-template-columns: 1fr; } .setup, .items { overflow: visible; } }
-@media (max-width: 560px) { .toast, .menu:not([hidden]) ~ .toast { font-size: 19px; top: 10px; width: max-content; padding: 6px 14px; } .menu { padding: 26px 20px; } .foot { margin: 0 -20px -28px; padding: 12px 20px 16px; } .purse { flex-wrap: wrap; } .menu nav { gap: 16px; } .item { grid-template-columns: 1fr auto; } .item .icon { display: none; } .hud .tackle { width: 190px; } .catch { right: 6vw; top: auto; bottom: 20px; transform: none; } }
+@media (max-width: 560px) { .toast, .menu:not([hidden]) ~ .toast { font-size: 19px; top: 10px; width: max-content; padding: 6px 14px; } .menu { padding: 26px 20px; } .foot { margin: 0 -20px -28px; padding: 12px 20px 16px; } .purse { flex-wrap: wrap; } .menu nav { gap: 16px; } .item { grid-template-columns: 1fr auto; } .item .icon { display: none; } .hud .tackle { width: 190px; } .catch { right: 6vw; top: 56px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

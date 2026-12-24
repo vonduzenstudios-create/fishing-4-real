@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Session, AnglerInput } from '../sim/session';
-import { clamp, damp, lerp } from '../core/math';
+import { clamp, damp, lerp, smoothstep } from '../core/math';
+import { freesRod, holdKind, type HoldKind } from '../sim/hold';
 import { IceStance } from './iceStance';
 import { MouseLook } from './look';
 import { REEL_DEFAULT, reelTurns } from './reel';
@@ -35,6 +36,22 @@ export class Player {
   }
 }
 
+/** How the landed fish is held, or null. */
+const holding = (s: Session): HoldKind | null => (s.phase === 'landed' && s.hooked ? holdKind(s.hooked.species, s.hooked.length, s.hooked.weight) : null);
+
+/** The rod while both hands are busy: under the arm, or on the ground beside someone who kneels. */
+class Tuck {
+  private weight = 0; private low = 0;
+  update(dt: number, kind: HoldKind | null, eye: THREE.Vector3, feet: number, yaw: number, out: AnglerInput) {
+    this.weight += ((kind && freesRod(kind) ? 1 : 0) - this.weight) * damp(9, dt);
+    if (kind) this.low = kind === 'ground' ? 1 : 0;
+    const k = smoothstep(0, 1, this.weight); if (k < 0.002) return;
+    const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const base = this.low ? at(0.62, 0, -0.05).add(eye).setY(feet + 0.09) : at(0.25, -0.43, 0.02).add(eye);
+    out.rodBase.lerp(base, k); out.rodAxis.lerp(this.low ? at(0.45, 0.02, -1).normalize() : at(0.42, 0.2, -1).normalize(), k).normalize();
+  }
+}
+
 export interface Controls {
   /** Fill in the input for the simulation. */
   update(dt: number, session: Session, out: AnglerInput): void;
@@ -51,6 +68,9 @@ export class DesktopControls implements Controls {
   private keys = new Set<string>();
   private look = new MouseLook();
   readonly stance = new IceStance();
+  private tuck = new Tuck();
+  /** 1 when kneeling beside a big fish. */
+  private crouch = 0;
   /** The left button must come up before it does the next thing: drop the lure, then reel. */
   private spent = false;
   private left = false; private right = false;
@@ -105,17 +125,22 @@ export class DesktopControls implements Controls {
   update(dt: number, s: Session, out: AnglerInput) {
     const { player, keys, look } = this, cam = player.camera;
     if (player.placed) { player.placed = false; look.set(player.yaw, look.pitch); }
+    const hold = holding(s), stay = hold === 'ground' ? 0 : 1;
+    // Going down on the knees, one looks at the fish.
+    if (!stay && this.crouch < 0.93) look.drift(-0.62, damp(4, dt));
     const yaw0 = player.yaw, from = player.rig.position.clone();
     look.update(dt);
     player.yaw = look.yaw;
     const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0), r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-    const sp = (keys.has('ShiftLeft') ? 3.4 : 1.7) / Math.max(1, Math.hypot(f, r)), sn = Math.sin(player.yaw), cs = Math.cos(player.yaw);
+    const sp = (stay * (keys.has('ShiftLeft') ? 3.4 : 1.7)) / Math.max(1, Math.hypot(f, r)), sn = Math.sin(player.yaw), cs = Math.cos(player.yaw);
     const bob = player.move((-sn * f + cs * r) * sp, (-cs * f - sn * r) * sp, dt);
     const { ice } = s, held = ice ? this.stance.weight : 0;
     if (!ice || Math.abs(f) + Math.abs(r) > 0) this.stance.kneeling = false;
     s.carry(from, player.rig.position, player.yaw - yaw0, 1 - held);
     player.rig.rotation.y = player.yaw;
-    cam.position.set(0, (ice ? this.stance.eye : 1.66) + bob, 0);
+    this.crouch += (1 - stay - this.crouch) * damp(3.5, dt);
+    const stand = ice ? this.stance.eye : 1.66;
+    cam.position.set(0, lerp(stand, Math.min(stand, 0.98), smoothstep(0, 1, this.crouch)) + bob, 0);
     if (ice) cam.position.add(this.stance.lean);
     cam.rotation.set(look.pitch, 0, 0, 'YXZ');
     if (keys.has('KeyR')) s.tether.drag = clamp(s.tether.drag + dt * 0.35, 0.03, 1);
@@ -168,6 +193,7 @@ export class DesktopControls implements Controls {
     }
     out.action = this.pending; this.pending = null;
     cam.getWorldPosition(out.angler);
+    this.tuck.update(dt, hold, out.angler, player.rig.position.y, player.yaw, out);
   }
 }
 
@@ -177,6 +203,7 @@ export class XRControls implements Controls {
   readonly grips: THREE.Group[];
   /** Index of the controller that holds the rod. */
   rodHand: 'left' | 'right' = 'right';
+  private tuck = new Tuck();
   private sources: (XRInputSource | null)[] = [null, null];
   private held = false; private snapReady = true;
   private crank: number | null = null; private spin = 0;
@@ -227,6 +254,8 @@ export class XRControls implements Controls {
     rod.grip.getWorldPosition(out.rodBase);
     // A rod is held at an angle to the fist.
     out.rodAxis.set(0, 0, -1).applyAxisAngle(new THREE.Vector3(1, 0, 0), 0.35).applyQuaternion(q).normalize();
+
+    this.tuck.update(dt, holding(s), out.angler, rig.position.y, Math.atan2(-dir.x, -dir.z), out);
 
     // Hold the trigger to pinch the line, swing, and let go.
     const pinch = btn(rod.pad, 0) > 0.5;
