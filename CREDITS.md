@@ -16,11 +16,31 @@
 - `models/boulder-c.glb`: https://polyhaven.com/a/namaqualand_boulder_02
 - `models/boulder.glb`: https://polyhaven.com/a/namaqualand_boulder_05
 - `models/willow.glb`: https://polyhaven.com/a/shrub_02
+- `models/igapo-a.glb`: https://polyhaven.com/a/japanese_sycamore
+- `models/igapo-a.glb`: https://polyhaven.com/a/island_tree_01
+- `models/igapo-b.glb`: https://polyhaven.com/a/bark_willow_02
+- `models/igapo-b.glb`: https://polyhaven.com/a/jacaranda_tree
+- `models/igapo-c.glb`: https://polyhaven.com/a/japanese_sycamore
+- `models/igapo-c.glb`: https://polyhaven.com/a/island_tree_01
+- `models/igapo-bush.glb`: https://polyhaven.com/a/bark_willow_02
+- `models/igapo-bush.glb`: https://polyhaven.com/a/island_tree_01
+- `models/kapok.glb`: https://polyhaven.com/a/tree_bark_03
+- `models/kapok.glb`: https://polyhaven.com/a/pachira_aquatica_01
+- `models/jauari.glb`: https://polyhaven.com/a/palm_tree_bark
+- `models/jauari.glb`: https://polyhaven.com/a/jacaranda_tree
 - `textures/dune-sand`: https://polyhaven.com/a/sandy_gravel_02
 - `textures/dry-earth`: https://polyhaven.com/a/dry_ground_rocks
 - `textures/river-silt`: https://polyhaven.com/a/coast_sand_04
 - `textures/granite`: https://polyhaven.com/a/rock_boulder_dry
 - `models/granite-a.glb`: https://polyhaven.com/a/namaqualand_boulder_03
+- `models/sea-marker.glb`: https://polyhaven.com/a/lateral_sea_marker
+- `models/conch.glb`: https://polyhaven.com/a/lambis_shell
+- `models/driftwood.glb`: https://polyhaven.com/a/dead_quiver_branch_01
+- `textures/flats-sand`: https://polyhaven.com/a/playground_sand
+- `textures/coral-sand`: https://polyhaven.com/a/shell_floor_01
+- `textures/caprock`: https://polyhaven.com/a/coral_mud_01
+- `models/mangrove-*.glb`: grown by `tools/build_keys.mjs` with the leaves and bark of https://polyhaven.com/a/searsia_lucida
+- `models/coconut-palm.glb`, `models/sponge.glb`: made by `tools/build_keys.mjs` with https://polyhaven.com/a/palm_tree_bark and https://polyhaven.com/a/rock_pitted_mossy
 
 ## Other
 
@@ -28,11 +48,38 @@
 - `locations/*/satellite.webp`: contains modified Copernicus Sentinel data, https://registry.opendata.aws/sentinel-2-l2a-cogs/
 - `locations/*/height.bin`: Tilezen terrain tiles, https://registry.opendata.aws/terrain-tiles/ (sources: https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
+- `textures/seagrass`: drawn for this game by `tools/build_keys.mjs`
 - Barlow typeface: Jeremy Tribby, SIL Open Font License, https://github.com/jpt/barlow
+- `textures/leaf-litter`: https://polyhaven.com/a/dry_decay_leaves
+- `textures/dark-mud`: https://polyhaven.com/a/mud_forest
+- `textures/pale-sand`: https://polyhaven.com/a/damp_sand
+- `textures/weathered-wood`: https://polyhaven.com/a/weathered_planks
+- `models/anthurium.glb`: https://polyhaven.com/a/anthurium_botany_01
+- `models/calathea.glb`: https://polyhaven.com/a/calathea_orbifolia_01
+- `models/pachira.glb`: https://polyhaven.com/a/pachira_aquatica_01
+- `models/fallen-trunk.glb`: https://polyhaven.com/a/dead_tree_trunk_02
+- `models/wicker-basket.glb`: https://polyhaven.com/a/wicker_basket_01
+- `models/machete.glb`: https://polyhaven.com/a/machete
+- `textures/lichen-granite`: https://polyhaven.com/a/mossy_rock
+- `textures/tidal-rock`: https://polyhaven.com/a/seaside_rock
+- `textures/shell-sand`: https://polyhaven.com/a/shell_floor_01
+- `textures/painted-boards`: https://polyhaven.com/a/distressed_painted_planks
+- `textures/deck-planks`: https://polyhaven.com/a/wood_planks_grey
+- `textures/slate-shingles`: https://polyhaven.com/a/grey_roof_01
+- `textures/rough-timber`: https://polyhaven.com/a/rough_wood
+- `models/fish-crate.glb`: https://polyhaven.com/a/plastic_crate_02
+- `models/wooden-bucket.glb`: https://polyhaven.com/a/wooden_bucket_01
+- `models/wooden-crate.glb`: https://polyhaven.com/a/wooden_crate_01
+- `models/coast-rock.glb`: https://polyhaven.com/a/coast_rocks_05
+- `models/camp-stool.glb`: https://polyhaven.com/a/folding_wooden_stool
+- `models/thermos.glb`: https://polyhaven.com/a/plastic_thermos
+- `models/bucket.glb`: https://polyhaven.com/a/wooden_bucket_02
+- `models/lantern.glb`: https://polyhaven.com/a/Lantern_01
+- `models/wood-crate.glb`: https://polyhaven.com/a/wooden_crate_02
+- `models/hatchet.glb`: https://polyhaven.com/a/hatchet
 - `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
 - `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`
 - `textures/swamp-mud`: https://polyhaven.com/a/brown_mud_02
-- `textures/swamp-floor`: https://polyhaven.com/a/mud_forest
-- `textures/leaf-litter`: https://polyhaven.com/a/dry_decay_leaves
-- `models/fallen-trunk.glb`: https://polyhaven.com/a/dead_tree_trunk_02
 - `models/sunken-log.glb`: https://polyhaven.com/a/dead_tree_trunk
+- `models/cypress-*.glb`, `tupelo.glb`, `water-oak.glb`, `palmetto.glb`, `water-hyacinth*.glb`, `lily-pads.glb`, `lotus-dry.glb`, `marsh-grass.glb`, `bayou-dock.glb`, `bayou-camp.glb`, `jon-boat.glb`, `alligator.glb`, `great-blue-heron.glb`, `great-egret.glb`, `slider-turtle.glb`, `ibis-flying.glb`: made for this game by `tools/make_bayou_models.mjs`, with bark, wood and iron from https://polyhaven.com/a/metasequoia_bark, https://polyhaven.com/a/wood_planks_grey, https://polyhaven.com/a/weathered_brown_planks and https://polyhaven.com/a/rusty_corrugated_iron
+- `src/content/locations/atchafalaya-bayou/land.ts`: contains modified Copernicus Sentinel data, made by `tools/build_bayou.py`

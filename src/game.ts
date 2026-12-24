@@ -16,8 +16,11 @@ import { FishModel } from './render/fishModel';
 import { G } from './render/globals';
 import { IceKit } from './render/iceKit';
 import { IceSheet } from './sim/ice';
+import { AugerModel } from './render/auger';
+import { Flasher } from './render/flasher';
 import { FIST, Hand, RELAXED } from './render/hands';
 import { bakeNoise2D } from './render/noise';
+import { Precipitation } from './render/precipitation';
 import { Post } from './render/post';
 import { Scatter } from './render/scatter';
 import { Sky } from './render/sky';
@@ -55,6 +58,10 @@ export class Game {
   private bed: (x: number, z: number) => number = () => 0;
   ice: IceSheet | null = null;
   private kit: IceKit | null = null;
+  private auger: AugerModel | null = null; private flasher: Flasher | null = null;
+  private stride = 0; private motor = 0;
+  private falling: Precipitation;
+  private lamp = false;
   /** How far the eyes have opened for the dark of a hole, 0..1. */
   private adapted = 0;
   private scatter: Scatter | null = null;
@@ -93,8 +100,9 @@ export class Game {
     this.desktop = new DesktopControls(this.player, canvas, () => this.onHelp());
     this.xr = new XRControls(r, this.player);
     this.drops = new SplashDrops((x, z, s) => this.water.ripples.add(x, z, 0.05, -s * 0.6));
+    this.falling = new Precipitation(q);
     this.panel = new XRPanel(this);
-    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.drops.mesh, this.panel.group);
+    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.drops.mesh, this.falling.group, this.panel.group);
     this.scene.matrixWorldAutoUpdate = true;
     const { bus } = this;
     bus.on('splash', (e) => { this.water.ripples.add(e.x, e.z, 0.1 + e.strength * 0.1, -0.03 - e.strength * 0.05); this.drops.burst(e.x, e.z, e.strength * 0.4); });
@@ -102,7 +110,7 @@ export class Game {
     bus.on('hooked', () => { const p = this.session.hook; this.water.ripples.add(p.x, p.z, 0.3, -0.08); this.xr.pulse(1, 160); });
     bus.on('strike', () => { const p = this.session.hook; if (p.y > -0.6) { this.water.ripples.add(p.x, p.z, 0.25, 0.07); this.drops.burst(p.x, p.z, 0.25); } this.xr.pulse(0.8, 90); });
     bus.on('nibble', () => { const p = this.session.tether.pos; if (this.session.terminal.type === 'floatRig') this.water.ripples.add(p.x, p.z, 0.06, -0.02); this.xr.pulse(0.45, 45); });
-    bus.on('drilled', () => { this.kit?.rebuild(); this.xr.pulse(0.9, 200); });
+    bus.on('drilled', ({ x, z }) => { this.kit?.rebuild(); this.xr.pulse(0.9, 200); this.drops.burst(x, z, 0.35); });
     bus.on('reelClick', ({ slip }) => this.xr.pulse(slip ? 0.35 : 0.12, 12, slip ? this.xr.rodHand : 'left'));
     addEventListener('resize', () => this.resize());
     this.resize();
@@ -137,7 +145,9 @@ export class Game {
     if (this.ice) {
       const { ice } = this;
       this.kit = new IceKit(ice, this.bed, this.q, (holes, cut) => { this.water.freeze(holes, ice.top, ice.bottom); terrain.cut(cut); });
-      this.scene.add(this.kit.group);
+      this.auger = new AugerModel(def.ice!.holeRadius);
+      this.flasher = new Flasher(this.bed, (x, z) => ice.surface(x, z));
+      this.scene.add(this.kit.group, this.auger.group, this.flasher.group);
     }
     this.updaters.push(() => terrain.update(this.player.rig.position));
     this.env.apply();
@@ -147,7 +157,7 @@ export class Game {
     this.scatter = new Scatter(this.renderer, this.q, this.ground, def.snow);
     for (const [i, s] of def.scatter.entries()) { report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
     this.scene.add(this.scatter.group);
-    await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain) });
+    await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), lamp: (x, y, z) => { G.uLamp.value.set(x, y, z); this.lamp = true; }, sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain), viewer: this.player.rig.position, density: this.q.density });
     report('Rigging the rod', 0.9);
     [this.hand, this.offHand] = await Promise.all([Hand.load('right'), Hand.load('left')]);
     this.hand.pose(FIST); this.offHand.pose(RELAXED);
@@ -214,8 +224,40 @@ export class Game {
     this.water.update(dt, focus, this.camera.getWorldPosition(new THREE.Vector3()));
     this.audio.update(dt, input.angler, this.camera.getWorldDirection(new THREE.Vector3()), this.env.wind, this.env.rain, this.env.daylight, this.env.hour);
     this.panel.update(dt, xr);
+    this.falling.update(dt, this.env.snow, this.env.rain, xr ? 0.0009 : (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / (innerHeight * this.renderer.getPixelRatio()));
+    if (this.lamp) G.uLampColor.value.setRGB(0.32, 0.175, 0.07).multiplyScalar((1 - smoothstep(-0.12, 0.06, G.uSunDir.value.y)) * (0.95 + 0.05 * Math.sin(this.time * 7.3) * Math.sin(this.time * 3.1)));
     this.adapt(dt);
+    if (this.ice) this.camp(dt, input);
   }
+
+  /** The gear that goes with a hole: the auger, the sonar and steps in the snow. */
+  private camp(dt: number, input: AnglerInput) {
+    const { session: s, ice, auger, player } = this, p = player.rig.position;
+    this.flasher?.update(dt, s, input.angler, this.exposure);
+    this.kit?.bore(s.boring);
+    const on = !!input.drill && !!s.boring && s.phase === 'ready';
+    auger!.group.visible = on;
+    this.rod.group.visible = this.line.mesh.visible = !on; if (on) this.lure.group.visible = false;
+    if (on) {
+      const b = s.boring!, a = auger!, shake = () => (Math.random() - 0.5) * 0.003;
+      a.group.position.set(b.x + shake(), ice!.surface(b.x, b.z) - b.depth, b.z + shake());
+      a.group.rotation.set(0, Math.atan2(input.angler.x - b.x, input.angler.z - b.z), 0);
+      a.turn(-this.time * 26); a.group.updateMatrixWorld();
+      // Thumbs point at the motor.
+      [this.hand, this.offHand].forEach((h, i) => {
+        if (!h) return;
+        const out = i ? -1 : 1, z = new THREE.Vector3(out, 0.12, 0).normalize(), y = new THREE.Vector3(0, 0.45, 1).addScaledVector(z, 0).normalize(), x = new THREE.Vector3().crossVectors(y, z).normalize();
+        y.crossVectors(z, x);
+        h.group.visible = true; h.group.position.copy(a.grips[i]); a.group.localToWorld(h.group.position);
+        h.group.quaternion.copy(a.group.quaternion).multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)));
+        h.pose(FIST); h.group.updateMatrixWorld(); h.aim(this.elbow(out));
+      });
+      if ((this.motor -= dt) < 0) { this.motor = 0.42; this.audio.call('ice-auger', b.x, 1, b.z); }
+    } else this.motor = 0;
+    this.stride += Math.hypot(p.x - this.trod.x, p.z - this.trod.z); this.trod.copy(p);
+    if (this.stride > 0.72) { if (this.stride < 2) this.audio.call('snow-step', p.x, p.y, p.z, ice!.def.snow(p.x, p.z) > 0.02 ? 1 : 0.45); this.stride = 0; }
+  }
+  private trod = new THREE.Vector3();
 
   /** Eyes open up when they look down into a dark hole from close by, and close again on the snow. */
   private adapt(dt: number) {
@@ -226,7 +268,7 @@ export class Game {
     const want = smoothstep(0.075, 0.26, size) * (1 - smoothstep(size, size + 0.4, off));
     this.adapted += (want - this.adapted) * damp(want > this.adapted ? 1.1 : 3, dt);
   }
-  private get exposure() { return this.sky.exposure * (this.location.exposure ?? 1) * (1 + 6 * this.adapted); }
+  private get exposure() { return this.sky.exposure * (this.location.exposure ?? 1) * (1 + 0.35 * (this.location.snow ?? 0) * smoothstep(0.5, 0.95, this.sky.state.cloudCover)) * (1 + 6 * this.adapted); }
 
   private pose(dt: number, xr: boolean) {
     const s = this.session, t = s.tether, cam = this.camera;
@@ -241,6 +283,7 @@ export class Game {
     this.line.update(this.rod, t.tip, t.pos, t.slack, float && !s.hooked ? s.hook : null, (x, z) => this.ground(x, z), light, t.bend);
     this.lure.update(t.pos, s.hook, new THREE.Vector3().subVectors(t.tip, t.pos).normalize(), t.vel.length(), t.inWater, dt, this.time);
     this.lure.group.visible = !landed;
+    this.offHand?.pose(RELAXED);
 
     if (this.hand) {
       const h = this.hand.group;
@@ -290,7 +333,9 @@ export class Game {
   /** Rough place of an elbow: below and beside the head. */
   private elbow(side: number) {
     const cam = this.camera, d = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
-    return cam.getWorldPosition(new THREE.Vector3()).addScaledVector(d, -0.02).add(new THREE.Vector3(-d.z * 0.27 * side, -0.52, d.x * 0.27 * side));
+    const at = cam.getWorldPosition(new THREE.Vector3());
+    if (!this.renderer.xr.isPresenting) { at.x = this.player.rig.position.x; at.z = this.player.rig.position.z; } // a head that leans over a hole does not take the shoulders along
+    return at.addScaledVector(d, -0.02).add(new THREE.Vector3(-d.z * 0.27 * side, -0.52, d.x * 0.27 * side));
   }
 
   draw() {

@@ -48,6 +48,16 @@ describe('ice', () => {
     expect(s.tether.pos.y).toBeGreaterThan(0.1);
   });
 
+  it('gets the lure into the hole when the rod is held high and aslant, as in a headset', () => {
+    const { s, input, at, ice } = camp();
+    s.fish.length = 0;
+    const update = () => { input.rodBase.set(at.x + 0.1, ice.top + 1.1, at.z + 0.55); input.rodAxis.set(0.2, 0.9, -0.3).normalize(); s.update(1 / 60, input); input.release = null; };
+    for (let i = 0; i < 60; i++) update();
+    input.release = { velocity: new Vector3() };
+    for (let i = 0; i < 240; i++) update();
+    expect(s.tether.pos.y).toBeLessThan(ice.bottom);
+  });
+
   it('keeps a lure on top of solid ice, and a fish below it', () => {
     const { ice } = camp();
     const p = new Vector3(20, 0.05, 20), v = new Vector3(0, -3, 0);

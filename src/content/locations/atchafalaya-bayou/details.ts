@@ -176,6 +176,18 @@ async function camp(ctx: BuildContext) {
   ctx.onUpdate((_, t) => { b.position.set(11.6 + 0.02 * Math.sin(t * 0.4), 0.012 * Math.sin(t * 0.9), 2.35 + 0.04 * Math.sin(t * 0.31)); b.rotation.set(0.012 * Math.sin(t * 0.8), Math.PI + 0.02 * Math.sin(t * 0.27), 0.007 * Math.sin(t * 1.1)); });
 }
 
+/** A lantern on the corner post of the dock. It burns from dusk to dawn. */
+async function lantern(ctx: BuildContext) {
+  const list = await parts(ctx, 'lantern', { shore: false }), x = 4.8, y = 1.045, z = -2.1;
+  for (const { material: m } of list) if (m.transparent) { const glass = m as THREE.MeshStandardMaterial; glass.opacity = 0.25; glass.roughness = 0.05; glass.depthWrite = false; }
+  const g = show(ctx, list, false); g.position.set(x, y, z); g.rotation.y = 0.7;
+  for (const m of g.children) if (((m as THREE.Mesh).material as THREE.Material).transparent) m.castShadow = false;
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 10).scale(0.8, 1.7, 0.8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1.1) }));
+  flame.position.set(x, y + 0.115, z); flame.layers.enable(LAYER_REFLECT);
+  ctx.scene.add(flame); ctx.lamp(x, y + 0.13, z);
+  ctx.onUpdate(() => { flame.visible = G.uLampColor.value.r > 0; });
+}
+
 async function alligators(ctx: BuildContext) {
   // One lies on the bank with its tail in the water. One patrols, and shows no more than its eyes and its back.
   const curl = await parts(ctx, 'alligator', { key: 'gator-rest', vertex: 'transformed.z += 0.42 * pow(smoothstep(0.1, -1.4, position.x), 2.0); transformed.z += 0.1 * smoothstep(0.55, 1.3, position.x);' });
@@ -231,5 +243,5 @@ async function turtles(ctx: BuildContext) {
 export async function build(ctx: BuildContext) {
   duckweed(ctx);
   mist(ctx);
-  await Promise.all([camp(ctx), alligators(ctx), birds(ctx), turtles(ctx)]);
+  await Promise.all([camp(ctx), lantern(ctx), alligators(ctx), birds(ctx), turtles(ctx)]);
 }

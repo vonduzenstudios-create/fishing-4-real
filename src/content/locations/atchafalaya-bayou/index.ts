@@ -37,7 +37,7 @@ const bayou: LocationDef = {
   name: 'Atchafalaya Bayou',
   region: 'Louisiana, USA',
   blurb: 'A still, tea-coloured bayou in Buffalo Cove in November, when the cypress turns red under its Spanish moss. Bass hide among the knees, and alligator gar roll in the channel.',
-  order: 3,
+  order: 7,
   lat: 30.02, lon: -91.5458, altitude: 2,
   dayOfYear: 315, startHour: 7.5, unlockLevel: 1,
   spawn: { ...SPAWN, heading: 334 },
@@ -51,7 +51,7 @@ const bayou: LocationDef = {
   ground: {
     layers: [
       { set: 'swamp-mud', scale: 2.6, tint: [0.62, 0.66, 0.6] },
-      { set: 'swamp-floor', scale: 2.8 },
+      { set: 'dark-mud', scale: 2.8 },
       { set: 'leaf-litter', scale: 1.5, tint: [0.62, 0.52, 0.42] },
       { set: 'mossy-grass', scale: 2.6, tint: [0.62, 0.66, 0.42] },
     ],

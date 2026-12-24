@@ -280,6 +280,10 @@ const ICE_FINAL = /* glsl */ `if (gIce > 0.0 && uPass < 0.5) {
   vec4 m = mirrorAt(vWP, normalize(R), clamp(log2(1.0 + roughnessFactor * 40.0), 0.0, 5.0));
   vec3 refl = skyLod(normalize(R), clamp(roughnessFactor * 7.0, 0.0, 6.0)).rgb * (1.0 - m.a) + m.rgb;
   float F = 0.018 + 0.982 * pow(1.0 - nv, 5.0) * (1.0 - 0.75 * smoothstep(0.05, 0.5, roughnessFactor));
+  if (uLampColor.r > 0.0) {
+    vec3 ll = uLamp - vWP; float l2 = dot(ll, ll), nh = max(dot(iw, normalize(normalize(ll) + iv)), 0.0), a2 = max(pow(roughnessFactor, 4.0), 2e-4), dd = nh * nh * (a2 - 1.0) + 1.0;
+    refl += uLampColor * min(a2 / (3.14159 * dd * dd), 60.0) * max(dot(iw, ll) / sqrt(l2), 0.0) / (4.0 * nv * (l2 + 0.03));
+  }
   outgoingLight += (refl * F - reflectedLight.indirectSpecular) * gIce;
 }`;
 /** Grains of snow that flash when they happen to face between the sun and the eye. Coarser far away, so that they never crawl. */
@@ -342,7 +346,7 @@ const NEAR_FRAG = /* glsl */ `{
   ICE_SHADE
 }`;
 
-const FAR_PARS = /* glsl */ `uniform sampler2D uSatellite, uDemNormal; uniform float uSatExtent;${SAT_GLSL}`;
+const FAR_PARS = /* glsl */ `uniform sampler2D uSatellite, uDemNormal; uniform float uSatExtent, uCrowns;${SAT_GLSL}`;
 const FAR_FRAG = /* glsl */ `{
   vec2 suv = vWP.xz / uSatExtent + 0.5;
   vec3 sat = satellite(uSatellite, suv);
@@ -355,12 +359,12 @@ const FAR_FRAG = /* glsl */ `{
   #define CROWN(q) texture2D(uNoise2, (q) / 240.0).a
   #define CLIFF(q) (texture2D(uNoise2, vec2(dot(q, vec2(0.7)) / 900.0, vWP.y / 150.0)).r + 0.5 * texture2D(uNoise2, (q) / 420.0).g)
   float c0 = CROWN(vWP.xz), k0 = CLIFF(vWP.xz);
-  vec2 g = vec2(CROWN(vWP.xz + vec2(3.0, 0.0)) - c0, CROWN(vWP.xz + vec2(0.0, 3.0)) - c0) * 1.9 * forest;
+  vec2 g = vec2(CROWN(vWP.xz + vec2(3.0, 0.0)) - c0, CROWN(vWP.xz + vec2(0.0, 3.0)) - c0) * 1.9 * forest * uCrowns;
   g += vec2(CLIFF(vWP.xz + vec2(9.0, 0.0)) - k0, CLIFF(vWP.xz + vec2(0.0, 9.0)) - k0) * 9.0 * (1.0 - forest) * smoothstep(0.08, 0.45, steep);
   float fade = exp(-d / 16000.0);
   wn = normalize(vec3(wn.x * 1.35, wn.y, wn.z * 1.35)); // the data is smoother than the real rock
   wn = normalize(wn + vec3(-g.x, 0.0, -g.y) * fade);
-  sat *= mix(1.0, mix(0.55, 1.4, c0), forest * fade);
+  sat *= mix(1.0, mix(0.55, 1.4, c0), forest * fade * uCrowns);
   float strata = texture2D(uNoise2, vec2(dot(vWP.xz, vec2(0.6, -0.5)) / 900.0, vWP.y / 210.0)).g;
   if (uSatReflectance < 0.5) sat *= mix(1.0, mix(0.5, 1.5, strata), (1.0 - forest) * smoothstep(0.15, 0.5, steep));
   else {
@@ -434,7 +438,7 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
   if (backdrop) {
     const far = surface(new THREE.MeshStandardMaterial({ roughness: 1 }), {
       key: 'far', shore: false, fragmentPars: FAR_PARS, fragment: FAR_FRAG,
-      uniforms: { uSatellite: { value: backdrop.color }, uDemNormal: { value: backdrop.normal }, uSatExtent: { value: backdrop.meta.extent }, uSatReflectance: { value: backdrop.meta.reflectance ? 1 : 0 } },
+      uniforms: { uCrowns: { value: def.backdrop?.crowns ?? 1 }, uSatellite: { value: backdrop.color }, uDemNormal: { value: backdrop.normal }, uSatExtent: { value: backdrop.meta.extent }, uSatReflectance: { value: backdrop.meta.reflectance ? 1 : 0 } },
     });
     add(rings(535, backdrop.meta.extent * 0.49, low ? 400 : 900, height, true), far, false).receiveShadow = false;
   }

@@ -32,7 +32,7 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
   const shore = o.shore !== false;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, ATMOSPHERE_UNIFORMS, {
-      uTime: G.uTime, uWind: G.uWind, uWaterSigma: G.uWaterSigma, uCaustics: G.uCaustics, uWetness: G.uWetness, uPass: G.uPass, uIce: G.uIce,
+      uTime: G.uTime, uWind: G.uWind, uWaterSigma: G.uWaterSigma, uCaustics: G.uCaustics, uWetness: G.uWetness, uPass: G.uPass, uIce: G.uIce, uLamp: G.uLamp, uLampColor: G.uLampColor,
       uNoise2: { value: shared },
     }, o.uniforms);
     s.vertexShader = s.vertexShader
@@ -65,7 +65,7 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWP;
-        uniform float uTime, uCaustics, uWetness, uPass; uniform vec2 uIce; uniform vec3 uWaterSigma; uniform sampler2D uNoise2;
+        uniform float uTime, uCaustics, uWetness, uPass; uniform vec2 uIce; uniform vec3 uLamp, uLampColor; uniform vec3 uWaterSigma; uniform sampler2D uNoise2;
         ${ATMOSPHERE_GLSL}
         ${o.fragmentPars ?? ''}
         float causticLayer(vec2 p, float t) {
@@ -97,10 +97,15 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
           #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
             sh = clamp(length(reflectedLight.directDiffuse) / max(length(uSunColor * diffuseColor.rgb * 0.25), 1e-4), 0.15, 1.0);
           #endif
+          if (vWP.y < 0.0) sh *= clamp(uSunDir.y * 1.5, 0.0, 1.0);
           // A leaf is lit as part of its crown. Where that direction points away from the eye, it would mirror the sky at a grazing angle and turn grey.
-          outgoingLight -= reflectedLight.indirectSpecular * (1.0 - smoothstep(0.0, 0.6, dot(normal, normalize(vViewPosition))));
+          outgoingLight -= (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - smoothstep(0.0, 0.6, dot(normal, normalize(vViewPosition))));
           outgoingLight += diffuseColor.rgb * uSunColor * thru * sh * ${(o.translucency * 0.22).toFixed(4)};
         }` : ''}
+        if (uLampColor.r > 0.0) {
+          vec3 ll = uLamp - vWP; float l2 = dot(ll, ll);
+          if (l2 < 900.0) outgoingLight += diffuseColor.rgb * uLampColor * max(dot(normal, (viewMatrix * vec4(ll, 0.0)).xyz) / sqrt(l2), 0.0) / (3.14159 * (l2 + 0.03));
+        }
         ${shore ? `if (vWP.y < 0.0) {
           float down = -vWP.y;
           float mu = max(sqrt(1.0 - (1.0 - uSunDir.y * uSunDir.y) * 0.5625), 0.35);
@@ -109,6 +114,9 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
           float focusAmt = smoothstep(0.0, 0.35, down) * exp(-down * 0.22);
           float c = causticLayer(cp * 1.15, uTime * 0.9) * 0.6 + causticLayer(cp * 0.72 + 3.3, -uTime * 0.7) * 0.6;
           float directPart = length(reflectedLight.directDiffuse) / max(length(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse), 1e-4);
+          // A low sun glances off the water: no side of a thing below gets more light than what enters the surface.
+          float facing = dot(normal, (viewMatrix * vec4(uSunDir, 0.0)).xyz);
+          outgoingLight *= 1.0 - directPart * (1.0 - clamp(uSunDir.y * 1.5 / max(facing, 0.01), 0.0, 1.0));
           outgoingLight *= att * uIce.y * (1.0 + (c - 0.62) * uCaustics * (1.0 - uIce.x) * focusAmt * directPart);
         }` : ''}
         ${o.final ?? ''}

@@ -34,7 +34,7 @@ const ICE_LEADER = 0.4;
 /** Metres of ice per second for a power auger. */
 const AUGER_SPEED = 0.17;
 /** How far the tip of the rod may be from the middle of a hole to drop a line into it. */
-export const HOLE_REACH = 0.4;
+export const HOLE_REACH = 0.6;
 
 /** The rules of fishing. No rendering, no DOM: the whole core loop can run in a test. */
 export class Session {
@@ -164,6 +164,11 @@ export class Session {
       if (lost) this.lose('hook');
     }
     const wasWet = t.inWater;
+    if (ice && this.phase === 'flying' && t.hole) {
+      // One lets the lure down into the hole by hand, so it does not swing off to the side when the rod is held high or aslant.
+      const k = damp(20, dt);
+      t.pos.x += (t.hole.x - t.pos.x) * k; t.pos.z += (t.hole.z - t.pos.z) * k; t.vel.set(0, Math.max(t.vel.y, -2.5), 0);
+    }
     t.update(dt, this.world);
     if (t.impact > 0.5 && !wasWet) this.bus.emit(this.hooked ? 'jump' : 'splash', this.hooked ? { x: t.pos.x, z: t.pos.z, weight: this.hooked.weight } : { x: t.pos.x, z: t.pos.z, strength: clamp(t.impact / 18) } as never);
     if (this.phase === 'flying' && (t.inWater || t.onGround)) {
