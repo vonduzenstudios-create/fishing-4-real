@@ -73,7 +73,7 @@ function rounded(a0: number, a1: number, s0: number, s1: number, r: number) {
   p.lineTo(a0 + r, s1); p.absarc(a0 + r, s1 - r, r, Math.PI / 2, Math.PI); p.lineTo(a0, s0 + r); p.absarc(a0 + r, s0 + r, r, Math.PI, 1.5 * Math.PI);
   return p;
 }
-/** Lay a shape flat at a height. Its front faces up. */
+/** Lay a shape flat at a height. Its front faces up, and its y axis points to port. */
 const flat = (g: THREE.BufferGeometry, y: number) => g.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0)).setPosition(0, y, 0));
 
 export function buildSkiff() {
@@ -93,7 +93,7 @@ export function buildSkiff() {
   put(hull(), skin);
   const top = new THREE.Shape(outline(0.012));
   top.holes.push(rounded(COCKPIT.from, COCKPIT.to, -COCKPIT.half, COCKPIT.half, 0.12) as unknown as THREE.Path);
-  top.holes.push(rounded(STERN + 0.02, STEPS.end, STEPS.near, STEPS.far, 0.03) as unknown as THREE.Path);
+  top.holes.push(rounded(STERN + 0.02, STEPS.end, -STEPS.far, -STEPS.near, 0.03) as unknown as THREE.Path);
   put(flat(new THREE.ShapeGeometry(top, 6), DECK), deck);
   // Cockpit and step wells: walls and floors.
   const well = (shape: THREE.Shape, y: number, m: THREE.Material) => {

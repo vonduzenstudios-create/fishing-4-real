@@ -148,7 +148,7 @@ class Impostor {
           vec4 c = mix(texture2D(uC, u0), texture2D(uC, u1), b);
           float cut = clamp((c.a - 0.38) / max(fwidth(c.a), 1e-3) + 0.5, 0.0, 1.0);
           if (cut < 0.02) discard;
-          c.rgb /= c.a;
+          c.rgb /= max(c.a, 0.01);
           vec4 nm = mix(texture2D(uN, u0), texture2D(uN, u1), b);
           vec3 n = nm.xyz / max(nm.a, 0.01) * 2.0 - 1.0;
           float ca = cos(vA), sa = sin(vA);

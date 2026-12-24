@@ -124,7 +124,7 @@ async function sprigs() {
       const n = back ? 8 : 6, spin = r() * 360;
       for (let i = 0; i < n; i++) {
         const angle = spin + (i / n) * 360 + (r() - 0.5) * 24, len = Math.round(C * size * (back ? 0.27 : 0.2) * (0.85 + r() * 0.3)), a = (angle * Math.PI) / 180;
-        const wide = Math.round(len * (0.4 + 0.12 * r())), old = r() < 0.02, light = (back ? 0.5 : 0.8) * (0.85 + r() * 0.35);
+        const wide = Math.round(len * (0.4 + 0.12 * r())), old = r() < 0.012, light = (back ? 0.5 : 0.8) * (0.85 + r() * 0.35);
         const leaf = await sharp(cut[Math.floor(r() * cut.length)]).resize(wide, len, { fit: 'fill' }).modulate({ brightness: old ? light * 1.5 : light, saturation: old ? 1.5 : 1.35, hue: old ? -38 : Math.round(r() * 12) }).png().toBuffer();
         const img = await sharp(leaf).rotate(angle, { background: '#0000' }).png().toBuffer({ resolveWithObject: true });
         const cx = tx * C + Math.sin(a) * len * 0.52, cy = ty * C - Math.cos(a) * len * 0.52;
@@ -319,7 +319,7 @@ if (on('mangrove')) {
     ['mangrove-c', 37, { height: 1.7, spread: 1.1, roots: 13, cards: 800 }],
   ]) {
     const m = mangrove(seed, o);
-    await save(name, [{ name: 'mangrove_bark', shape: m.wood, ...wood, rough: 0.85 }, { name: 'mangrove_leaves', shape: m.leaf, color, mask: true, rough: 0.42 }]);
+    await save(name, [{ name: 'mangrove_bark', shape: m.wood, ...wood, rough: 0.85 }, { name: 'mangrove_leaves', shape: m.leaf, color, mask: true, rough: 0.8 }]);
   }
 }
 if (on('palm')) {

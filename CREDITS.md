@@ -21,6 +21,14 @@
 - `textures/river-silt`: https://polyhaven.com/a/coast_sand_04
 - `textures/granite`: https://polyhaven.com/a/rock_boulder_dry
 - `models/granite-a.glb`: https://polyhaven.com/a/namaqualand_boulder_03
+- `models/sea-marker.glb`: https://polyhaven.com/a/lateral_sea_marker
+- `models/conch.glb`: https://polyhaven.com/a/lambis_shell
+- `models/driftwood.glb`: https://polyhaven.com/a/dead_quiver_branch_01
+- `textures/pale-sand`: https://polyhaven.com/a/playground_sand
+- `textures/shell-sand`: https://polyhaven.com/a/shell_floor_01
+- `textures/caprock`: https://polyhaven.com/a/coral_mud_01
+- `models/mangrove-*.glb`: grown by `tools/build_keys.mjs` with the leaves and bark of https://polyhaven.com/a/searsia_lucida
+- `models/coconut-palm.glb`, `models/sponge.glb`: made by `tools/build_keys.mjs` with https://polyhaven.com/a/palm_tree_bark and https://polyhaven.com/a/rock_pitted_mossy
 
 ## Other
 
@@ -28,12 +36,7 @@
 - `locations/*/satellite.webp`: contains modified Copernicus Sentinel data, https://registry.opendata.aws/sentinel-2-l2a-cogs/
 - `locations/*/height.bin`: Tilezen terrain tiles, https://registry.opendata.aws/terrain-tiles/ (sources: https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
+- `textures/seagrass`: drawn for this game by `tools/build_keys.mjs`
 - Barlow typeface: Jeremy Tribby, SIL Open Font License, https://github.com/jpt/barlow
-- `models/sea-marker.glb`: https://polyhaven.com/a/lateral_sea_marker
-- `models/conch.glb`: https://polyhaven.com/a/lambis_shell
-- `models/driftwood.glb`: https://polyhaven.com/a/dead_quiver_branch_01
-- `textures/pale-sand`: https://polyhaven.com/a/playground_sand
-- `textures/shell-sand`: https://polyhaven.com/a/shell_floor_01
-- `textures/caprock`: https://polyhaven.com/a/coral_mud_01
 - `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
 - `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`

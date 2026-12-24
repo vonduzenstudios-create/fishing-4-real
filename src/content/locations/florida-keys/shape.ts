@@ -1,4 +1,4 @@
-import { clamp, fbm2, lerp, noise2, smoothstep } from '../../../core/math';
+import { clamp, fbm2, lerp, smoothstep } from '../../../core/math';
 
 /**
  * The shape of the place. The skiff points west-north-west, away from the morning sun, so the land is laid out in its own
@@ -51,8 +51,8 @@ const channel = (f: number, r: number) => 1 - smoothstep(0.3, 1.12, Math.abs(f -
 
 /** Turtle grass, 0 = bare sand .. 1 = a closed bed. Its edges are sharp, with round sandy potholes inside. */
 export function seagrass(x: number, z: number) {
-  const beds = fbm2(x / 19 + 4.2, z / 19 - 1.7, 4), holes = noise2(x / 4.6 + 9, z / 4.6 + 2);
-  return smoothstep(-0.03, 0.05, beds + 0.02) * (1 - smoothstep(0.68, 0.76, holes));
+  const beds = fbm2(x / 14.5 + 4.2, z / 14.5 - 1.7, 4), holes = fbm2(x / 5.2 + 9, z / 5.2 + 2, 2);
+  return smoothstep(-0.03, 0.05, beds + 0.02) * (1 - smoothstep(0.17, 0.23, holes));
 }
 
 /** Water depth of the open flats, metres. */
@@ -67,7 +67,7 @@ export function height(x: number, z: number) {
   const bed = -flats(x, z, f, r) - 2.75 * cut * (0.86 + 0.14 * Math.sin(r / 16)) + relief * (1 - 0.6 * cut);
   if (d < -34) return bed;
   // The shore rises evenly out of the flat, and the two meet without a crease.
-  const slope = beach ? 0.055 * d : 0.03 * d + 0.03, k = 0.16, h = clamp(0.5 + (0.5 * (slope - bed)) / k);
+  const slope = (beach ? 0.055 * d : 0.03 * d + 0.03) - 0.012 * Math.max(0, -d - 6) ** 2, k = 0.16, h = clamp(0.5 + (0.5 * (slope - bed)) / k);
   const low = lerp(bed, slope, h) + k * h * (1 - h);
   if (d <= 0) return Math.min(low, 0.4);
   if (!beach) return Math.min(low, 0.16) + 0.1 * fbm2(x * 0.4, z * 0.4, 3);

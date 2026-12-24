@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fbm2, noise2, smoothstep } from '../../../core/math';
-import { LAYER_REFLECT, LAYER_REFRACT } from '../../../render/globals';
+import { G, LAYER_REFLECT, LAYER_REFRACT } from '../../../render/globals';
 import { surface } from '../../../render/surface';
 import type { BuildContext, LocationDef } from '../../types';
 import { addAnimals } from './animals';
@@ -28,6 +28,8 @@ const strand = (x: number, z: number) => { const s = shore(x, z); return s.beach
 
 async function build(ctx: BuildContext) {
   const { scene, rng } = ctx;
+  // On pale sand this close to the surface, the net of light at full strength would hide the fish.
+  G.uCaustics.value = 0.55;
   scene.add(buildSkiff(), buildViaduct());
   addAnimals(ctx);
 
@@ -58,6 +60,9 @@ async function build(ctx: BuildContext) {
   });
 }
 
+/** Mangrove leaves are dark and leathery. Young ones are lighter. */
+const LEAF: [number, number, number] = [0.74, 0.72, 0.8], YOUNG: [number, number, number] = [0.88, 0.84, 0.8];
+
 const floridaKeys: LocationDef = {
   id: 'florida-keys',
   name: 'Florida Keys',
@@ -72,9 +77,9 @@ const floridaKeys: LocationDef = {
   waterTemp: 27,
   ground: {
     layers: [
-      { set: 'pale-sand', scale: 2.1, tint: [1.55, 1.55, 1.55] },
+      { set: 'pale-sand', scale: 2.1, tint: [1.08, 1.0, 0.86] },
       { set: 'shell-sand', scale: 2.6 },
-      { set: 'seagrass', scale: 1.7, tint: [1.5, 1.45, 1.5] },
+      { set: 'seagrass', scale: 1.7, tint: [1.1, 1.0, 0.95] },
       { set: 'forest-floor', scale: 2.6, tint: [0.55, 0.5, 0.45] },
       { set: 'caprock', scale: 2.4, tint: [1.1, 1.1, 1.1] },
     ],
@@ -90,15 +95,15 @@ const floridaKeys: LocationDef = {
     },
   },
   scatter: [
-    { model: 'mangrove-a', kind: 'tree', spacing: 3.7, radius: [9, 270], density: (x, z) => mangroves(x, z) * smoothstep(0.2, 3.5, shore(x, z).d) * 0.85, scale: [0.72, 1.25], tint: [1.05, 1.1, 0.95] },
-    { model: 'mangrove-b', kind: 'tree', spacing: 2.6, radius: [9, 270], density: (x, z) => { const { d } = shore(x, z); return mangroves(x, z) * smoothstep(-1.6, -0.2, d) * smoothstep(5, 3, d) * 0.8; }, scale: [0.7, 1.15], tint: [1.1, 1.2, 0.95] },
-    { model: 'mangrove-a', kind: 'tree', spacing: 7.5, radius: [270, 2100], density: (x, z) => smoothstep(-2, 2, shore(x, z).d) * 0.9, scale: [1.1, 1.8], tint: [1.05, 1.1, 0.95] },
+    { model: 'mangrove-a', kind: 'tree', spacing: 3.7, radius: [9, 270], density: (x, z) => mangroves(x, z) * smoothstep(0.2, 3.5, shore(x, z).d) * 0.85, scale: [0.72, 1.25], tint: LEAF },
+    { model: 'mangrove-b', kind: 'tree', spacing: 2.6, radius: [9, 270], density: (x, z) => { const { d } = shore(x, z); return mangroves(x, z) * smoothstep(-1.6, -0.2, d) * smoothstep(5, 3, d) * 0.8; }, scale: [0.7, 1.15], tint: LEAF },
+    { model: 'mangrove-a', kind: 'tree', spacing: 7.5, radius: [270, 2100], density: (x, z) => smoothstep(-2, 2, shore(x, z).d) * 0.9, scale: [1.1, 1.8], tint: LEAF },
     // Young trees that have taken root out on the flat.
-    { model: 'mangrove-c', kind: 'plant', spacing: 5.5, radius: [14, 200], impostor: true, castShadow: true, tint: [1.15, 1.25, 0.95], scale: [0.45, 1.15],
+    { model: 'mangrove-c', kind: 'plant', spacing: 5.5, radius: [14, 200], impostor: true, castShadow: true, tint: YOUNG, scale: [0.45, 1.15],
       density: (x, z, h) => { const { d, beach } = shore(x, z); return h < -0.05 && h > -0.5 && d > -16 ? (beach ? 0.16 * (1 - smoothstep(-24, -4, right(x, z)) * smoothstep(56, 34, right(x, z))) : 0.3) * smoothstep(0.4, 0.7, clump(x, z, 12, 8)) : 0; } },
-    { model: 'coconut-palm', kind: 'tree', spacing: 6.2, radius: [20, 160], density: (x, z) => strand(x, z) * smoothstep(6, 9, shore(x, z).d) * (0.32 + 0.3 * smoothstep(0.45, 0.7, clump(x, z, 13, 3))), scale: [0.72, 1.18], sink: 0.05, tint: [1.1, 1.1, 1] },
+    { model: 'coconut-palm', kind: 'tree', spacing: 6.2, radius: [20, 160], density: (x, z) => strand(x, z) * smoothstep(6, 9, shore(x, z).d) * (0.32 + 0.3 * smoothstep(0.45, 0.7, clump(x, z, 13, 3))), scale: [0.72, 1.18], sink: 0.05, tint: [0.72, 0.68, 0.72] },
     // Sea grape and buttonwood behind the beach: the same crowns, sunk to the ground.
-    { model: 'mangrove-b', kind: 'tree', spacing: 3.4, radius: [20, 160], density: (x, z) => strand(x, z) * smoothstep(10.5, 14, shore(x, z).d + 4 * (clump(x, z, 6) - 0.5)) * 0.8, scale: [0.65, 1.1], sink: 0.75, tint: [1.3, 1.35, 0.95] },
+    { model: 'mangrove-b', kind: 'tree', spacing: 3.4, radius: [20, 160], density: (x, z) => strand(x, z) * smoothstep(10.5, 14, shore(x, z).d + 4 * (clump(x, z, 6) - 0.5)) * 0.8, scale: [0.65, 1.1], sink: 0.75, tint: YOUNG },
     { model: '@sedge', kind: 'plant', spacing: 0.8, radius: [20, 85], density: (x, z) => strand(x, z) * smoothstep(5.4, 8, shore(x, z).d) * 0.6 * smoothstep(0.35, 0.6, clump(x, z, 3.3)), scale: [0.8, 1.7], align: 0.3, far: 55 },
     { model: '@turtle-grass', kind: 'plant', spacing: 0.3, radius: [1, 62], density: (x, z, h) => (h < -0.22 ? meadow(x, z) * 0.85 : 0), scale: [0.7, 1.35], align: 0.4, far: 26 },
     { model: '@turtle-grass', kind: 'plant', spacing: 0.95, radius: [1, 62], density: (x, z, h) => (h < -0.25 ? 0.12 * smoothstep(-5, -9, shore(x, z).d) * smoothstep(0.4, 0.7, offChannel(x, z)) : 0), scale: [0.45, 0.9], align: 0.4, far: 24 },
@@ -112,12 +117,12 @@ const floridaKeys: LocationDef = {
     { species: 'permit', count: 5 },
     { species: 'atlantic-tarpon', count: 6 },
     { species: 'common-snook', count: 7 },
-    { species: 'spotted-seatrout', count: 12 },
-    { species: 'gray-snapper', count: 14 },
+    { species: 'spotted-seatrout', count: 18 },
+    { species: 'gray-snapper', count: 28 },
     { species: 'great-barracuda', count: 5 },
     { species: 'crevalle-jack', count: 9 },
-    { species: 'ladyfish', count: 11 },
-    { species: 'pinfish', count: 16 },
+    { species: 'ladyfish', count: 17 },
+    { species: 'pinfish', count: 12 },
   ],
   weather: { 'trade-wind': 5, 'slick-calm': 2.5, 'sea-thunderheads': 2, 'sea-squall': 0.7 },
   ambience: { birds: 0, insects: 0.12, river: 0.16, wind: 0.4, calls: { 'laughing-gull': 1.1, osprey: 0.35 } },
