@@ -9,7 +9,7 @@
 | `src/content/tackle/*.ts` | Rods, reels, lines, lures, float rigs | `content/types` |
 | `src/content/weather/*.ts` | Weather states, one file per climate | `content/types` |
 | `src/sim/` | Rules: tether physics, fish behaviour, appeal, session | `content`, `core` |
-| `src/progression/` | Experience, money, saves | `content`, `core`, `sim/types` |
+| `src/progression/` | Experience, money, stock and wear of tackle, jobs, goals, advice, saves | `content`, `core`, `sim` |
 | `src/render/` | Sky, water, terrain, plants, fish, tackle, post | `core`, `content/types` |
 | `src/input/`, `src/audio/`, `src/ui/` | Controls, sound, menus | anything |
 | `src/game.ts` | Puts the parts together and runs the frame | everything |
