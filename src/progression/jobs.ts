@@ -2,6 +2,7 @@ import { species, tackle } from '../content/registry';
 import type { BaitKind, LocationDef, SpeciesDef } from '../content/types';
 import { rng } from '../core/math';
 import type { CatchRecord } from '../sim/types';
+import { suits } from './profile';
 
 export const KIND_NAME: Record<BaitKind, string> = {
   spinner: 'spinners', spoon: 'spoons', crankbait: 'plugs and poppers', jig: 'jigs and soft baits', fly: 'flies', worm: 'worms', eggs: 'fish eggs', insect: 'insects',
@@ -33,7 +34,7 @@ export function jobsFor(loc: LocationDef, day: number, level: number): Job[] {
     for (const f of loc.fish) if ((k -= f.count) <= 0) return { s: species.get(f.species)!, size: f.size ?? 1 };
     const f = loc.fish[0]; return { s: species.get(f.species)!, size: f.size ?? 1 };
   };
-  const inShop = new Set([...tackle.values()].flatMap((t) => ((t.type === 'lure' || t.type === 'floatRig' || t.type === 'bait') && t.unlockLevel <= level ? [t.kind] : [])));
+  const inShop = new Set([...tackle.values()].flatMap((t) => ((t.type === 'lure' || t.type === 'floatRig' || t.type === 'bait') && t.unlockLevel <= level && suits(t, !!loc.ice) ? [t.kind] : [])));
   const worth = (s: SpeciesDef, kg: number) => kg * (s.value.credits || s.value.xp * 0.7);
   const makers: (() => Job)[] = [
     () => {
