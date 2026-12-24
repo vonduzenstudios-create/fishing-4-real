@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, G, LAYER_REFLECT, LAYER_REFRACT } from './globals';
 import { Waves, type WaveParams } from './waves';
-import { RIPPLE_AREA, Ripples } from './ripples';
+import { Ripples } from './ripples';
+import { MIRROR_GLSL } from './mirror';
 import type { Field } from './field';
 import type { Quality } from '../core/quality';
 
@@ -19,6 +20,8 @@ const OVERSCAN = 1.22;
 
 const VERT = /* glsl */ `
 varying vec3 vP;
+attribute vec3 hole;
+varying vec3 vHole;
 uniform sampler2D uWaveA, uField;
 uniform float uFieldSize, uDisplace;
 void main() {
@@ -27,7 +30,7 @@ void main() {
   float ground = textureLod(uField, w.xz / uFieldSize + 0.5, 0.0).b;
   float amp = uDisplace * smoothstep(0.1, 1.5, -ground) * (1.0 - smoothstep(60.0, 160.0, d));
   w.y += textureLod(uWaveA, w.xz / 37.0, 0.0).r * amp;
-  vP = w.xyz;
+  vP = w.xyz; vHole = hole;
   gl_Position = projectionMatrix * viewMatrix * w;
 }
 `;
@@ -35,13 +38,15 @@ void main() {
 const FRAG = /* glsl */ `
 precision highp float;
 ${ATMOSPHERE_GLSL}
-varying vec3 vP;
-uniform sampler2D uWaveA, uWaveB, uField, uRipple, uRefr, uRefrDepth, uPlanar, uPlanarDepth, uNoise2;
-uniform mat4 uVP, uInvVP, uPlanarVP, uPlanarInv;
+varying vec3 vP, vHole; // the hole in the ice: x, z, radius
+${MIRROR_GLSL}
+uniform sampler2D uWaveA, uWaveB, uField, uRipple, uRefr, uRefrDepth, uNoise2;
+uniform mat4 uVP, uInvVP;
 uniform vec4 uEye;            // this eye's rectangle in the refraction buffer: offset, scale
 uniform vec4 uViewportPx;     // this eye's rectangle on screen, pixels
 uniform vec2 uRippleCenter;
-uniform float uFieldSize, uTime, uFoam, uRain;
+uniform float uIceBottom, uFieldSize, uTime, uFoam, uRain, uRippleArea, uRefrOn;
+uniform vec2 uIce;
 uniform vec3 uAbs, uScat, uAmbient;
 uniform vec4 uWind;
 
@@ -101,9 +106,9 @@ void main() {
   vec2 slope = mix(w0.xy, w1.xy, mixw) * mix(1.0, norm, step(0.02, speed));
   float var = mix(w0.z, w1.z, mixw);
 
-  vec2 ruv = (vP.xz - uRippleCenter) / ${RIPPLE_AREA.toFixed(1)} + 0.5;
+  vec2 ruv = (vP.xz - uRippleCenter) / uRippleArea + 0.5;
   if (all(greaterThan(ruv, vec2(0.0))) && all(lessThan(ruv, vec2(1.0)))) {
-    float tx = ${RIPPLE_AREA.toFixed(1)} / float(textureSize(uRipple, 0).x);
+    float tx = uRippleArea / float(textureSize(uRipple, 0).x);
     slope += clamp(textureLod(uRipple, ruv, 0.0).zw / (2.0 * tx), -0.9, 0.9);
   }
   if (uRain > 0.0) { slope += rain(vP.xz) * (1.0 - smoothstep(10.0, 30.0, dist)); var += uRain * 0.004; }
@@ -120,20 +125,13 @@ void main() {
   R.y = abs(R.y) + 0.002; R = normalize(R);
   float lod = clamp(log2(1.0 + sig * 90.0), 0.0, 5.0);
   vec3 sky = skyLod(normalize(R + vec3(0.0, sig * 0.6, 0.0)), clamp(log2(1.0 + sig * 60.0), 0.0, 6.0)).rgb;
-  float reach = 60.0;
-  vec4 pc = uPlanarVP * vec4(vP + R * reach, 1.0);
-  vec2 puv = pc.xy / pc.w * 0.5 + 0.5;
-  float pd = textureLod(uPlanarDepth, clamp(puv, 0.001, 0.999), 0.0).r;
-  if (pd < 0.99999) {
-    vec4 q = uPlanarInv * vec4(vec3(puv, pd) * 2.0 - 1.0, 1.0);
-    reach = clamp(length(q.xyz / q.w - vP), 1.0, 9000.0);
-    pc = uPlanarVP * vec4(vP + R * reach, 1.0);
-    puv = pc.xy / pc.w * 0.5 + 0.5;
+  vec4 planar = mirrorAt(vP, R, lod);
+  vec3 refl = sky * (1.0 - planar.a) + planar.rgb;
+  if (uIce.x > 0.5) {
+    // Looking straight down a hole, one sees the dark shape of one's own hood in place of the sky. That is what lets one see in.
+    float c = length(cross(cameraPosition - vec3(0.0, 0.08, 0.0) - vP, R));
+    refl *= mix(0.05, 1.0, smoothstep(0.1, 0.42, c));
   }
-  vec2 pe = smoothstep(vec2(0.0), vec2(0.04), puv) * smoothstep(vec2(0.0), vec2(0.04), 1.0 - puv);
-  vec4 planar = textureLod(uPlanar, puv, lod) * step(0.0, pc.w);
-  float cov = clamp(planar.a, 0.0, 1.0) * pe.x * pe.y;
-  vec3 refl = sky * (1.0 - cov) + planar.rgb * pe.x * pe.y;
 
   // Sun glitter, hidden where the mirrored view shows trees in front of the sun.
   vec3 H = normalize(uSunDir + V);
@@ -154,7 +152,14 @@ void main() {
   float d = depth;
   vec2 uvR = suv; vec3 S = vP;
   bool ok = false;
-  for (int i = 0; i < 3; i++) {
+  if (uIce.x > 0.5) {
+    // The wall of the hole is a cylinder, so the place where the ray meets it is known.
+    vec2 o = vP.xz - vHole.xy; float a = max(dot(T.xz, T.xz), 1e-7), b = dot(o, T.xz);
+    float t = (sqrt(max(b * b - a * (dot(o, o) - vHole.z * vHole.z), 0.0)) - b) / a;
+    S = vP + T * t;
+    if (S.y > uIceBottom) { vec4 q = uVP * vec4(S, 1.0); uvR = q.xy / q.w * 0.5 + 0.5; ok = true; }
+  }
+  if (!ok) for (int i = 0; i < 3; i++) {
     vec4 q = uVP * vec4(vP + T * (d / down), 1.0);
     vec2 u = q.xy / q.w * 0.5 + 0.5;
     vec3 s = sceneAt(u);
@@ -162,13 +167,14 @@ void main() {
   }
   if (!ok) { S = sceneAt(suv); }
   float path = ok ? max(length(S - vP), 0.0) : min(length(S - vP), depth * 1.5 + 0.3);
-  vec3 bed = textureLod(uRefr, eyeUv(uvR), 0.0).rgb;
+  vec3 bed = textureLod(uRefr, eyeUv(uvR), 0.0).rgb * uRefrOn;
 
   vec3 sT = uAbs + uScat;
   vec3 tr = exp(-sT * path);
   float muS = max(sqrt(1.0 - (1.0 - uSunDir.y * uSunDir.y) * 0.5625), 0.3);
   vec3 E = uSunColor * max(uSunDir.y, 0.0) * 0.95 * mix(1.0, sunVis, 0.35) + uAmbient * 3.0;
   vec3 inS = uScat / max(sT + sT / muS * down, vec3(1e-4)) * (1.0 - exp(-(sT + sT * down / muS) * path)) * E * 0.085;
+  inS *= uIce.y;
   // Light that has scattered more than once, which gives milky water its glow.
   inS *= 1.0 + 1.6 * uScat / max(sT, vec3(1e-4));
   vec3 body = bed * tr + inS;
@@ -223,6 +229,12 @@ export class Water {
   readonly waves: Waves;
   readonly ripples: Ripples;
   rain = 0;
+  /** The mirrored scene, for other flat surfaces that reflect: clear ice. See mirror.ts. */
+  readonly mirror = { uPlanar: { value: null as THREE.Texture | null }, uPlanarDepth: { value: null as THREE.Texture | null }, uPlanarVP: { value: new THREE.Matrix4() }, uPlanarInv: { value: new THREE.Matrix4() } };
+  /** Height of the mirror plane. */
+  private level = 0;
+  /** Holes in the ice, when the water shows only there. */
+  private holes: { x: number; z: number; r: number }[] | null = null;
   private refr: THREE.WebGLRenderTarget;
   private planar: THREE.WebGLRenderTarget;
   private planarCam = frozenCamera();
@@ -238,17 +250,16 @@ export class Water {
     this.planar = new THREE.WebGLRenderTarget(16, 16, {
       ...opts, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType),
     });
+    this.mirror.uPlanar.value = this.planar.texture; this.mirror.uPlanarDepth.value = this.planar.depthTexture;
     const material = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,
       uniforms: {
-        ...ATMOSPHERE_UNIFORMS, uTime: G.uTime, uAmbient: G.uAmbient, uWind: G.uWind,
+        ...ATMOSPHERE_UNIFORMS, ...this.mirror, uIce: G.uIce, uRippleArea: { value: 28 }, uRefrOn: { value: 1 }, uIceBottom: { value: -1 }, uTime: G.uTime, uAmbient: G.uAmbient, uWind: G.uWind,
         uWaveA: { value: this.waves.large.target.texture }, uWaveB: { value: this.waves.small.target.texture },
         uField: { value: null }, uFieldSize: { value: 1 }, uNoise2: { value: noise },
         uRipple: { value: null }, uRippleCenter: { value: this.ripples.center },
         uRefr: { value: this.refr.texture }, uRefrDepth: { value: this.refr.depthTexture },
-        uPlanar: { value: this.planar.texture }, uPlanarDepth: { value: this.planar.depthTexture },
         uVP: { value: new THREE.Matrix4() }, uInvVP: { value: new THREE.Matrix4() },
-        uPlanarVP: { value: new THREE.Matrix4() }, uPlanarInv: { value: new THREE.Matrix4() },
         uEye: { value: new THREE.Vector4(0, 0, 1, 1) }, uViewportPx: { value: new THREE.Vector4() },
         uAbs: { value: new THREE.Vector3() }, uScat: { value: new THREE.Vector3() }, uFoam: { value: 0 }, uRain: { value: 0 },
         uDisplace: { value: 1 },
@@ -269,13 +280,31 @@ export class Water {
     G.uWaterSigma.value.fromArray(p.absorption).add(new THREE.Vector3().fromArray(p.scattering));
   }
 
-  update(dt: number, focus: THREE.Vector3, viewer: THREE.Vector3) {
+  /** Show water only in these holes. `level` is the top of the ice, which takes over as the mirror. `bottom` is its lower side. Call again after drilling. */
+  freeze(holes: { x: number; z: number; r: number }[], level: number, bottom: number) {
+    this.holes = holes; this.level = level;
+    const pos: number[] = [], own: number[] = [], idx: number[] = [], n = 40;
+    for (const h of holes) {
+      const o = pos.length / 3;
+      pos.push(h.x, 0, h.z);
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, r = h.r + 0.012; pos.push(h.x + Math.cos(a) * r, 0, h.z + Math.sin(a) * r); idx.push(o, o + 1 + ((i + 1) % n), o + 1 + i); }
+      for (let i = 0; i <= n; i++) own.push(h.x, h.z, h.r);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('hole', new THREE.Float32BufferAttribute(own, 3)); g.setIndex(idx);
+    this.mesh.geometry.dispose(); this.mesh.geometry = g; this.mesh.position.set(0, 0, 0);
+    this.ripples.area = 1.6;
+    const u = this.mesh.material.uniforms;
+    u.uRippleArea.value = this.ripples.area; u.uDisplace.value = 0; u.uIceBottom.value = bottom;
+  }
+
+  update(dt: number, focus: { x: number; z: number }, viewer: THREE.Vector3) {
     this.waves.update(this.params);
     this.ripples.update(dt, focus.x, focus.z);
     const u = this.mesh.material.uniforms;
     u.uRipple.value = this.ripples.texture;
     u.uRain.value = this.rain;
-    this.mesh.position.set(viewer.x, 0, viewer.z);
+    if (!this.holes) this.mesh.position.set(viewer.x, 0, viewer.z);
   }
 
   /** The buffers that the surface needs. Call this once per frame, before the main render. */
@@ -303,6 +332,9 @@ export class Water {
     r.setRenderTarget(this.refr);
     const oldAuto = r.autoClear, oldColor = r.getClearColor(new THREE.Color()), oldAlpha = r.getClearAlpha();
     r.setClearColor(0, 0); r.clear(); r.autoClear = false;
+    // From a distance a hole shows only its mirror image.
+    const open = !this.holes || this.near(camera);
+    this.mesh.material.uniforms.uRefrOn.value = open ? 1 : 0;
     eyes.forEach((eye, i) => {
       const v = this.views[i];
       const vp = (eye as unknown as { viewport?: THREE.Vector4 }).viewport;
@@ -313,6 +345,7 @@ export class Water {
       if (v.camera.matrixWorld.elements[13] > CLIP + 0.1) clipAt(v.camera, new THREE.Plane(new THREE.Vector3(0, -1, 0), CLIP));
       v.camera.projectionMatrixInverse.copy(v.camera.projectionMatrix).invert();
       v.camera.layers.set(LAYER_REFRACT);
+      if (!open) return;
       this.refr.viewport.set(v.rect.x * rw, v.rect.y * rh, v.rect.z * rw, v.rect.w * rh);
       r.setRenderTarget(this.refr);
       r.render(scene, v.camera);
@@ -323,6 +356,11 @@ export class Water {
     r.autoClear = oldAuto; r.setClearColor(oldColor, oldAlpha);
     this.mesh.visible = true;
     r.setRenderTarget(oldTarget); r.xr.enabled = oldXr; r.shadowMap.needsUpdate = oldShadow; r.toneMapping = oldTone;
+  }
+
+  private near(camera: THREE.PerspectiveCamera) {
+    const eye = camera.getWorldPosition(new THREE.Vector3()), dir = camera.getWorldDirection(new THREE.Vector3()), to = new THREE.Vector3();
+    return this.holes!.some((h) => { const d = to.set(h.x, 0, h.z).sub(eye).length(); return d < 9 && (d < 1 || to.dot(dir) / d > 0.4); });
   }
 
   private follow(c: THREE.PerspectiveCamera, eye: THREE.PerspectiveCamera) {
@@ -344,21 +382,24 @@ export class Water {
     if (this.planar.width !== w || this.planar.height !== h) this.planar.setSize(w, h);
     const world = new THREE.Matrix4().compose(pos, quat, new THREE.Vector3(1, 1, 1));
     // Mirror in the water plane, and flip x again to keep triangles facing the right way.
-    const mirror = new THREE.Matrix4().makeScale(1, -1, 1), flip = new THREE.Matrix4().makeScale(1, -1, 1);
+    const mirror = new THREE.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * this.level, 0), flip = new THREE.Matrix4().makeScale(1, -1, 1);
     c.matrixWorld.copy(mirror).multiply(world).multiply(flip);
     c.matrixWorldInverse.copy(c.matrixWorld).invert();
     const near = 0.2, far = 20000;
     c.projectionMatrix.makePerspective(-near * tanH, near * tanH, near * tanV, -near * tanV, near, far);
     // Nothing under water is mirrored.
-    clipAt(c, new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.02));
+    clipAt(c, new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.02 - this.level));
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     c.layers.set(LAYER_REFLECT);
-    const u = this.mesh.material.uniforms;
-    u.uPlanarVP.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
-    u.uPlanarInv.value.copy(u.uPlanarVP.value).invert();
+    const m = this.mirror;
+    m.uPlanarVP.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+    m.uPlanarInv.value.copy(m.uPlanarVP.value).invert();
+    // Nothing may read the picture while it is being drawn.
+    m.uPlanar.value = m.uPlanarDepth.value = null;
     r.setRenderTarget(this.planar);
     r.clear();
     r.render(scene, c);
+    m.uPlanar.value = this.planar.texture; m.uPlanarDepth.value = this.planar.depthTexture;
   }
 
   private bind(camera: THREE.PerspectiveCamera) {

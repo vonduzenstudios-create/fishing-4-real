@@ -4,6 +4,7 @@ import { clamp, damp, rng, type Rng } from '../core/math';
 import type { EventBus } from '../core/events';
 import { lengthOf, rollWeight, tierOf, type Conditions, type Presentation } from './appeal';
 import { Fish } from './fish';
+import type { IceSheet } from './ice';
 import { biteOff, hookHold, rigOf, safeDrag } from './rig';
 import { Tether, castSpeed, type EndBody, type World } from './tether';
 import type { CatchRecord, Loadout } from './types';
@@ -21,9 +22,19 @@ export interface AnglerInput {
   /** Ask to land the fish, or to put a landed fish away. */
   action: 'land' | 'keep' | 'release' | null;
   angler: Vector3;
+  /** On the ice: let line run out while this is set. */
+  pay?: boolean;
+  /** On the ice: drill at this spot while it is set. */
+  drill?: Vector3 | null;
 }
 
 export const LEADER = 0.75;
+/** Line below the tip of a short ice rod while it is not in use. */
+const ICE_LEADER = 0.4;
+/** Metres of ice per second for a power auger. */
+const AUGER_SPEED = 0.17;
+/** How far the tip of the rod may be from the middle of a hole to drop a line into it. */
+export const HOLE_REACH = 0.4;
 
 /** The rules of fishing. No rendering, no DOM: the whole core loop can run in a test. */
 export class Session {
@@ -51,6 +62,12 @@ export class Session {
   private overload = 0;
   private clicks = 0;
   private nibble = 0;
+  /** The hole that is being made: where, and how deep it is so far in metres. */
+  boring: { x: number; z: number; depth: number } | null = null;
+  private refused = false;
+  /** The lure is on its way down and stops at the bed. */
+  private sinking = false;
+  private rubbed = false;
   private wire = false;
 
   constructor(private world: World, private location: LocationDef, private species: Map<string, SpeciesDef>, private bus: EventBus, loadout: Loadout, seed = 7) {
@@ -73,7 +90,7 @@ export class Session {
     Object.assign(this.tether, { rod: rig.rod, reel: rig.reel, line: rig.line });
     if (l.rod !== old.rod || l.reel !== old.reel || l.line !== old.line || l.leader !== old.leader) this.tether.drag = safeDrag(rig);
     this.tether.body = this.lureBody();
-    this.tether.reset(LEADER);
+    this.tether.reset(this.leader);
     return true;
   }
 
@@ -112,10 +129,12 @@ export class Session {
   /**
    * The player walked and turned. The rod goes along as a whole, so that looking around does not whip its tip.
    * A lure that hangs from the rod goes along too. One that is out in the water stays there.
+   * `share` is below 1 when the hand holds the rod in place while the body moves.
    */
-  carry(from: Vector3, to: Vector3, turn: number) {
+  carry(from: Vector3, to: Vector3, turn: number, share = 1) {
     const t = this.tether, up = new Vector3(0, 1, 0);
-    const go = (p: Vector3) => p.sub(from).applyAxisAngle(up, turn).add(to);
+    turn *= share;
+    const step = to.clone().sub(from).multiplyScalar(share), go = (p: Vector3) => p.sub(from).applyAxisAngle(up, turn).add(from).add(step);
     go(t.tip); t.tipVel.applyAxisAngle(up, turn); this.prevAxis.applyAxisAngle(up, turn);
     if (this.phase === 'ready') { go(t.pos); t.vel.applyAxisAngle(up, turn); }
   }
@@ -127,7 +146,9 @@ export class Session {
     this.prevAxis.copy(t.axis);
     t.reeling = this.phase === 'landed' ? 0 : input.reel;
 
-    if (input.release && this.phase === 'ready') {
+    const { ice } = this.world;
+    if (ice) this.iceWork(dt, input, ice);
+    if (input.release && this.phase === 'ready' && !ice) {
       const v = 'velocity' in input.release
         ? input.release.velocity.clone()
         : input.release.direction.clone().normalize().multiplyScalar(castSpeed(input.release.power, t.rod, this.terminal.mass));
@@ -135,7 +156,7 @@ export class Session {
       this.phase = 'flying';
       this.bus.emit('cast', { power: v.length() / 28 });
     }
-    if (input.reel > 0.05 && t.bail) t.bail = false;
+    if (input.reel > 0.05 && t.bail) { t.bail = false; this.sinking = false; }
 
     if (this.hooked) {
       const lost = this.hooked.fight(dt, this.world, input.angler, t.tension, t.slack, this.force, t.tip);
@@ -145,7 +166,17 @@ export class Session {
     const wasWet = t.inWater;
     t.update(dt, this.world);
     if (t.impact > 0.5 && !wasWet) this.bus.emit(this.hooked ? 'jump' : 'splash', this.hooked ? { x: t.pos.x, z: t.pos.z, weight: this.hooked.weight } : { x: t.pos.x, z: t.pos.z, strength: clamp(t.impact / 18) } as never);
-    if (this.phase === 'flying' && (t.inWater || t.onGround)) { this.phase = 'fishing'; t.bail = false; t.lineOut = t.pos.distanceTo(t.tip) * 1.01 + 0.1; }
+    if (this.phase === 'flying' && (t.inWater || t.onGround)) {
+      this.phase = 'fishing';
+      this.sinking = !!ice && !(this.terminal.type === 'floatRig' && this.terminal.rig !== 'bottom');
+      if (!this.sinking) { t.bail = false; t.lineOut = t.reach * 1.01 + 0.1; }
+    }
+    if (ice && this.phase === 'fishing' && t.bail) {
+      const free = this.sinking || input.pay;
+      if (!free || t.onGround) { t.bail = false; t.lineOut = t.reach + 0.01; }
+      if (t.onGround && this.sinking) this.bus.emit('message', { text: `On the bottom, ${(-t.pos.y).toFixed(1)} m down` });
+      if (!t.bail) this.sinking = false;
+    }
 
     // Point where the hook is: on the lure, or below the float.
     this.hook.copy(t.pos);
@@ -160,14 +191,64 @@ export class Session {
     this.checkBreak(dt);
     this.reelSound(dt, input.reel);
 
-    if (this.phase === 'fishing' && t.lineOut <= LEADER + 0.35 && input.reel > 0) { this.phase = 'ready'; t.lineOut = LEADER; }
-    if (this.phase === 'ready') t.lineOut += (LEADER - t.lineOut) * damp(6, dt);
+    if (this.phase === 'fishing' && input.reel > 0 && (ice ? t.pos.y > ice.top + 0.02 : t.lineOut <= LEADER + 0.35)) { this.phase = 'ready'; t.hole = null; t.lineOut = ice ? Math.min(t.lineOut, LEADER + 0.35) : LEADER; }
+    if (this.phase === 'ready') t.lineOut += (this.leader - t.lineOut) * damp(6, dt);
     if (this.phase === 'fight' && input.action === 'land' && this.canLand(input.angler)) this.land();
     if (this.phase === 'landed' && (input.action === 'keep' || input.action === 'release')) this.finish(input.action);
   }
 
+  get ice() { return this.world.ice ?? null; }
+  private get leader() { return this.world.ice ? ICE_LEADER : LEADER; }
+
+  /** Drilling, dropping the lure down a hole, and what the edge of the ice does to the line. */
+  private iceWork(dt: number, input: AnglerInput, ice: IceSheet) {
+    const t = this.tether;
+    if (input.drill && this.phase === 'ready') {
+      const { x, z } = input.drill, b = this.boring;
+      if (!b || Math.hypot(b.x - x, b.z - z) > 0.25) {
+        const no = ice.refuse(x, z);
+        if (no) { if (!this.refused) this.bus.emit('message', { text: no }); this.refused = true; this.boring = null; }
+        else this.boring = { x, z, depth: 0 };
+      }
+      if (this.boring && (this.boring.depth += AUGER_SPEED * dt) >= ice.def.thickness) {
+        const h = ice.drill(this.boring.x, this.boring.z)!;
+        this.boring = null; this.refused = true; // let go before the next one
+        // The noise drives off what is right below. It comes back.
+        for (const f of this.fish) if (f !== this.hooked && Math.hypot(f.pos.x - h.x, f.pos.z - h.z) < 6) f.wary = Math.max(f.wary, 10 + this.r() * 15);
+        this.bus.emit('drilled', { x: h.x, z: h.z, depth: -this.world.ground(h.x, h.z) });
+      }
+    } else this.refused = false;
+
+    if (input.release && this.phase === 'ready') {
+      const h = ice.nearest(t.tip.x, t.tip.z, HOLE_REACH);
+      if (!h) return this.bus.emit('message', { text: 'Stand close to a hole, so that the rod is over it' });
+      t.hole = h;
+      t.pos.set(h.x, Math.max(t.pos.y, ice.surface(h.x, h.z) + 0.03), h.z);
+      t.launch(new Vector3(0, -0.3, 0));
+      this.phase = 'flying';
+    }
+    if (input.pay && this.phase === 'fishing' && !t.onGround) t.bail = true;
+
+    if (this.hooked && this.phase === 'fight') {
+      // A fish that is not landed yet stays in the water.
+      if (t.pos.y > -0.12) { t.pos.y = -0.12; t.vel.y = Math.min(t.vel.y, 0); t.reeling = 0; }
+      // A fish that runs far to the side saws the line on the edge of the hole.
+      const h = t.hole, side = h ? Math.hypot(t.pos.x - h.x, t.pos.z - h.z) / Math.max(ice.bottom - t.pos.y, 0.3) : 0;
+      if (side > 1.2 && t.tension > 3) {
+        this.wear = clamp(this.wear + (0.012 * Math.min(side - 1.2, 2) * t.tension * dt) / t.line.strength * 4);
+        if (!this.rubbed) { this.rubbed = true; this.bus.emit('message', { text: 'The line rubs on the ice. Give line, or let the fish tire below the hole' }); }
+      }
+    } else this.rubbed = false;
+  }
+
   private followHooked() {
     const f = this.hooked!, t = this.tether;
+    const h = t.hole;
+    if (h && f.stamina < 0.5) {
+      // A tired fish comes up to the hole head first.
+      const k = clamp(1.4 - Math.hypot(t.pos.x - h.x, t.pos.y - (this.world.ice?.bottom ?? 0), t.pos.z - h.z) / 1.5);
+      f.dir.lerp(new Vector3(0, 1, 0), k * 0.2).normalize();
+    }
     f.pos.copy(t.pos).addScaledVector(f.dir, -f.length * 0.48);
     f.vel.copy(t.vel);
   }
@@ -226,7 +307,7 @@ export class Session {
     quality = f.hookUp(quality * hookHold(this.terminal.hook, f.length), this.terminal.type === 'floatRig');
     if (quality <= 0) return this.letGo(f, 'You pulled it out of its mouth. Give this one a moment longer.');
     this.biter = null; this.hooked = f; f.state = 'hooked'; f.hookQuality = quality;
-    t.pos.copy(this.hook); t.lineOut = Math.min(t.lineOut + 0.2, t.pos.distanceTo(t.tip) + 0.1);
+    t.pos.copy(this.hook); t.lineOut = Math.min(t.lineOut + 0.2 + (this.terminal.type === 'floatRig' && t.hole ? this.terminal.leader : 0), t.reach + 0.1);
     t.body = f.body(this.force.clone());
     this.phase = 'fight';
     this.bus.emit('hooked', { speciesId: f.species.id, quality });
@@ -251,11 +332,12 @@ export class Session {
     const t = this.tether;
     t.body = this.lureBody();
     if (reason === 'hook') this.phase = 'fishing';
-    else { this.phase = 'ready'; this.wear = 0; t.reset(LEADER); }
+    else { this.phase = 'ready'; this.wear = 0; t.hole = null; t.reset(this.leader); }
   }
 
   canLand(angler: Vector3) {
-    const f = this.hooked;
+    const f = this.hooked, h = this.tether.hole, ice = this.world.ice;
+    if (f && h && ice) return f.stamina < 0.35 && this.tether.pos.y > ice.bottom - 0.35 && Math.hypot(h.x - angler.x, h.z - angler.z) < 2.2;
     return !!f && f.stamina < 0.35 && Math.hypot(f.pos.x - angler.x, f.pos.z - angler.z) < 3.6 + f.length;
   }
 
@@ -278,7 +360,8 @@ export class Session {
     this.spawn(f.species.id, own?.size ?? 1, this.tether.base);
     this.bus.emit(how === 'keep' ? 'kept' : 'released', rec);
     this.tether.body = this.lureBody();
-    this.tether.reset(LEADER);
+    this.tether.hole = null;
+    this.tether.reset(this.leader);
     this.phase = 'ready';
   }
 
