@@ -3,7 +3,7 @@ import { species } from '../content/registry';
 import { terminalOf } from '../sim/rig';
 import type { CatchRecord } from '../sim/types';
 import { bar, el } from './dom';
-import { catchLines, kg, LOST } from './format';
+import { catchLines, drilling, kg, LOST } from './format';
 import { Menu } from './menu';
 import { equip, takeRig } from './tackleList';
 
@@ -95,23 +95,32 @@ export class UI {
     const { game, f } = this, s = game.session, t = s.tether, load = Math.min(t.tension / (t.line.strength * (1 - s.wear * 0.7)), 1), l = game.progress.loadout, bait = s.terminal.type === 'floatRig' && l.bait ? game.progress.left(l.bait) : Infinity;
     f.where.textContent = `${game.location.name}   ${game.env.clock()}   ${game.env.current.name}`;
     f.lure.textContent = `${s.terminal.name}${Number.isFinite(bait) ? `, ${bait} left` : ''}`;
-    f.out.textContent = s.phase === 'ready' ? (s.terminal.type === 'floatRig' && s.terminal.rig !== 'bottom' ? `${s.terminal.leader.toFixed(1)} m deep` : '') : `${t.lineOut.toFixed(1)} m out`;
+    f.out.textContent = s.phase === 'ready' ? (s.terminal.type === 'floatRig' && s.terminal.rig !== 'bottom' ? `${s.terminal.leader.toFixed(1)} m deep` : '') : `${t.lineOut.toFixed(1)} m ${t.hole ? 'down' : 'out'}`;
     f.speed.textContent = `reel ${Math.round(game.desktop.reelSpeed * 100)}%`;
     f.drag.textContent = `Drag ${(t.dragForce / 9.81).toFixed(1)} kg${s.wear > 0.05 ? `   line wear ${Math.round(s.wear * 100)}%` : ''}`;
     f.load.style.width = `${load * 100}%`; f.load.style.background = load > 0.8 ? 'var(--alarm)' : load > 0.5 ? 'var(--brass)' : 'var(--leaf)';
     f.dragMark.style.left = `${Math.min(100, (t.dragForce / t.line.strength) * 100)}%`;
     const c = game.desktop.charge; f.power.hidden = c === null; f.charge.style.width = `${(c ?? 0) * 100}%`;
     f.hint.textContent = this.hint(c);
+    f.hint.classList.toggle('low', !!s.ice); // On the ice, the hole is in the middle of the view.
   }
 
   /** What to do next. The basics stop after a few fish, the calls that matter stay. */
   private hint(charge: number | null) {
     const { game } = this, s = game.session, t = s.tether, novice = game.progress.profile.caught < 3, float = s.terminal.type === 'floatRig';
+    if (s.ice && s.boring) return drilling(s.boring.depth, s.ice.def.thickness);
     if (s.biter) return 'Hold the right button now to set the hook!';
     if (s.phase === 'fight') {
       if (s.canLand(game.camera.getWorldPosition(t.base.clone()))) return 'Press Space to land it';
       if (t.tension > t.line.strength * 0.8) return 'Too much pull. Let go of the left button, or press F to loosen the drag';
+      if (s.ice && !game.progress.caughtHere) return 'Hold the left button to reel. Let it run when it pulls hard';
       return novice ? (t.slip > 0.1 ? 'It is running. Let it take line' : 'Hold the left button to reel it in, and keep the right button down to hold the rod up') : '';
+    }
+    if (s.ice) {
+      if (game.progress.caughtHere) return '';
+      if (s.phase === 'ready') return game.desktop.stance.weight > 0.6 ? 'Click to drop the lure down the hole' : 'Walk up to a hole, or hold G to drill one';
+      if (s.phase === 'fishing') return t.bail ? 'Let it sink to the bottom' : float ? 'Wait, and watch the float' : 'Tap the right button to jig: lift, then let it flutter down';
+      return '';
     }
     if (!novice) return '';
     if (s.phase === 'ready') return charge === null ? 'Look at the water, hold the left button to load a cast, then let go' : 'Let go to cast';
