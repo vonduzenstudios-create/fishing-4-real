@@ -11,6 +11,8 @@ export interface SurfaceOptions {
   /** Extra GLSL, run after the material inputs are ready (diffuseColor, roughnessFactor, normal). */
   fragment?: string;
   fragmentPars?: string;
+  /** GLSL that changes `outgoingLight`, after the lighting. */
+  final?: string;
   vertex?: string;
   vertexPars?: string;
   /** GLSL that changes `objectNormal`. The back of a face then keeps the normal of its front. */
@@ -30,7 +32,7 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
   const shore = o.shore !== false;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, ATMOSPHERE_UNIFORMS, {
-      uTime: G.uTime, uWind: G.uWind, uWaterSigma: G.uWaterSigma, uCaustics: G.uCaustics, uWetness: G.uWetness, uPass: G.uPass,
+      uTime: G.uTime, uWind: G.uWind, uWaterSigma: G.uWaterSigma, uCaustics: G.uCaustics, uWetness: G.uWetness, uPass: G.uPass, uIce: G.uIce,
       uNoise2: { value: shared },
     }, o.uniforms);
     s.vertexShader = s.vertexShader
@@ -63,7 +65,7 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWP;
-        uniform float uTime, uCaustics, uWetness, uPass; uniform vec3 uWaterSigma; uniform sampler2D uNoise2;
+        uniform float uTime, uCaustics, uWetness, uPass; uniform vec2 uIce; uniform vec3 uWaterSigma; uniform sampler2D uNoise2;
         ${ATMOSPHERE_GLSL}
         ${o.fragmentPars ?? ''}
         float causticLayer(vec2 p, float t) {
@@ -77,7 +79,7 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
         ${o.fragment ?? ''}
         ${shore ? `{
           float lap = texture2D(uNoise2, vWP.xz / 3.7 + uTime * 0.012).r;
-          float wet = 1.0 - smoothstep(0.02, 0.05 + lap * 0.16, vWP.y);
+          float wet = (1.0 - smoothstep(0.02, 0.05 + lap * 0.16, vWP.y)) * (1.0 - uIce.x);
           wet = max(wet, uWetness * smoothstep(0.2, 0.9, vNormal.y * 0.5 + 0.5));
           diffuseColor.rgb *= mix(1.0, 0.52, wet);
           roughnessFactor = mix(roughnessFactor, 0.22, wet * 0.85 * step(0.0, vWP.y));
@@ -100,12 +102,13 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
           float focusAmt = smoothstep(0.0, 0.35, down) * exp(-down * 0.22);
           float c = causticLayer(cp * 1.15, uTime * 0.9) * 0.6 + causticLayer(cp * 0.72 + 3.3, -uTime * 0.7) * 0.6;
           float directPart = length(reflectedLight.directDiffuse) / max(length(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse), 1e-4);
-          outgoingLight *= att * (1.0 + (c - 0.62) * uCaustics * focusAmt * directPart);
+          outgoingLight *= att * uIce.y * (1.0 + (c - 0.62) * uCaustics * (1.0 - uIce.x) * focusAmt * directPart);
         }` : ''}
+        ${o.final ?? ''}
         #include <opaque_fragment>`)
       .replace('#include <tonemapping_fragment>', `gl_FragColor.rgb = aerial(gl_FragColor.rgb, vWP, cameraPosition);
         #include <tonemapping_fragment>`);
   };
-  m.customProgramCacheKey = () => JSON.stringify([shore, o.wind, o.translucency, o.key ?? '', (o.fragment ?? '').length, (o.vertex ?? '').length, (o.normal ?? '').length]);
+  m.customProgramCacheKey = () => JSON.stringify([shore, o.wind, o.translucency, o.key ?? '', (o.fragment ?? '').length, (o.vertex ?? '').length, (o.normal ?? '').length, (o.final ?? '').length]);
   return m;
 }

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { FullscreenPass } from './fullscreen';
 
 const MAX = 8;
-export const RIPPLE_AREA = 28; // metres covered by the simulation
+/** Metres covered by the simulation on open water. */
+const AREA = 28;
 
 const FRAG = /* glsl */ `
 precision highp float;
@@ -33,20 +34,21 @@ void main() {
 /** Interactive rings: a wave equation on a window that follows the lure. */
 export class Ripples {
   readonly center = new THREE.Vector2();
+  /** Metres covered by the simulation. Set before use. A smaller window has finer rings. */
+  area = AREA;
   private a: THREE.WebGLRenderTarget;
   private b: THREE.WebGLRenderTarget;
   private pass: FullscreenPass;
   private drops: { x: number; z: number; r: number; s: number }[] = [];
   private acc = 0;
-  private texel: number;
+  private get texel() { return this.area / this.size; }
 
-  constructor(private renderer: THREE.WebGLRenderer, size: number) {
+  constructor(private renderer: THREE.WebGLRenderer, private size: number) {
     const make = () => new THREE.WebGLRenderTarget(size, size, {
       type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
       depthBuffer: false, generateMipmaps: false,
     });
     this.a = make(); this.b = make();
-    this.texel = RIPPLE_AREA / size;
     this.pass = new FullscreenPass(FRAG, {
       uPrev: { value: null }, uShift: { value: new THREE.Vector2() }, uTexel: { value: 1 / size }, uC2: { value: 0.24 },
       uDrop: { value: Array.from({ length: MAX }, () => new THREE.Vector4(0, 0, 1, 0)) },
@@ -66,12 +68,12 @@ export class Ripples {
       this.acc -= step;
       const u = this.pass.material.uniforms;
       const nx = Math.round(focusX / this.texel) * this.texel, nz = Math.round(focusZ / this.texel) * this.texel;
-      u.uShift.value.set((nx - this.center.x) / RIPPLE_AREA, (nz - this.center.y) / RIPPLE_AREA);
+      u.uShift.value.set((nx - this.center.x) / this.area, (nz - this.center.y) / this.area);
       this.center.set(nx, nz);
       const batch = this.drops.splice(0, MAX);
       for (let i = 0; i < MAX; i++) {
         const d = batch[i], v = u.uDrop.value[i] as THREE.Vector4;
-        if (d) v.set((d.x - nx) / RIPPLE_AREA + 0.5, (d.z - nz) / RIPPLE_AREA + 0.5, Math.max(d.r, this.texel * 1.5) / RIPPLE_AREA, d.s);
+        if (d) v.set((d.x - nx) / this.area + 0.5, (d.z - nz) / this.area + 0.5, Math.max(d.r, this.texel * 1.5) / this.area, d.s);
         else v.set(0, 0, 1, 0);
       }
       u.uPrev.value = this.a.texture;

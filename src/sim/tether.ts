@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { LineDef, ReelDef, RodDef } from '../content/types';
 import { clamp } from '../core/math';
+import type { Hole, IceSheet } from './ice';
 
 const STEP = 1 / 240;
 const TIP_MASS = 0.035;
@@ -22,6 +23,8 @@ export interface EndBody {
 export interface World {
   ground(x: number, z: number): number;
   flow(x: number, z: number, out: Vector3): Vector3;
+  /** Ice on top of the water. */
+  ice?: IceSheet;
   /** Height of the underside of the ice, where there is any. Fish stay below it. */
   roof?: number;
 }
@@ -52,13 +55,27 @@ export class Tether {
   onGround = false;
   /** Speed at which the lure hit the water in the last update, else 0. */
   impact = 0;
+  /** The hole in the ice through which the line runs. */
+  hole: Hole | null = null;
   private acc = 0;
-  private a = new Vector3(); private b = new Vector3(); private c = new Vector3(); private f = new Vector3();
+  private eye = new Vector3();
+  private a = new Vector3(); private b = new Vector3(); private c = new Vector3(); private d = new Vector3(); private f = new Vector3();
 
   constructor(public rod: RodDef, public reel: ReelDef, public line: LineDef) {}
 
   get dragForce() { return Math.max(0.5, this.drag * this.reel.maxDrag); }
-  get slack() { return this.lineOut - this.pos.distanceTo(this.tip); }
+  /** Metres from the rod tip to the lure along the line. */
+  get reach() { return this.through() ? this.pos.distanceTo(this.eye) + this.eye.distanceTo(this.tip) : this.pos.distanceTo(this.tip); }
+  get slack() { return this.lineOut - this.reach; }
+  /** Under the ice the line bends at the hole. `eye` is that point. */
+  private through() {
+    if (!this.hole || this.pos.y >= this.rim) return false;
+    this.eye.set(this.hole.x, this.rim, this.hole.z);
+    return true;
+  }
+  private rim = 0;
+  /** The point where the line goes over the edge of the ice, or null when it runs straight. */
+  get bend(): Vector3 | null { return this.through() ? this.eye : null; }
 
   reset(lineOut: number) {
     this.tip.copy(this.base).addScaledVector(this.axis, this.rod.length);
@@ -84,8 +101,14 @@ export class Tether {
   private step(h: number, world: World) {
     const { rod, line, body } = this;
     // Line.
-    const toTip = this.a.subVectors(this.tip, this.pos), dist = Math.max(toTip.length(), 1e-4);
-    toTip.multiplyScalar(1 / dist);
+    if (world.ice) this.rim = world.ice.top;
+    const bent = this.through();
+    const toTip = this.a.subVectors(bent ? this.eye : this.tip, this.pos), first = Math.max(toTip.length(), 1e-4);
+    toTip.multiplyScalar(1 / first);
+    /** Direction of the line at the rod tip, seen from the lure's end. */
+    const atTip = bent ? this.d.subVectors(this.tip, this.eye) : toTip, second = bent ? Math.max(atTip.length(), 1e-4) : 0;
+    if (bent) atTip.multiplyScalar(1 / second);
+    const dist = first + second;
     let T = 0, slip = 0;
     if (this.bail) {
       this.lineOut = Math.min(this.reel.capacity, Math.max(this.lineOut, dist * 1.015));
@@ -97,7 +120,7 @@ export class Tether {
       if (ext > 0) {
         const real = line.strength / (line.stretch * Math.max(this.lineOut, 1) + 0.02);
         const k = Math.min(real, (0.16 * body.mass) / (h * h), 900);
-        const rate = this.b.subVectors(this.tipVel, this.vel).dot(toTip);
+        const rate = bent ? this.tipVel.dot(atTip) - this.vel.dot(toTip) : this.b.subVectors(this.tipVel, this.vel).dot(toTip);
         T = Math.max(0, k * ext + rate * 0.35 * Math.sqrt(k * body.mass));
         const limit = this.dragForce;
         if (T > limit) {
@@ -114,7 +137,7 @@ export class Tether {
     const x = bend.length() / rod.length;
     const k = rod.stiffness * (1 + Math.pow(x * 1.9, 4));
     this.tipVel.addScaledVector(bend, (k / TIP_MASS) * h);
-    this.tipVel.addScaledVector(toTip, (-T / TIP_MASS) * h);
+    this.tipVel.addScaledVector(atTip, (-T / TIP_MASS) * h);
     this.tipVel.multiplyScalar(1 / (1 + 14 * h));
     this.tip.addScaledVector(this.tipVel, h);
     // The rod does not stretch.
@@ -159,12 +182,17 @@ export class Tether {
       if (dist < 2.5 && !this.bail) this.vel.multiplyScalar(1 - 1.2 * h); // a hanging lure settles
     }
     this.inWater = wet;
+    const oldY = this.pos.y;
     this.pos.addScaledVector(this.vel, h);
     const g = world.ground(this.pos.x, this.pos.z) + 0.015;
     this.onGround = this.pos.y <= g;
+    const onIce = !!world.ice?.collide(this.pos, this.vel, oldY, Math.min(0.02 + body.mass * 0.03, 0.09));
     if (this.onGround) {
       this.pos.y = g;
       if (this.vel.y < 0) this.vel.y *= -0.15;
+    }
+    if (onIce) this.onGround = true;
+    if (this.onGround) {
       const fr = 1 / (1 + 7 * h);
       this.vel.x *= fr; this.vel.z *= fr;
     }
@@ -174,7 +202,7 @@ export class Tether {
   /** Release the line at the end of a cast swing. */
   launch(velocity: Vector3) {
     this.vel.copy(velocity);
-    this.lineOut = Math.max(this.lineOut, this.pos.distanceTo(this.tip));
+    this.lineOut = Math.max(this.lineOut, this.reach);
     this.bail = true;
   }
 }
