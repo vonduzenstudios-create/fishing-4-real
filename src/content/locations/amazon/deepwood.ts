@@ -5,7 +5,7 @@ import type { BuildContext } from '../../types';
 import { open } from './shape';
 
 /** How far into the forest one can see before the trunks close up, metres from the open water. */
-const DEEP = -27, REACH = 330, CELL = 6;
+const DEEP = -27, REACH = 450, CELL = 6;
 
 /**
  * The end of sight in the forest. A real wall of trees would take ten thousand more of them. Instead a dark curtain stands
