@@ -112,7 +112,7 @@ export class GameAudio {
 
   private env(gain: number, a: number, d: number) { const c = this.ctx!, g = c.createGain(), t = c.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0002), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); g.connect(this.master); return g; }
   private sweep(len: number, from: number, to: number, gain: number, q: number) { if (!this.ctx) return; const c = this.ctx, f = c.createBiquadFilter(), s = this.loop(), t = c.currentTime; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len); s.connect(f).connect(this.env(gain, 0.05, len)); s.stop(t + len + 0.2); }
-  private splash(gain: number, freq: number) {
+  splash(gain: number, freq: number) {
     if (!this.ctx) return;
     this.sweep(0.5, freq, freq * 0.45, gain * 1.4, 0.6);
     const c = this.ctx;
