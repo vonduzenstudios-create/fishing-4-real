@@ -107,7 +107,8 @@ const floridaKeys: LocationDef = {
     { model: '@sedge', kind: 'plant', spacing: 0.8, radius: [20, 85], density: (x, z) => strand(x, z) * smoothstep(5.4, 8, shore(x, z).d) * 0.6 * smoothstep(0.35, 0.6, clump(x, z, 3.3)), scale: [0.8, 1.7], align: 0.3, far: 55 },
     { model: '@turtle-grass', kind: 'plant', spacing: 0.3, radius: [1, 62], density: (x, z, h) => (h < -0.22 ? meadow(x, z) * 0.85 : 0), scale: [0.7, 1.35], align: 0.4, far: 26 },
     { model: '@turtle-grass', kind: 'plant', spacing: 0.95, radius: [1, 62], density: (x, z, h) => (h < -0.25 ? 0.12 * smoothstep(-5, -9, shore(x, z).d) * smoothstep(0.4, 0.7, offChannel(x, z)) : 0), scale: [0.45, 0.9], align: 0.4, far: 24 },
-    { model: 'sponge', kind: 'stone', spacing: 5.5, radius: [3, 80], density: (x, z, h) => (h < -0.4 ? 0.2 * smoothstep(0.35, 0.65, clump(x, z, 9, 4)) + 0.02 : 0), scale: [0.45, 1.25], sink: 0.03, align: 0.6, far: 60 },
+    // Low, and never close to the surface: from far off a tall one reads as a dark box on the water.
+    { model: 'sponge', kind: 'stone', spacing: 5.5, radius: [3, 80], density: (x, z, h) => (h < -0.62 ? 0.2 * smoothstep(0.35, 0.65, clump(x, z, 9, 4)) + 0.02 : 0), scale: [0.4, 0.85], sink: 0.03, align: 0.6, far: 32 },
     { model: 'conch', kind: 'stone', spacing: 4.2, radius: [3, 80], density: (x, z, h) => (h < 0.5 && h > -1.2 && meadow(x, z) < 0.3 ? 0.14 : 0), scale: [1.1, 1.9], sink: 0.008, align: 1, far: 26 },
     { model: 'driftwood', kind: 'stone', spacing: 5, radius: [20, 85], density: (x, z) => { const { d } = shore(x, z); return strand(x, z) * smoothstep(3, 4, d) * smoothstep(7.5, 6, d) * 0.4; }, scale: [0.8, 2.4], align: 1, far: 60 },
     { model: 'stones', kind: 'stone', spacing: 0.7, radius: [18, 80], density: (x, z) => { const { d, beach } = shore(x, z); return beach && Math.abs(d - 0.6) < 1.6 ? 0.4 * smoothstep(0.35, 0.6, clump(x, z, 4, 1)) : 0; }, scale: [0.4, 1.3], sink: 0.008, align: 1, far: 22 },
