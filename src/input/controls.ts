@@ -114,6 +114,7 @@ export class DesktopControls implements Controls {
     s.carry(from, player.rig.position, player.yaw - yaw0, 1 - held);
     player.rig.rotation.y = player.yaw;
     cam.position.set(0, (ice ? this.stance.eye : 1.66) + bob, 0);
+    if (ice) cam.position.add(this.stance.lean);
     cam.rotation.set(look.pitch, 0, 0, 'YXZ');
     if (keys.has('KeyR')) s.tether.drag = clamp(s.tether.drag + dt * 0.35, 0.03, 1);
     if (keys.has('KeyF')) s.tether.drag = clamp(s.tether.drag - dt * 0.35, 0.03, 1);

@@ -26,6 +26,7 @@
    - `build(ctx)`: anything special, such as an ice sheet, a boat, ruins or animals. Use `surface()` for its materials.
      `ctx.viewer` and `ctx.density` say where the player stands and how much weak hardware can take. Lofoten shows how to build
      houses, jetties and boats from planks (`lofoten/kit.ts`) and how to place kelp.
+     `ctx.lamp(x, y, z)` places the one lantern that lights up at night. `chelatna-ice/camp.ts` is an example.
    - `ice`, optional: a frozen lake. See below.
 4. **Look at it.** Take pictures at dawn, noon, dusk and in rain, along the water, down into it, and back at the shore:
    `node tools/shot.mjs shots/dawn.jpg --at <id> --js "g.env.hour = 6.3; look(338, -3)"`
@@ -84,6 +85,7 @@ locations show up in them on their own. Some rules:
 - A rod or lure with `ice: true` is only offered where people fish through the ice.
 - Give a species with sharp teeth `teeth` (0..1). It bites through every leader that is not wire. (`look.teeth` only draws them.)
 - `value.credits: 0` protects a species: it cannot be kept.
+- Weather with `snow` (0..1) lets snow fall in place of rain.
 
 ## Animal sounds
 
