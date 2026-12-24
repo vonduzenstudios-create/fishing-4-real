@@ -16,7 +16,7 @@ export class Hand {
   readonly group = new THREE.Group();
   private rest = new Map<string, { p: THREE.Vector3; q: THREE.Quaternion }>();
   private bones = new Map<string, THREE.Object3D>();
-  private sleeve: THREE.Mesh;
+  private sleeve: THREE.Mesh; private cuff: THREE.Mesh;
   static async load(side: 'left' | 'right') {
     return new Hand(clone(await loadModel(`hand-${side}`)) as THREE.Group);
   }
@@ -37,7 +37,9 @@ export class Hand {
     sleeve.scale.set(0.88, 1, 0.76);
     this.sleeve = sleeve;
     sleeve.castShadow = sleeve.receiveShadow = true;
-    this.group.add(sleeve);
+    // Closes the gap where the hand bends against the arm.
+    this.cuff = new THREE.Mesh(new THREE.SphereGeometry(0.034, 18, 12), sleeve.material); this.cuff.castShadow = true;
+    this.group.add(sleeve, this.cuff);
   }
   /** Point the forearm at an elbow, given in world space. */
   aim(elbow: THREE.Vector3) {
@@ -45,6 +47,9 @@ export class Hand {
     if (!wrist) return;
     const back = this.group.worldToLocal(elbow.clone()).sub(wrist.position).normalize();
     this.sleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), back);
+    this.cuff.position.copy(wrist.position).addScaledVector(back, 0.012);
+    // The arm reaches back to the elbow, wherever that is.
+    this.sleeve.scale.y = Math.max(1, this.group.worldToLocal(elbow.clone()).distanceTo(wrist.position) / 0.38);
     this.sleeve.position.copy(wrist.position).addScaledVector(back, 0.022);
   }
   pose(p: Pose) {

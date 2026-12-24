@@ -280,6 +280,10 @@ const ICE_FINAL = /* glsl */ `if (gIce > 0.0 && uPass < 0.5) {
   vec4 m = mirrorAt(vWP, normalize(R), clamp(log2(1.0 + roughnessFactor * 40.0), 0.0, 5.0));
   vec3 refl = skyLod(normalize(R), clamp(roughnessFactor * 7.0, 0.0, 6.0)).rgb * (1.0 - m.a) + m.rgb;
   float F = 0.018 + 0.982 * pow(1.0 - nv, 5.0) * (1.0 - 0.75 * smoothstep(0.05, 0.5, roughnessFactor));
+  if (uLampColor.r > 0.0) {
+    vec3 ll = uLamp - vWP; float l2 = dot(ll, ll), nh = max(dot(iw, normalize(normalize(ll) + iv)), 0.0), a2 = max(pow(roughnessFactor, 4.0), 2e-4), dd = nh * nh * (a2 - 1.0) + 1.0;
+    refl += uLampColor * min(a2 / (3.14159 * dd * dd), 60.0) * max(dot(iw, ll) / sqrt(l2), 0.0) / (4.0 * nv * (l2 + 0.03));
+  }
   outgoingLight += (refl * F - reflectedLight.indirectSpecular) * gIce;
 }`;
 /** Grains of snow that flash when they happen to face between the sun and the eye. Coarser far away, so that they never crawl. */
