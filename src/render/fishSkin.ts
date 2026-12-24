@@ -31,7 +31,7 @@ vec2 spots(vec2 q, float cell, float grow, vec3 where, float seed) {
     float rad = (0.0020 + 0.0036 * h21(c + seed + 3.1)) * grow;
     float a = atan(d.y, d.x), l = length(d * vec2(1.0, 0.86 + 0.3 * k.x));
     rad *= smoothstep(-0.02, 0.10, room) * (1.0 + 0.16 * sin(a * 2.0 + k.x * 6.3) + 0.10 * sin(a * 3.0 + k.y * 6.3));
-    r = max(r, vec2(1.0 - smoothstep(rad * 0.72, rad * 1.12, l), 1.0 - smoothstep(rad * 1.10, rad * 1.65, l)) * vec2(0.72 + 0.28 * k.y, 1.0));
+    r = max(r, vec2(1.0 - smoothstep(rad * 0.72, rad * 1.12, l), 1.0 - smoothstep(rad * 0.95, rad * 1.85, l)) * vec2(0.72 + 0.28 * k.y, 1.0));
   }
   return r;
 }`;
@@ -43,7 +43,7 @@ precision highp float;
 varying vec2 vUv;
 uniform sampler2D uProfile;
 uniform float uSkin, uSection, uGill, uRoot, uRows, uShine, uNormalPass, uFlat, uSeed, uDroop;
-uniform vec4 uMouth; // length, v at the nose, v at the corner, jaw
+uniform float uMouth; // length
 uniform vec4 uEye; // u, v, size, height per v
 uniform vec3 uBack, uFlank, uBelly, uTail;
 uniform vec3 uSpot, uHalo; uniform vec4 uSpots; // cells, growth, halo, lowest v
@@ -60,7 +60,7 @@ vec3 body(float u, float v, float side) {
   vec4 p = prof(u); float a = v * 3.14159265, c = cos(a);
   return vec3(u, -c * (c > 0.0 ? p.y : p.x), side * pow(max(sin(a), 0.0), uSection) * p.z);
 }
-float gillEdge(float v) { return uGill - 0.3 * uGill * pow(abs(v - 0.47) / 0.47, 2.2); }
+float gillEdge(float v) { return uGill + 0.0022 * sin(v * 23.0) - 0.3 * uGill * pow(abs(v - 0.47) / 0.47, 2.2); }
 
 struct Scale { float height; float rim; float id; float on; };
 /** Overlapping plates in staggered rows. The free edge of each one points to the tail and covers the next. */
@@ -86,7 +86,10 @@ Scale scales(float u, float v) {
   }
   return o;
 }
-float mouthLine(float u) { return mix(uMouth.y, uMouth.z, pow(clamp(u / uMouth.x, 0.0, 1.0), 1.3)); }
+float mouthLine(float u) {
+  float x = clamp(u, 0.0, 1.0) * ${(PROFILE - 1).toFixed(1)}; int i = int(floor(x));
+  return mix(texelFetch(uProfile, ivec2(i, 1), 0).x, texelFetch(uProfile, ivec2(min(i + 1, ${PROFILE - 1}), 1), 0).x, fract(x));
+}
 float line(float d, float w) { return exp(-(d * d) / (w * w)); }
 
 /** Fine relief in units of the body length. The large forms are in the mesh. */
@@ -96,14 +99,14 @@ float relief(float u, float v, float side) {
   Scale s = scales(u, v);
   float pitch = gh * 1.25 / max(uRows, 1.0), row = length(body(u, min(v + 0.01, 1.0), side) - body(u, max(v - 0.01, 0.0), side)) / 0.02 / max(uRows, 1.0);
   float h = s.height * s.on * min(pitch, row) * 0.15;
-  h += (vnoise(p * 900.0) - 0.5) * 0.00010 + (fbm(p * 160.0) - 0.5) * 0.00045 * (uRows < 1.0 ? 1.6 : 0.6);
+  h += (vnoise(p * 900.0) - 0.5) * 0.00005 + (fbm(p * 160.0) - 0.5) * 0.00045 * (uRows < 1.0 ? 1.6 : 0.6);
   float head = 1.0 - smoothstep(gillEdge(v) - 0.01, gillEdge(v), u);
   // Bones of the gill cover, the cheek and the upper jaw, and the folds of skin below the throat.
   float pre = uGill * 0.74 - 0.16 * uGill * pow(abs(v - 0.42) / 0.45, 2.0);
   h -= head * 0.0011 * line(u - pre, 0.0035) * smoothstep(0.1, 0.25, v) * (1.0 - smoothstep(0.62, 0.74, v));
   h -= head * 0.0008 * line((v - 0.30 - (uGill - u) * 0.9) * gh, 0.003) * smoothstep(pre, pre + 0.01, u);
-  float m = mouthLine(u), jawTop = m + 0.085 * smoothstep(-0.02, uMouth.x * 0.7, u) * (1.0 - 0.5 * smoothstep(uMouth.x, uMouth.x * 1.15, u));
-  h -= 0.0010 * line((v - jawTop) * gh, 0.0022) * (1.0 - smoothstep(uMouth.x * 1.02, uMouth.x * 1.1, u)) * smoothstep(0.004, 0.02, u);
+  float m = mouthLine(u), jawTop = m + 0.085 * smoothstep(-0.02, uMouth * 0.7, u) * (1.0 - 0.5 * smoothstep(uMouth, uMouth * 1.15, u));
+  h -= 0.0010 * line((v - jawTop) * gh, 0.0022) * (1.0 - smoothstep(uMouth * 1.02, uMouth * 1.1, u)) * smoothstep(0.004, 0.02, u);
   h -= head * 0.0007 * smoothstep(0.24, 0.12, v) * smoothstep(uGill * 0.35, uGill * 0.6, u) * (0.5 + 0.5 * sin((u + v * 0.12) * 520.0));
   // Pores of the lateral line.
   float ll = 0.53 + 0.10 * (1.0 - smoothstep(uGill, uGill + 0.3, u));
@@ -121,9 +124,9 @@ vec3 paint(float u, float v, float side, out float silver) {
   float vv = v + (n1 - 0.5) * 0.12 + (n2 - 0.5) * 0.09 + (n3 - 0.5) * 0.05;
   float blind = uFlat * step(side, 0.0);
   float ge = gillEdge(v), head = 1.0 - smoothstep(ge - 0.012, ge, u);
-  float dark = uFlat > 0.5 ? smoothstep(0.36, 0.5, abs(vv - 0.5)) : smoothstep(0.52, 0.86, vv);
+  float dark = uFlat > 0.5 ? smoothstep(0.36, 0.5, abs(vv - 0.5)) : smoothstep(0.50, 0.80, vv);
   vec3 col = uFlat > 0.5 ? uFlank : mix(uBelly, uFlank, smoothstep(0.16, 0.42, vv));
-  col = mix(col, uBack, dark);
+  col = mix(col, uBack * mix(1.0, 0.72, smoothstep(0.75, 1.0, vv)), dark);
   // The top of the head and the snout are dark, and the cheek is a plate of silver.
   col = mix(col, uBack * 0.82, head * (1.0 - uFlat) * smoothstep(0.60, 0.74, vv + 0.10 * smoothstep(0.08, 0.0, u)));
   silver = uShine * (uFlat > 0.5 ? 0.25 : smoothstep(0.02, 0.24, vv) * (1.0 - 0.8 * smoothstep(0.55, 0.84, vv)));
@@ -161,6 +164,9 @@ vec3 paint(float u, float v, float side, out float silver) {
     } else if (type == 4) { // eye spot: u, v, size | pale ring
       float d = length(vec2(u - A.y, (v - A.z) * gh)) / A.w + (n2 - 0.5) * 0.18;
       col = mix(col, uMarkD[i], (1.0 - smoothstep(0.62, 0.74, d)) * 0.95); k = (1.0 - smoothstep(0.38, 0.46, d)) / 0.97; silver *= smoothstep(0.55, 0.8, d); A.w = 0.97;
+    } else if (type == 6) { // dots: cell, growth, strength | low, high, halo
+      float wide = max(gh, 0.03) * 1.5; vec2 r = spots(vec2(u + side * 5.1, v * wide), A.y, A.z, vec3(B.x, 1.0 / wide, 0.8), uSeed + float(i) * 5.0 + 20.0) * smoothstep(uGill, uGill + 0.03, u) * (1.0 - smoothstep(B.y - 0.02, B.y + 0.06, v));
+      col = mix(col, uMarkD[i], r.y * B.z * 0.5); k = r.x;
     } else { // patch: u, v, strength | along, up
       vec2 d = (vec2(u - A.y, v - A.z) + (vec2(n1, n2) - 0.5) * 0.05) / B.xy; k = 1.0 - smoothstep(0.55, 1.1, length(d));
     }
@@ -171,14 +177,14 @@ vec3 paint(float u, float v, float side, out float silver) {
     float wide = max(gh, 0.03) * 1.5;
     vec2 r = spots(vec2(u + side * 3.7, v * wide), uSpots.x, uSpots.y * mix(1.0, 0.7, head), vec3(uFlat > 0.5 ? -1.0 : uSpots.w, 1.0 / wide, 0.8), uSeed) * smoothstep(0.01, 0.05, u);
     r *= 1.0 - blind;
-    col = mix(col, uHalo, r.y * uSpots.z * 0.42); col = mix(col, uSpot, r.x * 0.93); silver *= 1.0 - 0.8 * r.x;
+    col = mix(col, uHalo, r.y * uSpots.z * 0.32); col = mix(col, uSpot, r.x * 0.93); silver *= 1.0 - 0.8 * r.x;
   }
   // Depth: the gap behind the gill cover, the mouth, the eye socket and the nostrils.
   float gapK = smoothstep(0.03, 0.16, v) * (1.0 - smoothstep(0.80, 0.94, v));
   col *= 1.0 - (0.45 + 0.5 * n1) * gapK * line(u - ge - 0.0035, 0.0032 + 0.003 * n2); col *= 1.0 - 0.16 * gapK * smoothstep(0.03, 0.0, u - ge) * step(ge, u);
-  float m = mouthLine(u), inMouth = 1.0 - smoothstep(uMouth.x * 0.98, uMouth.x * 1.06, u);
+  float m = mouthLine(u), inMouth = 1.0 - smoothstep(uMouth * 0.98, uMouth * 1.06, u);
   col *= 1.0 - 0.6 * inMouth * line((v - m) * gh, 0.0030);
-  float jawTop = m + 0.085 * smoothstep(-0.02, uMouth.x * 0.7, u);
+  float jawTop = m + 0.085 * smoothstep(-0.02, uMouth * 0.7, u);
   col *= 1.0 - 0.30 * inMouth * line((v - jawTop) * gh, 0.0020) * smoothstep(0.004, 0.02, u);
   float pre = uGill * 0.74 - 0.16 * uGill * pow(abs(v - 0.42) / 0.45, 2.0);
   col *= 1.0 - 0.22 * line(u - pre, 0.004) * smoothstep(0.1, 0.25, v) * (1.0 - smoothstep(0.62, 0.74, v));
@@ -206,6 +212,7 @@ void main() {
     float du = uPx.x * uSkin, dv = max(length(body(u, min(v + 0.01, 1.0), side) - body(u, max(v - 0.01, 0.0), side)) / 0.02 * uPx.y * 2.0, 0.00012);
     vec2 g = vec2(relief(u1, v1, s1) - h, relief(u2, v2, s2) - h) / vec2(du, dv);
     g *= min(1.0, 0.42 / max(length(g), 1e-4)); // the step at a free edge is no cliff
+    Scale own = scales(u, v); g += own.on * (vec2(own.id, h11(own.id * 91.7)) - 0.5) * 0.17; // no two scales catch the light alike
     vec3 n = normalize(vec3(-g * smoothstep(0.0, 0.02, u), 1.0));
     gl_FragColor = vec4(n * 0.5 + 0.5, scales(u, v).id);
   } else {
@@ -277,14 +284,15 @@ let skinPass: FullscreenPass | null = null, finPass: FullscreenPass | null = nul
 
 /** Body measures along the length for the painter: heights, half width, and a running count of the scales. */
 function profile(S: Shape) {
-  const d = new Float32Array(PROFILE * 4), { lengthAt } = scaleGrid(S);
+  const d = new Float32Array(PROFILE * 8), { lengthAt } = scaleGrid(S);
   let phase = 0;
   for (let i = 0; i < PROFILE; i++) {
     const u = i / (PROFILE - 1);
     phase += 1 / (PROFILE - 1) / Math.max(lengthAt(u), 0.0012);
     d.set([S.top(u), S.bottom(u), S.half(u), phase], i * 4);
+    d[(PROFILE + i) * 4] = S.mouthV(u);
   }
-  const t = new THREE.DataTexture(d, PROFILE, 1, THREE.RGBAFormat, THREE.FloatType);
+  const t = new THREE.DataTexture(d, PROFILE, 2, THREE.RGBAFormat, THREE.FloatType);
   t.needsUpdate = true;
   return t;
 }
@@ -304,6 +312,7 @@ function markUniforms(marks: FishMark[]) {
     if (m.type === 'bars') { A[i].set(1, m.count, m.width, m.strength); B[i].set(m.from ?? 0.24, m.to ?? 0.88, m.down ?? 0.25, m.wave ?? 0); }
     else if (m.type === 'lines') { A[i].set(2, m.count, 0, m.strength); B[i].set(m.between?.[0] ?? 0.3, m.between?.[1] ?? 0.85, 0, 0); }
     else if (m.type === 'blotches') { A[i].set(3, m.size, m.density, m.strength); B[i].set(m.down ?? 0.35, 0, 0, 0); }
+    else if (m.type === 'dots') { A[i].set(6, 0.0185 / Math.sqrt(Math.max(m.density, 0.05)), (1 + m.size) * 0.8, m.strength); B[i].set(m.between?.[0] ?? 0.4, m.between?.[1] ?? 0.8, m.halo ? 1 : 0, 0); D[i].copy(lin(m.halo ?? '#000000')); }
     else if (m.type === 'eyespot') { A[i].set(4, m.at[0], m.at[1], m.size); D[i].copy(lin(m.ring)); }
     else { A[i].set(5, m.at[0], m.at[1], m.strength); B[i].set(m.size[0], m.size[1], 0, 0); }
   });
@@ -312,7 +321,8 @@ function markUniforms(marks: FishMark[]) {
 
 export class FishSkin {
   readonly color: THREE.WebGLRenderTarget; readonly normal: THREE.WebGLRenderTarget; readonly fins: THREE.WebGLRenderTarget;
-  private ready = false;
+  /** How many of the three textures are painted. */
+  private done = 0;
   constructor(private S: Shape, private parts: FinPart[], private seed: number, size: number) {
     const mk = (w: number, h: number, srgb: boolean) => {
       const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace });
@@ -321,16 +331,23 @@ export class FishSkin {
     };
     this.color = mk(size, size / 2, true); this.normal = mk(size, size / 2, false); this.fins = mk(size / 2, size / 2, true);
   }
-  /** Paint the textures. It does nothing after the first time. */
-  bake(renderer: THREE.WebGLRenderer) {
+  get ready() { return this.done === 3; }
+  /** Paint everything that is still missing. */
+  bake(renderer: THREE.WebGLRenderer) { while (!this.ready) this.step(renderer); }
+  /** Give the memory back. The next `bake` paints again. */
+  release() { this.done = 0; for (const t of [this.color, this.normal, this.fins]) t.dispose(); }
+  /** Paint one texture, so that the work can be spread over frames. */
+  step(renderer: THREE.WebGLRenderer) {
     if (this.ready) return;
-    this.ready = true;
+    const stage = this.done++;
     const { S, seed } = this, L = S.look, eyeV = S.vAt(S.eye.u, S.eye.up * S.top(S.eye.u)), girth = (S.top(S.eye.u) + S.bottom(S.eye.u)) / 2 + S.half(S.eye.u);
-    const marks = markUniforms(L.marks ?? []), prof = profile(S), sp = L.spots;
+    const sp = L.spots;
     const spots = sp ? new THREE.Vector4(0.0185 / Math.sqrt(Math.max(sp.density, 0.05)), (1 + sp.size) * 0.8, sp.halo ? 1 : 0, sp.from ?? 0.46) : new THREE.Vector4();
+    if (stage === 2) { this.paintFins(renderer, spots); return; }
+    const marks = markUniforms(L.marks ?? []), prof = profile(S);
     const values: Record<string, unknown> = {
-      uProfile: prof, uSkin: S.skin, uSection: S.section, uGill: S.gill, uRoot: S.root, uRows: scaleGrid(S).rows, uShine: L.shine, uNormalPass: 0, uFlat: S.flat ? 1 : 0, uSeed: seed, uDroop: S.droop,
-      uMouth: new THREE.Vector4(S.mouth, S.vAt(0.004, S.mouthY(0)), S.vAt(S.mouth, S.mouthY(S.mouth)), S.jaw), uEye: new THREE.Vector4(S.eye.u, eyeV, S.eye.size, girth * 1.5),
+      uProfile: prof, uSkin: S.skin, uSection: S.section, uGill: S.gill, uRoot: S.root, uRows: scaleGrid(S).rows, uShine: L.shine, uNormalPass: stage, uFlat: S.flat ? 1 : 0, uSeed: seed, uDroop: S.droop,
+      uMouth: S.mouth, uEye: new THREE.Vector4(S.eye.u, eyeV, S.eye.size, girth * 1.5),
       uBack: lin(L.back), uFlank: lin(L.flank), uBelly: lin(L.belly), uTail: lin(L.finColors?.tail ?? L.finColor), uSpot: lin(sp?.color ?? '#000000'), uHalo: lin(sp?.halo ?? '#000000'), uSpots: spots,
       uStripe: lin(L.stripe?.color ?? '#000000'), uStripeK: new THREE.Vector2(L.stripe?.width ?? 1, L.stripe?.strength ?? 0),
       uRim: lin(L.scaleEdge?.color ?? '#000000'), uRimK: new THREE.Vector2(L.scaleEdge?.strength ?? 0, L.scaleEdge?.from ?? 0.3),
@@ -339,11 +356,12 @@ export class FishSkin {
     skinPass ??= new FullscreenPass(SKIN, Object.fromEntries(Object.keys(values).map((k) => [k, { value: null }])), { blending: THREE.NoBlending });
     const u = skinPass.material.uniforms;
     for (const [k, value] of Object.entries(values)) u[k].value = value;
-    skinPass.render(renderer, this.color);
-    u.uNormalPass.value = 1;
-    skinPass.render(renderer, this.normal);
+    skinPass.render(renderer, stage ? this.normal : this.color);
     prof.dispose();
+  }
 
+  private paintFins(renderer: THREE.WebGLRenderer, spots: THREE.Vector4) {
+    const { S, seed } = this, L = S.look, sp = L.spots;
     const cells = v4(CELLS), colors = v3(CELLS), fc = L.finColors ?? {};
     this.parts.slice(0, CELLS).forEach((p, i) => {
       cells[i].set(p.size[0], p.size[1], p.rays, KINDS.indexOf(p.kind) + 10 * SHAPES.indexOf(p.shape));

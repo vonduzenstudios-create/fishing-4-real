@@ -35,19 +35,21 @@ const ids = (q.get('id') ?? 'all') === 'all' ? [...species.keys()] : q.get('id')
 const cellW = 1.12, cellH = num('cell', 0.5), zoom = num('zoom', 1), w = cols * cellW, h = rows * cellH, aspect = innerWidth / innerHeight;
 const half = Math.max(h, w / aspect) / 2 / zoom, camera = new THREE.PerspectiveCamera(12, aspect, 0.05, 100);
 camera.position.set(zoom > 1 ? 0.5 - num('u', 0.5) : 0, 2 + (zoom > 1 ? num('y', 0) : 0), half / Math.tan((6 * Math.PI) / 180)); camera.lookAt(camera.position.x, camera.position.y, 0);
-const turn: Record<string, [number, number]> = { side: [0, 0], other: [Math.PI, 0], top: [0, Math.PI / 2], below: [0, -Math.PI / 2], front: [-Math.PI / 2 + 0.25, 0.1], three: [-0.7, 0.2] };
+const turn: Record<string, [number, number]> = { side: [0, 0], other: [Math.PI, 0], top: [0, Math.PI / 2], below: [0, -Math.PI / 2], front: [-Math.PI / 2 + 0.25, 0.1], face: [-Math.PI / 2, 0], three: [-0.7, 0.2] };
 const [yaw, tilt] = turn[q.get('view') ?? 'side'];
+const models: FishModel[] = [];
 ids.forEach((id, i) => {
   // `form:catfish` shows a plain example of a form that no fish uses yet.
   const base = species.get('mountain-whitefish')!, form = id.startsWith('form:') ? (id.slice(5) as FishForm) : null;
   const s = form ? { ...base, id, look: { ...base.look, ...EXAMPLES[form], form } } : species.get(id); if (!s) throw new Error(`There is no fish called ${id}`);
   const m = new FishModel(s), holder = new THREE.Group();
   m.group.position.set(((i % cols) - (cols - 1) / 2) * cellW, 2 + ((rows - 1) / 2 - Math.floor(i / cols)) * cellH, 0);
-  m.submerged(!!num('far', 0)); if (num('far', 0)) m.group.traverse((o) => o.layers.enable(0));
+  models.push(m);
   for (let k = 0; k < 60; k++) m.pose(num('beat', 1.2), num('effort', 0));
   m.group.rotation.set(tilt, yaw, 0, 'XYZ'); holder.add(m.group); scene.add(holder);
 });
 sky.update(0, new THREE.Vector3()); sky.sun.target.position.set(0, 2, 0); sky.sun.position.copy(G.uSunDir.value).multiplyScalar(50); if (num('front', 1)) sky.sun.position.z = Math.abs(sky.sun.position.z) + 20;
 renderer.toneMappingExposure = sky.exposure * num('exposure', 0.8);
-renderer.render(scene, camera);
+// The close-up textures take three frames. Only the last picture counts.
+for (let k = 0; k < 4; k++) { for (const m of models) { m.submerged(!!num('far', 0)); m.group.traverse((o) => o.layers.enable(0)); } renderer.render(scene, camera); }
 Object.assign(window, { done: true, info: renderer.info.render });

@@ -149,13 +149,18 @@ export function resolveShape(look: FishLook) {
   const end = (u: number) => 1 - smoothstep(root - 0.012, root + 0.028, u);
   const top = (u: number) => above(u) * look.depth * cap(u) * head(u) * lerp(0.75, 1, end(u));
   const bottom = (u: number) => below(u) * look.depth * cap(u) * head(u) * lerp(0.75, 1, end(u));
-  const half = (u: number) => girth(u) * (look.width / 2) * cap(u) * lerp(0.06, 1, end(u));
+  const cap2 = (u: number) => (u >= nose * 0.7 ? 1 : Math.sqrt(Math.max(0, 1 - (1 - u / (nose * 0.7)) ** 2)));
+  const half = (u: number) => girth(u) * (look.width / 2) * cap2(u) * lerp(0.06, 1, end(u));
   const mouth = look.mouth ?? f.mouth, jaw = look.jaw ?? f.jaw;
   // The mouth line drops from the nose to its corner. An upturned jaw starts higher.
   const mouthY = (u: number) => lerp((jaw * 0.35 - 0.05) * (jaw > 0 ? top(mouth * 0.35) : bottom(mouth * 0.35)), -(0.36 - 0.16 * jaw) * bottom(mouth), clamp(u / mouth) ** 1.3);
+  /** The tip of the nose sits on the mouth line, so that both lips run around it. */
+  const tip = mouthY(0), axis = (u: number) => tip * (1 - smoothstep(0, nose * 2.5, u));
+  /** The mouth line as a `v`. At the tip of the nose it stays between the jaws, however small they get. */
+  const mouthV = (at: number) => { const u = clamp(at, 0.0005, mouth), y = mouthY(u) - axis(u), h = y < 0 ? bottom(u) : top(u); return Math.acos(clamp(-y / Math.max(h, 1e-5), -0.42, 0.42)) / Math.PI; };
   const p = f.section, droop = look.droop ?? 0;
   const S = {
-    look, form, flat: form === 'flatfish', root, /** The skin texture covers this much of the length. */ skin: root + 0.03, droop, tailLength, top, bottom, half, section: p, nose, gill: f.gill, mouth, jaw, mouthY, swim: f.swim,
+    look, form, flat: form === 'flatfish', root, /** The skin texture covers this much of the length. */ skin: root + 0.03, droop, tailLength, top, bottom, half, section: p, nose, gill: f.gill, mouth, jaw, mouthY, mouthV, swim: f.swim,
     eye: { u: f.eye[0], up: f.eye[1], size: look.eye?.size ?? f.eye[2], color: look.eye?.color ?? '#b39a5c' },
     scales: look.scales ?? f.scales,
     tail: look.tail ?? f.tail, span: f.span * Math.sqrt(tailLength / f.tailLength),
@@ -165,12 +170,12 @@ export function resolveShape(look: FishLook) {
     /** A point on the flank. `side` is +1 or -1. */
     point(u: number, v: number, side: number, out = new THREE.Vector3()) {
       const a = v * Math.PI, c = Math.cos(a);
-      return out.set(0.5 - u, -droop * (1 - smoothstep(0, f.gill * 0.9, u)) - c * (c > 0 ? bottom(u) : top(u)), side * Math.pow(Math.max(Math.sin(a), 0), p) * half(u));
+      return out.set(0.5 - u, axis(u) - droop * (1 - smoothstep(0, f.gill * 0.9, u)) - c * (c > 0 ? bottom(u) : top(u)), side * Math.pow(Math.max(Math.sin(a), 0), p) * half(u));
     },
     /** The `v` at a height. */
     vAt(u: number, y: number) { const h = y < 0 ? bottom(u) : top(u); return Math.acos(clamp(-y / Math.max(h, 1e-5), -1, 1)) / Math.PI; },
     /** Where the gill cover ends, at each height. */
-    gillEdge: (v: number) => f.gill - 0.3 * f.gill * Math.pow(Math.abs(v - 0.47) / 0.47, 2.2),
+    gillEdge: (v: number) => f.gill + 0.0022 * Math.sin(v * 23) - 0.3 * f.gill * Math.pow(Math.abs(v - 0.47) / 0.47, 2.2),
   };
   return S;
 }
@@ -208,13 +213,13 @@ export function buildBody(S: Shape, detail: number) {
   const headEnd = S.gill + 0.02, nHead = Math.round(46 * detail), nBody = Math.round(44 * detail), NV = Math.round(30 * detail), end = S.skin;
   for (let i = 0; i <= nHead; i++) rings.push(headEnd * Math.pow(i / nHead, 1.35));
   for (let i = 1; i <= nBody; i++) rings.push(lerp(headEnd, end, i / nBody));
-  const jm = Math.round(NV * 0.4), wet = tintOf('#2a0f0c', 1), p = new THREE.Vector3(), q = new THREE.Vector3(), nrm = new THREE.Vector3();
-  const vm = (u: number) => lerp(S.vAt(Math.min(u, S.mouth), S.mouthY(Math.min(u, S.mouth))), jm / NV, smoothstep(S.mouth, S.mouth + 0.12, u));
+  const jm = Math.round(NV * 0.4), wet = tintOf('#50261f', 1), p = new THREE.Vector3(), q = new THREE.Vector3(), nrm = new THREE.Vector3();
+  const vm = (u: number) => lerp(S.mouthV(u), jm / NV, smoothstep(S.mouth, S.mouth + 0.12, u));
   const eyeV = S.vAt(S.eye.u, S.eye.up * S.top(S.eye.u));
   for (const side of [1, -1]) {
     const start = B.pos.length / 3;
     for (const u of rings) {
-      const m = vm(u), lip = smoothstep(S.mouth * 1.25, S.mouth * 0.9, u), k = 1 - smoothstep(S.mouth * 0.93, S.mouth * 1.02, u);
+      const m = vm(u), lip = smoothstep(S.mouth * 1.5, S.mouth * 0.85, u), k = 1 - smoothstep(S.mouth * 0.93, S.mouth * 1.02, u);
       for (let j = 0; j <= NV; j++) {
         let v = j <= jm ? (m * j) / jm : m + ((1 - m) * (j - jm)) / (NV - jm);
         if (j === jm - 1) v = lerp(v, m - 0.01, lip); else if (j === jm + 1) v = lerp(v, m + 0.01, lip);
@@ -223,14 +228,14 @@ export function buildBody(S: Shape, detail: number) {
         const e = 1e-3; S.point(u, Math.min(v + e, 1), side, q).sub(S.point(u, Math.max(v - e, 0), side, nrm));
         nrm.set(0, -q.z * side, q.y * side).normalize(); if (!Number.isFinite(nrm.y)) nrm.set(0, v < 0.5 ? -1 : 1, 0);
         const ge = S.gillEdge(v), cover = smoothstep(ge - 0.09, ge - 0.004, u) * (1 - smoothstep(ge - 0.001, ge + 0.007, u)) * Math.sin(Math.PI * clamp(v * 1.12 - 0.02));
-        const lipBulge = Math.exp(-(((v - m) / 0.05) ** 2)) * k * 0.0012;
+        const lipBulge = Math.exp(-(((v - m) / 0.05) ** 2)) * smoothstep(S.mouth * 1.05, S.mouth * 0.55, u) * 0.0014;
         const de = Math.hypot(u - S.eye.u, (v - eyeV) * Math.PI * 0.5 * (S.top(S.eye.u) + S.half(S.eye.u))) / (S.eye.size * 0.5);
         p.addScaledVector(nrm, cover * 0.0055 * (S.look.width / 0.115) + lipBulge - 0.0025 * Math.exp(-((de / 1.15) ** 4)));
         const lower = j < jm ? 1 : j === jm ? 0.5 : 0;
         // The lower jaw is longer or shorter than the snout.
         p.x += lower * (S.jaw * 0.02 - 0.0025) * (S.mouth / 0.085) * (1 - smoothstep(0, S.mouth, u));
         const inner = j === jm && k > 0.01;
-        if (inner) { p.z *= lerp(1, 0.35, k); p.x -= 0.016 * k * (1 - u / S.mouth) ** 2; }
+        if (inner) { p.z *= lerp(1, 0.8, k); p.x -= S.mouth * 0.75 * k * (1 - clamp(u / S.mouth)) ** 1.1; }
         B.add(p, u / S.skin, skinV(v, side), inner ? [wet[0], wet[1], wet[2], k] : NO_TINT, lower * smoothstep(S.mouth * 1.5, S.mouth * 0.7, u), cover);
       }
     }
@@ -241,7 +246,8 @@ export function buildBody(S: Shape, detail: number) {
   if (teeth > 0) addTeeth(B, S, teeth);
   for (const b of S.barbels) for (const side of [1, -1]) if (!(b.at === 'chin' && S.barbels.length === 1 && side < 0)) addBarbel(B, S, b, side, detail);
   const g = B.build(), n = g.attributes.normal, N = rings.length * (NV + 1);
-  for (let i = 0; i < rings.length; i++) for (const j of [0, NV]) {
+  for (let j = 0; j <= NV; j++) if (j !== jm) { n.setXYZ(j, 1, 0, 0); n.setXYZ(j + N, 1, 0, 0); } // the tip of the nose
+  for (let i = 1; i < rings.length; i++) for (const j of [0, NV]) {
     const a = i * (NV + 1) + j, b = a + N, y = n.getY(a) + n.getY(b), x = n.getX(a) + n.getX(b), l = Math.hypot(x, y) || 1;
     n.setXYZ(a, x / l, y / l, 0); n.setXYZ(b, x / l, y / l, 0);
   }
@@ -250,7 +256,7 @@ export function buildBody(S: Shape, detail: number) {
 
 function addBarbel(B: Builder, S: Shape, b: NonNullable<FishLook['barbels']>[number], side: number, detail: number) {
   const nth = S.barbels.filter((x) => x.at === b.at).indexOf(b), single = b.at === 'chin' && S.barbels.length === 1;
-  const u = b.at === 'nose' ? S.mouth * 0.35 : b.at === 'lip' ? S.mouth * 0.8 : S.mouth * (0.55 + nth * 0.45), v = b.at === 'nose' ? 0.72 : b.at === 'lip' ? S.vAt(u, S.mouthY(u)) + 0.03 : single ? 0 : 0.14 - nth * 0.05;
+  const u = b.at === 'nose' ? S.mouth * 0.35 : b.at === 'lip' ? S.mouth * 0.8 : S.mouth * (0.55 + nth * 0.45), v = b.at === 'nose' ? 0.72 : b.at === 'lip' ? S.mouthV(u) + 0.03 : single ? 0 : 0.14 - nth * 0.05;
   const root = S.point(u, v, side), L = b.length, tint = b.color ? tintOf(b.color, 0.9) : NO_TINT;
   // They trail back beside the body and hang a little.
   const out = side * (b.at === 'chin' ? (single ? 0 : 0.18) : 0.42), curve = new THREE.CubicBezierCurve3(root.clone().add(new THREE.Vector3(-0.002, 0, -side * 0.002)),
@@ -270,7 +276,7 @@ function addBarbel(B: Builder, S: Shape, b: NonNullable<FishLook['barbels']>[num
 function addTeeth(B: Builder, S: Shape, amount: number) {
   const white = tintOf('#e9e2cd', 1), n = Math.round(9 + 5 * amount), P = new THREE.Vector3();
   for (const side of [1, -1]) for (const up of [1, -1]) for (let i = 0; i < n; i++) {
-    const u = S.mouth * lerp(0.04, 0.86, (i + (up > 0 ? 0 : 0.5)) / n), v = S.vAt(u, S.mouthY(u)) + up * 0.012, h = 0.011 * amount * (S.mouth / 0.085) * (0.7 + 0.5 * Math.abs(Math.sin(i * 2.7))), w = h * 0.3;
+    const u = S.mouth * lerp(0.04, 0.86, (i + (up > 0 ? 0 : 0.5)) / n), v = S.mouthV(u) + up * 0.012, h = 0.011 * amount * (S.mouth / 0.085) * (0.7 + 0.5 * Math.abs(Math.sin(i * 2.7))), w = h * 0.3;
     S.point(u, v, side, P); P.z *= 0.95; P.x += up < 0 ? S.jaw * 0.02 * (S.mouth / 0.085) * (1 - smoothstep(0, S.mouth, u)) : 0;
     const at = (dx: number, dy: number, dz: number) => B.add(P.clone().add(new THREE.Vector3(dx, dy, dz)), u / S.skin, skinV(v, side), white, up < 0 ? 1 : 0);
     const a = at(w, up * 0.003, 0), b = at(-w, up * 0.003, 0), c = at(0, up * 0.003, side * w), d = at(-w * 0.4, -up * h, side * w * 0.3), e = at(0, up * 0.003, -side * w);
@@ -380,7 +386,7 @@ export function buildEyes(S: Shape, detail: number) {
     const N = new THREE.Vector3().crossVectors(b, a).multiplyScalar(side).normalize(); if (N.z * side < 0) N.negate();
     N.lerp(new THREE.Vector3(0, 0, side), 0.45).normalize();
     const X = new THREE.Vector3(1, 0, 0).addScaledVector(N, -N.x).normalize(), Y = new THREE.Vector3().crossVectors(N, X).multiplyScalar(side), start = B.pos.length / 3;
-    c.addScaledVector(N, -r * 0.42);
+    c.addScaledVector(N, -r * 0.5);
     for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
       const t = (i / n) * Math.PI * 0.5, p = (j / m) * Math.PI * 2, s = Math.sin(t), dx = s * Math.cos(p), dy = s * Math.sin(p);
       B.add(c.clone().addScaledVector(X, dx * r).addScaledVector(Y, dy * r).addScaledVector(N, Math.cos(t) * r * 0.72), dx, dy);

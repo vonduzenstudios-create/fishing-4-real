@@ -15,7 +15,7 @@ const salmonids: SpeciesDef[] = [
   {
     id: 'brown-trout', name: 'Brown trout', latin: 'Salmo trutta',
     weight: { common: 0.9, trophy: 3.4, record: 11 }, lengthK: 0.44,
-    look: { depth: 0.24, width: 0.12, snout: 0.5, tailFork: 0.1, back: '#4a3b1f', flank: '#a5853f', belly: '#e6cf92', spots: { color: '#23170c', density: 0.55, size: 1, halo: '#d9c48c' }, finColor: '#8b6a33', shine: 0.45, adipose: true },
+    look: { depth: 0.24, width: 0.12, snout: 0.5, tailFork: 0.1, back: '#4a3b1f', flank: '#a5853f', belly: '#e6cf92', spots: { color: '#23170c', density: 0.55, size: 1, halo: '#d9c48c' }, marks: [{ type: 'dots', color: '#a8321c', density: 0.22, size: 0.7, strength: 0.9, halo: '#e6d3a0', between: [0.38, 0.62] }], finColor: '#8b6a33', shine: 0.45, adipose: true },
     depth: { min: 0.7, max: 5, column: 0.85 }, temp: { min: 6, max: 18 },
     activity: { dawn: 0.95, day: 0.4, dusk: 1, night: 0.85 },
     diet: { spinner: 0.75, spoon: 0.75, crankbait: 1, jig: 0.75, fly: 0.7, worm: 0.95, insect: 0.7, baitfish: 1 },
@@ -35,7 +35,7 @@ const salmonids: SpeciesDef[] = [
   {
     id: 'cutthroat-trout', name: 'Westslope cutthroat', latin: 'Oncorhynchus lewisi',
     weight: { common: 0.45, trophy: 1.5, record: 4.2 }, lengthK: 0.435,
-    look: { depth: 0.23, width: 0.115, snout: 0.45, tailFork: 0.3, back: '#5b5a2e', flank: '#c9a657', belly: '#e9b06a', spots: { color: '#1b170d', density: 0.6, size: 0.55 }, stripe: { color: '#cf6a48', width: 0.24, strength: 0.4 }, finColor: '#a8763f', shine: 0.55, adipose: true },
+    look: { depth: 0.23, width: 0.115, snout: 0.45, tailFork: 0.3, back: '#5b5a2e', flank: '#c9a657', belly: '#e9b06a', spots: { color: '#1b170d', density: 0.6, size: 0.55 }, stripe: { color: '#cf6a48', width: 0.24, strength: 0.4 }, marks: [{ type: 'patch', at: [0.13, 0.1], size: [0.05, 0.07], color: '#c9341c', strength: 0.95 }], finColor: '#a8763f', shine: 0.55, adipose: true },
     depth: { min: 0.4, max: 3, column: 0.45 }, temp: { min: 6, max: 16 },
     activity: { dawn: 0.9, day: 0.85, dusk: 1, night: 0.2 },
     diet: { spinner: 0.95, spoon: 0.6, fly: 1, insect: 1, worm: 0.8, eggs: 0.8, jig: 0.4 },

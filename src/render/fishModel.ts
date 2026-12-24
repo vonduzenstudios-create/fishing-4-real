@@ -10,6 +10,8 @@ interface Kit { shape: Shape; body: THREE.BufferGeometry; fins: THREE.BufferGeom
 /** Near: a fish out of the water, close to the eyes. Far: one below the surface. */
 const DETAIL = { near: { mesh: 1.4, skin: 2048 }, far: { mesh: 0.55, skin: 1024 } };
 type Detail = keyof typeof DETAIL;
+/** Species with large textures in memory, and when each was last seen, in milliseconds. */
+const sharp = new Map<Kit, number>();
 const kits = new Map<string, Kit>();
 
 function kit(s: SpeciesDef, detail: Detail): Kit {
@@ -45,24 +47,31 @@ const MOVE = /* glsl */ `{
     #endif
   #endif
 }`;
+// The film curve of the game adds contrast and colour. Colours picked from photographs already have both.
+const NATURAL = `varying vec4 vTint; varying vec2 vDisc;
+vec3 natural(vec3 c) { return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.80) * 0.74; }`;
+// The inside of the mouth is dark and gets no light from the sky. This variable takes the place of the uniform.
+const FILM = 'float clearcoat = clearcoat * (1.0 - smoothstep(0.02, 0.14, vTint.a) * step(vTint.r, 0.1));';
 const SKIN = /* glsl */ `{
-  float cover = smoothstep(0.03, 0.30, vTint.a), silver = diffuseColor.a * (1.0 - cover), facing = abs(dot(normal, normalize(vViewPosition)));
+  float cover = smoothstep(0.02, 0.14, vTint.a), silver = diffuseColor.a * (1.0 - cover), facing = abs(dot(normal, normalize(vViewPosition)));
   diffuseColor.rgb = mix(diffuseColor.rgb, vTint.rgb, cover);
+  diffuseColor.rgb = natural(diffuseColor.rgb);
   // Crystals in the skin mirror the surroundings, with a faint shift of colour as the fish turns.
-  vec3 sheen = 1.0 + 0.16 * cos(vec3(0.0, 2.1, 4.2) + facing * 7.0 + 2.0 * sin(vMapUv.y * 12.0));
+  vec3 sheen = 1.0 + 0.08 * cos(vec3(0.0, 2.1, 4.2) + facing * 7.0 + 2.0 * sin(vMapUv.y * 12.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb * 1.25 + 0.05, vec3(0.95)) * sheen, silver);
-  metalnessFactor = silver * 0.72;
-  roughnessFactor = mix(0.46, 0.30, silver);
+  metalnessFactor = silver * 0.85;
+  roughnessFactor = mix(0.46, 0.24, silver);
+  if (vTint.r < 0.1) { metalnessFactor = mix(metalnessFactor, 1.0, cover); roughnessFactor = mix(roughnessFactor, 0.6, cover); }
 }`;
 // Light goes through the web of a fin, so both of its sides are about as bright.
-const WEB = 'normal = normalize(normal + 0.9 * normalize(vViewPosition));';
+const WEB = 'diffuseColor.rgb = natural(diffuseColor.rgb) * 0.88; normal = normalize(normal + 0.9 * normalize(vViewPosition));';
 const EYE = /* glsl */ `{
   vec2 d = vDisc; float r = length(d), a = atan(d.y, d.x);
   float fibre = 0.5 + 0.5 * sin(a * 31.0 + sin(a * 7.0) * 2.0 + r * 9.0) * sin(a * 13.0 + 1.0), smoke = 0.5 + 0.5 * sin(d.x * 5.0 + sin(d.y * 6.0 + 1.0) * 1.6);
-  vec3 iris = diffuseColor.rgb * (0.50 + 0.35 * fibre) * (1.0 - 0.6 * smoothstep(0.0, 0.75, d.y)) * (1.0 - 0.45 * smoke * smoothstep(0.55, 0.8, r)) * (1.0 - 0.6 * smoothstep(0.68, 0.95, r));
+  vec3 iris = diffuseColor.rgb * (0.30 + 0.35 * fibre) * (1.0 - 0.6 * smoothstep(0.0, 0.75, d.y)) * (1.0 - 0.45 * smoke * smoothstep(0.55, 0.8, r)) * (1.0 - 0.6 * smoothstep(0.68, 0.95, r));
   // The pupil has a corner towards the snout.
   float edge = length((d - vec2(0.03, 0.0)) * vec2(d.x > 0.0 ? 0.88 : 1.0, 1.0));
-  iris = mix(iris, diffuseColor.rgb * 1.35, smoothstep(0.68, 0.60, edge) * 0.65);
+  iris = mix(iris, diffuseColor.rgb * 1.1, smoothstep(0.665, 0.61, edge) * 0.55);
   diffuseColor.rgb = mix(vec3(0.004), iris, smoothstep(0.555, 0.60, edge));
   diffuseColor.rgb *= 1.0 - 0.95 * smoothstep(0.82, 0.96, r);
 }`;
@@ -74,6 +83,7 @@ export class FishModel {
   private uniforms: Record<string, THREE.IUniform>;
   private sets: Partial<Record<Detail, THREE.Mesh[]>> = {};
   private under = false;
+  private waiting: Kit | null = null;
   private lie = 1;
   constructor(private species: SpeciesDef) {
     const S = kit(species, 'far').shape;
@@ -82,15 +92,15 @@ export class FishModel {
     this.show('far');
   }
   private make(detail: Detail) {
-    const k = kit(this.species, detail), near = detail === 'near', move = { uniforms: this.uniforms, vertexPars: MOVE_PARS, vertex: MOVE, fragmentPars: 'varying vec4 vTint; varying vec2 vDisc;' };
+    const k = kit(this.species, detail), near = detail === 'near', move = { uniforms: this.uniforms, vertexPars: MOVE_PARS, vertex: MOVE, fragmentPars: NATURAL };
     const paint = { map: k.skin.color.texture, normalMap: k.skin.normal.texture };
     // Out of the water a film of water covers the scales. Below the surface nobody sees it.
-    const skin = surface(near ? new THREE.MeshPhysicalMaterial({ ...paint, clearcoat: 0.85, clearcoatRoughness: 0.12 }) : new THREE.MeshStandardMaterial(paint), { ...move, fragment: SKIN, key: 'fish-skin' });
-    const web = surface(new THREE.MeshStandardMaterial({ map: k.skin.fins.texture, roughness: 0.5, side: THREE.DoubleSide, transparent: true, alphaTest: 0.03, forceSinglePass: true }), { ...move, fragment: WEB, translucency: 0.6, key: 'fish-fin' });
+    const skin = surface(near ? new THREE.MeshPhysicalMaterial({ ...paint, clearcoat: 0.85, clearcoatRoughness: 0.12 }) : new THREE.MeshStandardMaterial(paint), { ...move, fragment: near ? FILM + SKIN : SKIN, key: 'fish-skin' });
+    const web = surface(new THREE.MeshStandardMaterial({ map: k.skin.fins.texture, roughness: 0.5, side: THREE.DoubleSide, transparent: true, alphaTest: 0.03, forceSinglePass: true }), { ...move, fragment: WEB, translucency: 0.35, key: 'fish-fin' });
     const eye = surface(new THREE.MeshStandardMaterial({ color: k.shape.eye.color, roughness: 0.04, metalness: 0.1 }), { ...move, fragment: EYE, key: 'fish-eye' });
     const meshes = [new THREE.Mesh(k.body, skin), new THREE.Mesh(k.fins, web), new THREE.Mesh(k.eyes, eye)];
     meshes[0].castShadow = meshes[1].castShadow = true;
-    for (const m of meshes) { m.receiveShadow = true; m.onBeforeRender = (r) => k.skin.bake(r as THREE.WebGLRenderer); this.body.add(m); }
+    for (const m of meshes) { m.receiveShadow = true; m.onBeforeRender = (r) => { k.skin.bake(r as THREE.WebGLRenderer); if (this.waiting) { this.waiting.skin.step(r as THREE.WebGLRenderer); this.waiting = null; } }; this.body.add(m); }
     return meshes;
   }
   private show(detail: Detail) {
@@ -101,7 +111,18 @@ export class FishModel {
     }
   }
   /** A fish under water is only ever seen through the water surface, so the main view can skip it. */
-  submerged(on: boolean) { this.under = on; this.show(!on && this.group.position.y > 0.05 ? 'near' : 'far'); }
+  submerged(on: boolean) {
+    this.under = on;
+    const y = this.group.position.y;
+    if (on || y < -0.12) { this.show('far'); return; }
+    // The close-up version is painted one texture per frame while the fish comes up, so that nothing stutters.
+    const near = kit(this.species, 'near');
+    const now = performance.now();
+    if (!sharp.has(near) && sharp.size >= 3) for (const [k, seen] of sharp) if (now - seen > 5000) { k.skin.release(); sharp.delete(k); }
+    sharp.set(near, now);
+    this.waiting = near.skin.ready ? null : near;
+    this.show(near.skin.ready ? 'near' : 'far');
+  }
   pose(beat: number, effort: number) {
     const u = this.uniforms, air = smoothstep(0, 0.25, this.group.position.y);
     u.uBeat.value = beat; u.uEffort.value = clamp(effort);
