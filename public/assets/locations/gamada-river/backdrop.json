@@ -7,8 +7,8 @@
   "offset": 557.1107788085938,
   "waterElevation": 887.7186279296875,
   "scenes": [
-    "S2B_53SQA_20231101_0_L2A",
-    "S2B_53SQA_20231121_0_L2A"
+    "S2B_53SQA_20231101_0_L2A"
   ],
-  "credit": "Contains modified Copernicus Sentinel data 2023. Elevation: Tilezen terrain tiles."
+  "credit": "Contains modified Copernicus Sentinel data 2023. Elevation: Tilezen terrain tiles.",
+  "reflectance": true
 }

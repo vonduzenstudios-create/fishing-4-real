@@ -84,7 +84,7 @@ async function sprayAtlas(k, seed) {
     leaves.sort(() => r() - 0.5);
     const inside = [];
     for (const l of leaves) if (l[0] > 44 && l[0] < C - 44 && l[1] > 48 && l[1] < C - 14 && !inside.some((o) => Math.hypot(o[0] - l[0], o[1] - l[1]) < k.leaf * 0.42)) inside.push(l);
-    body += `<svg x="${(q % 2) * C}" y="${(q >> 1) * C}" width="${C}" height="${C}" viewBox="0 0 ${C} ${C}">${twigs.join('')}${inside.map(([x, y, a, s], i) => leaf(k.shape, r, x, y, a, s, pick(k.tones, r), 0.68 + 0.4 * (i / inside.length))).join('')}</svg>`;
+    body += `<svg x="${(q % 2) * C}" y="${(q >> 1) * C}" width="${C}" height="${C}" viewBox="0 0 ${C} ${C}">${twigs.join('')}${inside.map(([x, y, a, s], i) => leaf(k.shape, r, x, y, a, s, pick(k.tones, r), 0.55 + 0.55 * (i / inside.length))).join('')}</svg>`;
   }
   return picture(`<svg xmlns="http://www.w3.org/2000/svg" width="${N}" height="${N}">${body}</svg>`, N, k.twig);
 }
@@ -175,29 +175,29 @@ function tree(k, seed) {
 }
 
 const MAPLE = {
-  shape: maple, twig: '#4a3428', leaf: 50, leafy: 0.46, spray: 0.66, cover: 1, barkTile: 0.7, bark: 'trident_maple_bark', cone: 0.35,
+  shape: maple, twig: '#4a3428', leaf: 56, leafy: 0.42, spray: 0.56, cover: 1, barkTile: 0.7, bark: 'trident_maple_bark', cone: 0.35,
   trunk: 3.7, girth: 0.13, stems: 3,
   levels: [
-    { segments: 6, bend: 0.3, rise: 0.03, taper: 0.5, sides: 9, from: 0.38, children: 6 },
+    { segments: 7, bend: 0.3, rise: 0.03, taper: 0.88, sides: 9, from: 0.38, children: 6 },
     { segments: 6, bend: 0.36, rise: 0.05, taper: 0.7, sides: 6, from: 0.25, children: 7, angle: 0.85, flat: 0.6, length: 0.8, thick: 0.55 },
-    { segments: 5, bend: 0.4, rise: 0.0, taper: 0.8, sides: 3, from: 0.2, children: 3, angle: 0.8, flat: 0.45, length: 0.55, thick: 0.5 },
+    { segments: 5, bend: 0.4, rise: 0.0, taper: 0.8, sides: 3, from: 0.2, children: 4, angle: 0.8, flat: 0.45, length: 0.55, thick: 0.5 },
     { segments: 3, bend: 0.4, rise: -0.02, taper: 0.8, sides: 3, from: 0.3, children: 0, angle: 0.8, flat: 0.35, length: 0.6, thick: 0.5 },
   ],
 };
 const KATSURA = {
-  shape: heart, twig: '#4f4030', leaf: 42, leafy: 0.42, spray: 0.95, cover: 1, barkTile: 1.1, bark: 'trident_maple_bark', cone: 0.55,
+  shape: heart, twig: '#4f4030', leaf: 46, leafy: 0.4, spray: 0.72, cover: 1, barkTile: 1.1, bark: 'trident_maple_bark', cone: 0.55,
   trunk: 12.5, girth: 0.24,
   levels: [
-    { segments: 12, bend: 0.07, rise: 0.06, taper: 0.88, sides: 10, from: 0.16, children: 30 },
-    { segments: 6, bend: 0.22, rise: 0.09, taper: 0.8, sides: 5, from: 0.2, children: 7, angle: 0.95, flat: 1, length: 0.36, thick: 0.42 },
-    { segments: 4, bend: 0.35, rise: 0.02, taper: 0.8, sides: 3, from: 0.25, children: 2, angle: 0.8, flat: 0.6, length: 0.5, thick: 0.5 },
+    { segments: 12, bend: 0.13, rise: 0.06, taper: 0.9, sides: 10, from: 0.2, children: 26 },
+    { segments: 6, bend: 0.22, rise: 0.09, taper: 0.8, sides: 5, from: 0.2, children: 8, angle: 0.8, flat: 1, length: 0.42, thick: 0.45 },
+    { segments: 4, bend: 0.35, rise: 0.02, taper: 0.8, sides: 3, from: 0.25, children: 3, angle: 0.8, flat: 0.6, length: 0.5, thick: 0.5 },
     { segments: 2, bend: 0.4, rise: 0, taper: 0.8, sides: 3, from: 0.4, children: 0, angle: 0.8, flat: 0.5, length: 0.6, thick: 0.5 },
   ],
 };
 const TREES = {
-  'momiji-red': [{ ...MAPLE, tones: [['#c8321c', '#8e1512'], ['#d8421e', '#a01a14'], ['#b52a1c', '#7a1014'], ['#e0602a', '#b0241a']] }, 11],
-  'momiji-orange': [{ ...MAPLE, trunk: 4.4, stems: 2, girth: 0.16, tones: [['#e8902c', '#c9481c'], ['#eda63a', '#d9651f'], ['#dc7426', '#b23a18'], ['#c9a63a', '#d0702a']] }, 23],
-  'katsura-gold': [{ ...KATSURA, tones: [['#e6c14a', '#cf9a2c'], ['#d9b040', '#b98426'], ['#c9b552', '#a8943a'], ['#e8b13c', '#c67e24']] }, 5],
+  'momiji-red': [{ ...MAPLE, tones: [['#a8301c', '#741614'], ['#b23c1e', '#861a14'], ['#8f2219', '#5e1012'], ['#bb5a2c', '#93281a'], ['#7d2018', '#4a1010'], ['#a8762e', '#96361c']] }, 11],
+  'momiji-orange': [{ ...MAPLE, trunk: 4.4, stems: 2, girth: 0.16, tones: [['#b8742c', '#9a441e'], ['#c08a38', '#ab5a24'], ['#a85e26', '#86341a'], ['#92883a', '#a8622a'], ['#7a7c34', '#94702c'], ['#8c4a24', '#66301c']] }, 23],
+  'katsura-gold': [{ ...KATSURA, tones: [['#b89a42', '#9a7429'], ['#ab8c38', '#8a6426'], ['#8f8c42', '#76702e'], ['#b98d36', '#935f22'], ['#6f7636', '#5c5a28'], ['#93652c', '#6f4620']] }, 5],
 };
 
 // ---- Small plants. Their colours sit on the vertices, so they need no picture.
@@ -220,10 +220,10 @@ function sasa() {
     const a = r() * 6.283, d = Math.sqrt(r()) * 0.34, h = 0.32 + r() * 0.42, foot = [Math.cos(a) * d, -0.02, Math.sin(a) * d], lean = unit([Math.cos(a) * 0.35 + (r() - 0.5) * 0.3, 1, Math.sin(a) * 0.35 + (r() - 0.5) * 0.3]);
     const top = add(foot, lean, h), stem = linear(hex('#6d7440'));
     blade(m, foot, lean, h, 0.007, 0, 1, () => ({ rim: stem, rib: stem }), [1, 0, 0]);
-    const n = 4 + Math.floor(r() * 3), turn = r() * 6.283;
+    const n = 5 + Math.floor(r() * 3), turn = r() * 6.283;
     for (let i = 0; i < n; i++) {
-      const b = turn + i * 2.2 + r() * 0.5, green = linear(mix(hex('#3f5a24'), hex('#71803a'), r())), rim = mix(green, pale, 0.35 + 0.5 * r());
-      blade(m, add(top, lean, -0.05 * i), unit([Math.cos(b), 0.55 + r() * 0.35, Math.sin(b)]), 0.17 + r() * 0.1, 0.036 + r() * 0.014, 0.42, 3, (t) => ({ rib: mul(green, 0.65 + 0.35 * t), rim: mul(rim, 0.75 + 0.25 * t) }));
+      const b = turn + i * 2.2 + r() * 0.5, green = linear(mix(hex('#2c4220'), hex('#4d6230'), r())), rim = mix(green, pale, 0.12 + 0.42 * r());
+      blade(m, add(top, lean, -0.05 * i), unit([Math.cos(b), 0.55 + r() * 0.35, Math.sin(b)]), 0.2 + r() * 0.1, 0.05 + r() * 0.018, 0.34, 3, (t) => ({ rib: mul(green, 0.65 + 0.35 * t), rim: mul(rim, 0.75 + 0.25 * t) }));
     }
   }
   return m;
@@ -239,7 +239,7 @@ function susuki() {
     const a = r() * 6.283, d = r() * 0.1, dir = unit([Math.cos(a) * 0.24, 1, Math.sin(a) * 0.24]), foot = [Math.cos(a) * d, 0, Math.sin(a) * d], h = 1.25 + r() * 0.5, top = add(foot, dir, h);
     blade(m, foot, dir, h, 0.007, 0, 1, (t) => { const c = mix(root, dry, t); return { rib: c, rim: c }; }, [0, 0, 1]);
     const wind = 0.5 + r() * 0.6; // all plumes hang to one side
-    for (let i = 0; i < 9; i++) { const b = wind + (r() - 0.5) * 1.5; blade(m, add(top, dir, -0.012 * i), unit([Math.cos(b) * 0.38, 1, Math.sin(b) * 0.38]), 0.2 + r() * 0.12, 0.016, 0.3 + r() * 0.12, 4, (t) => ({ rib: mix(base, silk, t), rim: mix(base, silk, 0.3 + 0.7 * t) })); }
+    for (let i = 0; i < 15; i++) { const b = wind + (r() - 0.5) * 1.1; blade(m, add(top, dir, -0.014 * i), unit([Math.cos(b) * 0.24, 1, Math.sin(b) * 0.24]), 0.2 + r() * 0.13, 0.011, 0.2 + r() * 0.16, 4, (t) => ({ rib: mix(base, silk, t), rim: mix(base, silk, 0.3 + 0.7 * t) })); }
   }
   return m;
 }
@@ -303,4 +303,3 @@ for (const [name, [kind, seed]] of Object.entries(TREES)) if (wants(name)) {
 if (wants('sasa')) await save('sasa', [{ mesh: sasa(), roughness: 0.55 }]);
 if (wants('susuki')) await save('susuki', [{ mesh: susuki(), roughness: 0.7 }]);
 if (wants('leaf-litter')) await save('leaf-litter', [{ mesh: litter(), colour: await leafAtlas(), mask: true, roughness: 0.65 }]);
-if (process.env.SHEETS) { const { writeFileSync } = await import('node:fs'); for (const [n, [k, s]] of Object.entries(TREES)) writeFileSync(`/tmp/${n}.webp`, await sharp(await sprayAtlas(k, s)).flatten({ background: '#8899aa' }).toBuffer()); }
