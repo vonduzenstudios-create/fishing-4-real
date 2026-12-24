@@ -20,6 +20,8 @@ export class Environment {
     const first = Object.entries(def.weather).sort((a, b) => b[1] - a[1])[0][0];
     this.current = all.get(first)!; this.now = { ...this.current };
     this.sky.altitude = def.altitude;
+    // Northern lights belong to a ring around the pole, and ice in the air to the cold.
+    this.sky.aurora = smoothstep(56, 63, Math.abs(def.lat)); this.sky.crystals = def.snow ?? 0;
   }
   set(id: string, instantly = false) { const w = all.get(id); if (w) { this.current = w; if (instantly) this.now = { ...w }; this.left = 400 + this.r() * 500; } }
   private next() {
@@ -30,14 +32,14 @@ export class Environment {
     this.hour = (this.hour + (dt * this.pace) / 60) % 24;
     this.left -= dt; if (this.left <= 0) this.next();
     const k = damp(1 / 45, dt), n = this.now as unknown as Record<string, number>, c = this.current as unknown as Record<string, number>;
-    for (const f of ['cloudCover', 'cloudDensity', 'cirrus', 'haze', 'wind', 'gust', 'rain', 'pressure', 'bite']) n[f] = lerp(n[f], c[f], k);
+    for (const f of ['cloudCover', 'cloudDensity', 'cirrus', 'haze', 'wind', 'gust', 'rain', 'snow', 'pressure', 'bite']) n[f] = lerp(n[f] ?? 0, c[f] ?? 0, k);
     this.apply(dt);
   }
   apply(dt = 0) {
     const n = this.now;
     this.sky.setSun(this.def.lat, this.def.dayOfYear, this.hour);
     Object.assign(this.sky.state, { cloudCover: n.cloudCover, cloudDensity: n.cloudDensity, cirrus: n.cirrus, haze: n.haze });
-    G.uHaze.value.set(n.haze, n.haze > 1e-4 ? lerp(900, 60, smoothstep(1e-4, 6e-4, n.haze) * (1 - n.rain)) : 900);
+    G.uHaze.value.set(n.haze, n.haze > 1e-4 ? lerp(900, 60, smoothstep(1e-4, 6e-4, n.haze) * (1 - Math.max(n.rain, Math.min(1, this.snow * 1.6)))) : 900);
     this.windDir += Math.sin(this.hour * 3) * 0.002 * dt;
     G.uWind.value.set(Math.cos(this.windDir), Math.sin(this.windDir), n.wind, n.gust);
     this.water.rain = n.rain;
@@ -46,6 +48,7 @@ export class Environment {
   }
   get wind() { return this.now.wind; }
   get rain() { return this.now.rain; }
+  get snow() { return this.now.snow ?? 0; }
   get daylight() { return smoothstep(-0.08, 0.35, G.uSunDir.value.y) * lerp(1, 0.6, this.now.cloudCover); }
   conditions(): Conditions {
     const w = this.def.water, turbid = (w.scattering[0] + w.scattering[1] + w.scattering[2]) / 3 + w.absorption[1];

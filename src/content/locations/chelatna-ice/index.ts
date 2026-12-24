@@ -1,5 +1,6 @@
 import { noise2, smoothstep } from '../../../core/math';
 import type { LocationDef } from '../../types';
+import { camp } from './camp';
 import { bare, height, offshore, snow } from './land';
 
 /** Trees stand in groups on the bank and get sparse up the slope. */
@@ -53,6 +54,7 @@ const chelatna: LocationDef = {
     { species: 'dolly-varden', count: 14 },
   ],
   weather: { 'arctic-clear': 4, 'arctic-fair': 3, 'light-snow': 2, 'snow-squall': 0.6 },
-  ambience: { birds: 0.08, insects: 0, river: 0, wind: 0.55 },
+  ambience: { birds: 0.05, insects: 0, river: 0, wind: 0.55, calls: { 'ice-boom': 1.6, raven: 0.7 } },
+  build: camp,
 };
 export default chelatna;

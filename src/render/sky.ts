@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FullscreenPass } from './fullscreen';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, G } from './globals';
-import { lerp, smoothstep } from '../core/math';
+import { damp, lerp, smoothstep } from '../core/math';
 import type { Quality } from '../core/quality';
 
 /** What the weather system asks the sky for. */
@@ -73,7 +73,7 @@ uniform sampler3D uNoise;
 uniform vec4 uCloud; // cover, density, cirrus, haze
 uniform vec2 uCloudOffset;
 uniform vec3 uGround;
-uniform float uCamAlt;
+uniform float uCamAlt, uAurora, uCrystals, uNow;
 #define STEPS CLOUD_STEPS
 const float PI = 3.14159265;
 const float RE = 6360e3, RA = 6460e3;
@@ -193,6 +193,23 @@ float bayer(vec2 p) {
   int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
   return (float(m[i.x + i.y * 4]) + 0.5) / 16.0;
 }
+/** Curtains of light between 95 and 260 km, green below and red on top. */
+vec3 aurora(vec3 dir) {
+  if (dir.y < 0.03) return vec3(0.0);
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 26; i++) {
+    float h = 95.0 + 165.0 * pow(float(i) / 25.0, 1.5), t = h / (dir.y + 0.06);
+    vec2 p = dir.xz * t / 900.0;
+    // Bands lie east to west and fold as they drift.
+    vec2 q = vec2(p.x + 0.004 * uNow, p.y + 0.16 * sin(p.x * 3.1 + uNow * 0.021) + 0.05 * sin(p.x * 9.0 - uNow * 0.05));
+    float fold = texture(uNoise, vec3(q.x * 0.35, q.y * 0.9, 0.31 + uNow * 0.0006)).w;
+    float band = pow(clamp(1.0 - abs(fold - 0.5) * 11.0, 0.0, 1.0), 2.0);
+    float rays = 0.3 + 1.2 * texture(uNoise, vec3(q.x * 3.1, 0.2, 0.7 + uNow * 0.002)).w * texture(uNoise, vec3(q.x * 0.6, q.y * 0.3, 0.5)).w * 1.8;
+    vec3 c = mix(vec3(0.24, 1.0, 0.5), vec3(0.75, 0.16, 0.5), smoothstep(125.0, 230.0, h)) * exp(-max(h - 108.0, 0.0) / 48.0);
+    sum += c * band * rays * smoothstep(93.0, 104.0, h);
+  }
+  return sum / 26.0 * smoothstep(0.03, 0.2, dir.y) * (0.35 + 0.65 * smoothstep(0.5, -0.7, dir.z));
+}
 void main() {
   vec3 dir = faceDir(uFace, vUv);
   vec3 up = vec3(0.0, RE + uCamAlt, 0.0);
@@ -209,12 +226,25 @@ void main() {
     float tc = exitDist(up, dir, RE + 9000.0);
     vec2 cp = (dir.xz * tc + uCloudOffset * 0.6) / 26000.0;
     float ci = texture(uNoise, vec3(cp.x * 0.35, cp.y * 1.2, 0.2)).w * 0.6 + texture(uNoise, vec3(cp.x * 1.3, cp.y * 5.0, 0.6)).w * 0.4;
+    float veil = ci;
     ci = remap(ci, 0.78 - uCloud.z * 0.5, 1.15) * uCloud.z * smoothstep(0.02, 0.2, dir.y);
     float m = dot(dir, uSunDir);
     vec3 ciL = sunTop * (hg(m, 0.72) * 0.6 + 0.05) + amb * 0.5;
     sky = mix(sky, ciL, ci * 0.75);
+    if (uCrystals > 0.0 && uSunDir.y > 0.0) {
+      // Ice crystals bend sunlight by 22 degrees or more: a ring with a sharp red inner edge, and a mock sun on each side.
+      float ang = degrees(acos(clamp(m, -1.0, 1.0)));
+      vec3 e = ang - vec3(21.6, 22.0, 22.5), ring = smoothstep(-0.35, 0.35, e) * exp(-max(e, 0.0) * 0.42);
+      float lift = degrees(asin(dir.y)) - degrees(asin(uSunDir.y)), side = degrees(acos(clamp(dot(normalize(dir.xz), normalize(uSunDir.xz)), -1.0, 1.0))) * sqrt(1.0 - uSunDir.y * uSunDir.y);
+      vec3 s = side - vec3(21.7, 22.2, 22.8), dog = smoothstep(-0.4, 0.4, s) * exp(-max(s, 0.0) * 0.38) * exp(-lift * lift * 0.55) * step(side, 60.0);
+      float ice = uCrystals * (0.25 + 0.75 * uCloud.z) * (0.5 + veil) * (1.0 - smoothstep(0.5, 0.9, uCloud.x));
+      sky += sunTop * (ring * 0.012 + dog * 0.075 * smoothstep(0.75, 0.3, uSunDir.y)) * ice;
+    }
     a *= 1.0 - ci * 0.6;
+    if (uAurora > 0.0) sky += aurora(dir) * uAurora * a;
     vec4 c = clouds(dir, bayer(gl_FragCoord.xy), sunTop, amb);
+    // Haze below a closed cover of cloud gets no sunlight, so it is grey.
+    sky = mix(sky, vec3(0.96, 1.0, 1.05) * (dot(amb, vec3(0.3, 0.4, 0.3)) * 0.6 + sunTop.g * max(uSunDir.y, 0.0) * 0.07), smoothstep(0.6, 0.95, uCloud.x) * 0.92);
     float far = exp(-exitDist(up, dir, RE + CB) * (1.6e-5 + uCloud.w * 0.4));
     c = mix(vec4(sky * (1.0 - c.a), c.a), c, far);
     sky = sky * c.a + c.rgb;
@@ -225,6 +255,20 @@ void main() {
     sky = mix(sky, uGround, smoothstep(0.0, 0.12, -dir.y));
   }
   gl_FragColor = vec4(max(sky, 0.0), a);
+}
+`;
+
+/** The light that a flat, white ground gets from the whole sky, without the sun. */
+const MEASURE_FRAG = /* glsl */ `
+precision highp float;
+uniform samplerCube uSky;
+void main() {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 128; i++) {
+    float r = sqrt((float(i) + 0.5) / 128.0), a = float(i) * 2.3999632;
+    sum += min(textureLod(uSky, vec3(r * cos(a), sqrt(1.0 - r * r), r * sin(a)), 3.0).rgb, vec3(20.0));
+  }
+  gl_FragColor = vec4(sum / 128.0, 1.0);
 }
 `;
 
@@ -285,6 +329,8 @@ export class Sky {
   altitude = 0;
   /** Linear exposure that a camera would choose for this light. */
   exposure = 0.5;
+  /** How strong the northern lights can get, and how much ice floats in the air, 0..1. */
+  aurora = 0; crystals = 0;
   /** Average ground colour, for light bounced up from below the horizon. */
   readonly groundAlbedo = new THREE.Color(0.1, 0.11, 0.07);
   private targets: THREE.WebGLCubeRenderTarget[];
@@ -298,6 +344,10 @@ export class Sky {
   private bakedSun = new THREE.Vector3();
   private cloudOffset = new THREE.Vector2(3000, 8000);
   private stars = { value: 0 };
+  /** Skylight, measured in the last sky that was baked. */
+  private skylight = new THREE.Color(0.55, 0.85, 1.35);
+  private meter = new FullscreenPass(MEASURE_FRAG, { uSky: { value: null } });
+  private reading = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, format: THREE.RGBAFormat, depthBuffer: false });
   private primed = false;
   private holdFor = 0;
 
@@ -310,7 +360,7 @@ export class Sky {
     this.pass = new FullscreenPass(SKY_FRAG, {
       uFace: { value: 0 }, uSunDir: { value: new THREE.Vector3() }, uNoise: { value: this.noise.texture },
       uCloud: { value: new THREE.Vector4() }, uCloudOffset: { value: new THREE.Vector2() },
-      uGround: { value: new THREE.Color() }, uCamAlt: { value: 0 },
+      uGround: { value: new THREE.Color() }, uCamAlt: { value: 0 }, uAurora: { value: 0 }, uCrystals: { value: 0 }, uNow: { value: 0 },
     }, { defines: { CLOUD_STEPS: q.cloudSteps } });
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.dome = new THREE.Mesh(
@@ -368,6 +418,7 @@ export class Sky {
     u.uCloud.value.set(s.cloudCover, s.cloudDensity, s.cirrus, s.haze);
     u.uCloudOffset.value.copy(this.cloudOffset);
     u.uCamAlt.value = this.altitude;
+    u.uAurora.value = this.aurora * 0.055 * smoothstep(-0.1, -0.24, G.uSunDir.value.y); u.uCrystals.value = this.crystals; u.uNow.value = G.uTime.value;
     const e = G.uSunColor.value, k = Math.max(G.uSunDir.value.y, 0) / Math.PI;
     u.uGround.value.setRGB(
       this.groundAlbedo.r * (e.r * k + G.uAmbient.value.r), this.groundAlbedo.g * (e.g * k + G.uAmbient.value.g),
@@ -375,7 +426,7 @@ export class Sky {
     this.step = 0;
   }
 
-  private tile() {
+  private tile(now = false) {
     const back = this.targets[1 - this.front], size = this.q.skySize, t = size / TILES;
     const face = Math.floor(this.step / (TILES * TILES)), i = this.step % (TILES * TILES);
     this.pass.material.uniforms.uFace.value = face;
@@ -385,10 +436,10 @@ export class Sky {
     const last = this.step === 6 * TILES * TILES;
     back.texture.generateMipmaps = last;
     this.pass.render(this.renderer, back, face);
-    if (last) this.finish();
+    if (last) this.finish(now);
   }
 
-  private finish() {
+  private finish(now: boolean) {
     this.front = 1 - this.front;
     this.step = -1;
     G.uSkyA.value = this.targets[1 - this.front].texture;
@@ -399,15 +450,29 @@ export class Sky {
     this.env = this.pmrem.fromCubemap(this.targets[this.front].texture, (old ?? undefined) as never);
     this.environment.value = this.env.texture;
     this.holdFor = 6;
+    this.measure(now);
+  }
+
+  /** Plants in the distance, water and snowflakes take their light from this number, so it must agree with the sky that lights the rest. */
+  private measure(now: boolean) {
+    const r = this.renderer, out = new Float32Array(4), use = () => { this.skylight.setRGB(out[0], out[1], out[2]); if (now) G.uAmbient.value.copy(this.skylight); };
+    this.meter.material.uniforms.uSky.value = this.targets[this.front].texture;
+    this.meter.render(r, this.reading);
+    // Waiting for the graphics card would show as a stutter.
+    if (now) { r.readRenderTargetPixels(this.reading, 0, 0, 1, 1, out); use(); } else void r.readRenderTargetPixelsAsync(this.reading, 0, 0, 1, 1, out).then(use);
   }
 
   /** Bake a whole sky at once: on load, or after a jump in time. */
   bakeNow() {
+    // The old measurement says nothing after a jump, and light from the ground needs a value before the sky is there.
+    const day = smoothstep(-0.2, 0.4, G.uSunDir.value.y) ** 2, dim = lerp(0.6, 0.3, this.state.cloudCover);
+    G.uAmbient.value.setRGB(0.0009, 0.0013, 0.002).lerp(new THREE.Color(0.7, 0.9, 1.2).multiplyScalar(dim), day);
     this.updateLight();
     this.begin();
-    while (this.step >= 0) this.tile();
+    while (this.step >= 0) this.tile(true);
     this.mixing = 1;
     G.uSkyMix.value = 1;
+    this.updateLight();
   }
 
   private updateLight() {
@@ -415,9 +480,6 @@ export class Sky {
     const t = sunTransmittance(y, this.altitude, s.haze);
     const veil = lerp(1, 0.04, smoothstep(0.55, 0.95, s.cloudCover)) * lerp(1, 0.8, s.cirrus);
     G.uSunColor.value.setRGB(t[0] * SUN_E * veil, t[1] * SUN_E * veil, t[2] * SUN_E * veil);
-    const day = smoothstep(-0.14, 0.4, y), grey = smoothstep(0.4, 1, s.cloudCover);
-    G.uAmbient.value.setRGB(
-      lerp(0.011, lerp(0.55, 1.0, grey), day), lerp(0.016, lerp(0.85, 1.1, grey), day), lerp(0.027, lerp(1.35, 1.25, grey), day));
     const lum = (G.uSunColor.value.g * Math.max(y, 0)) / Math.PI + G.uAmbient.value.g;
     // Eyes and cameras leave the night dark, and hold back when a low sun shines into them.
     this.exposure = (1.6 / Math.pow(Math.max(lum, 0.018), 0.82)) * lerp(1, 0.68, smoothstep(-0.02, 0.06, y) * (1 - smoothstep(0.12, 0.5, y)));
@@ -428,6 +490,7 @@ export class Sky {
   }
 
   update(dt: number, focus: THREE.Vector3) {
+    G.uAmbient.value.lerp(this.skylight, damp(0.3, dt));
     this.updateLight();
     const w = G.uWind.value;
     this.cloudOffset.x -= w.x * (w.z * 2 + 4) * dt;
