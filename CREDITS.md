@@ -16,6 +16,11 @@
 - `models/boulder-c.glb`: https://polyhaven.com/a/namaqualand_boulder_02
 - `models/boulder.glb`: https://polyhaven.com/a/namaqualand_boulder_05
 - `models/willow.glb`: https://polyhaven.com/a/shrub_02
+- `textures/dune-sand`: https://polyhaven.com/a/sandy_gravel_02
+- `textures/dry-earth`: https://polyhaven.com/a/dry_ground_rocks
+- `textures/river-silt`: https://polyhaven.com/a/coast_sand_04
+- `textures/granite`: https://polyhaven.com/a/rock_boulder_dry
+- `models/granite-a.glb`: https://polyhaven.com/a/namaqualand_boulder_03
 
 ## Other
 
@@ -24,3 +29,5 @@
 - `locations/*/height.bin`: Tilezen terrain tiles, https://registry.opendata.aws/terrain-tiles/ (sources: https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
 - Barlow typeface: Jeremy Tribby, SIL Open Font License, https://github.com/jpt/barlow
+- `models/date-palm-*.glb`, `nile-acacia.glb`, `reed.glb`, `reed-far.glb`, `papyrus.glb`, `granite-round-*.glb`: made for this game by `tools/make_nile_plants.mjs`
+- `src/content/locations/nile-aswan/land.ts`: contains modified Copernicus Sentinel data and Tilezen elevation, made by `tools/build_nile.py`
