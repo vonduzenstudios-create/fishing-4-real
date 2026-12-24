@@ -83,7 +83,7 @@ export interface LocationDef {
   /** Height of something to stand on that is not the drawn ground, such as a jetty or a boat. Null = the ground. Fish and water ignore it. */
   floor?(x: number, z: number): number | null;
   /** Distance over which the authored ground turns into real elevation data. Leave out for no backdrop. */
-  backdrop?: { blend: [number, number]; minHeight: number };
+  backdrop?: { blend: [number, number]; minHeight: number; /** How strongly tree crowns show on dark, distant slopes. Default 1. Use less for scrub and heath. */ crowns?: number };
   /** Water velocity in m/s. */
   flow(x: number, z: number): [number, number];
   water: WaterParams;
@@ -120,6 +120,10 @@ export interface BuildContext {
   lamp(x: number, y: number, z: number): void;
   /** Play a sound from src/audio/calls at a place in the world. Silent until the player has started the game. */
   sound(id: string, x: number, y: number, z: number, gain?: number): void;
+  /** Where the player stands. It keeps up with them, so read it again in `onUpdate`. */
+  viewer: THREE.Vector3;
+  /** Share of small plants and the like to place, 0..1. Weak hardware gets fewer. */
+  density: number;
 }
 
 export type { FishLook };

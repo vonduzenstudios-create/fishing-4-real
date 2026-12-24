@@ -14,7 +14,7 @@ function novice(seed: number, terminal: string, place = 'bow-river', towards = 3
   const world = { ground: loc.height, flow: (x: number, z: number, o: Vector3) => { const f = loc.flow(x, z); return o.set(f[0], 0, f[1]); } };
   const s = new Session(world, loc, species, bus, { rod: 'rod-creek-210', reel: 'reel-2500', line: 'line-mono-3', terminal }, seed);
   s.conditions = { hour: 9.5, waterTemp: loc.waterTemp, pressure: 0.2, bite: 1, clarity: 0.8, light: 0.85 };
-  const { x, z } = loc.spawn, angler = new Vector3(x, loc.height(x, z) + 1.6, z), side = new Vector3();
+  const { x, z } = loc.spawn, angler = new Vector3(x, (loc.floor?.(x, z) ?? loc.height(x, z)) + 1.6, z), side = new Vector3();
   const input: AnglerInput = { rodBase: angler.clone().add(new Vector3(0.2, -0.36, -0.2)), rodAxis: new Vector3(0, 1, 0), reel: 0, release: null, action: null, angler };
   let pitch = 0.95, wait = 1, k = 0, yaw = 0, since = 0;
   s.tether.base.copy(input.rodBase); s.tether.axis.set(0, 1, 0); s.tether.reset(0.75);
@@ -40,6 +40,7 @@ it.each([
   ['lure-spinner-7', 'bow-river', 338 + 70], ['float-worm', 'bow-river', 338 + 70],
   ['lure-spinner-7', 'nile-aswan', 290], ['float-worm', 'nile-aswan', 290],
   ['lure-spinner-7', 'florida-keys', 300], ['float-worm', 'florida-keys', 300],
+  ['lure-spinner-7', 'lofoten', 315],
 ])('a beginner catches something soon with %s in %s', (terminal, place, towards) => {
   const runs = [1, 2, 3].map((seed) => novice(seed, terminal, place, towards));
   const firsts = runs.map((r) => r.first || 9999).sort((a, b) => a - b);

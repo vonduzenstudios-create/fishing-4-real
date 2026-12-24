@@ -4,7 +4,7 @@
  * built here from its photographed leaves and bark (CC0). Run it again only to change them:
  *
  *   NODE_USE_ENV_PROXY=1 node tools/build_keys.mjs [mangrove|palm|seagrass|sand|sponge ...]
- *     -> public/assets/models/{mangrove-a,mangrove-b,mangrove-c,coconut-palm,sponge}.glb and public/assets/textures/{seagrass,pale-sand,shell-sand,caprock}/
+ *     -> public/assets/models/{mangrove-a,mangrove-b,mangrove-c,coconut-palm,sponge}.glb and public/assets/textures/{seagrass,pale-sand,coral-sand,caprock}/
  */
 import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
@@ -332,7 +332,7 @@ if (on('palm')) {
 if (on('seagrass')) await seagrass();
 if (on('sand')) {
   await pale('pale-sand', 'playground_sand', [206, 199, 180], 0.35, 0.8);
-  await pale('shell-sand', 'shell_floor_01', [214, 204, 184], 0.6, 1.15);
+  await pale('coral-sand', 'shell_floor_01', [214, 204, 184], 0.6, 1.15);
   await pale('caprock', 'coral_mud_01', [168, 160, 142], 0.4);
 }
 if (on('sponge')) await save('sponge', [{ name: 'sponge', shape: sponge(), ...(await bark('rock_pitted_mossy', 512, 512, { saturation: 0.7, brightness: 0.45 })) }]);

@@ -94,7 +94,7 @@ const floridaKeys: LocationDef = {
   ground: {
     layers: [
       { set: 'pale-sand', scale: 2.1, tint: [1.08, 1.0, 0.86] },
-      { set: 'shell-sand', scale: 2.6 },
+      { set: 'coral-sand', scale: 2.6 },
       { set: 'seagrass', scale: 1.7, tint: [1.1, 1.0, 0.95] },
       { set: 'forest-floor', scale: 2.6, tint: [0.55, 0.5, 0.45] },
       { set: 'caprock', scale: 2.4, tint: [1.1, 1.1, 1.1] },
@@ -141,7 +141,7 @@ const floridaKeys: LocationDef = {
     { species: 'ladyfish', count: 17 },
     { species: 'pinfish', count: 12 },
   ],
-  weather: { 'trade-wind': 5, 'slick-calm': 2.5, 'sea-thunderheads': 2, 'sea-squall': 0.7 },
+  weather: { 'trade-wind': 5, 'slick-calm': 2.5, 'sea-thunderheads': 2, 'tropical-squall': 0.7 },
   ambience: { birds: 0, insects: 0.12, river: 0.16, wind: 0.4, calls: { 'laughing-gull': 1.1, osprey: 0.35 } },
   build,
 };

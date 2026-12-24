@@ -25,7 +25,7 @@
 - `models/conch.glb`: https://polyhaven.com/a/lambis_shell
 - `models/driftwood.glb`: https://polyhaven.com/a/dead_quiver_branch_01
 - `textures/pale-sand`: https://polyhaven.com/a/playground_sand
-- `textures/shell-sand`: https://polyhaven.com/a/shell_floor_01
+- `textures/coral-sand`: https://polyhaven.com/a/shell_floor_01
 - `textures/caprock`: https://polyhaven.com/a/coral_mud_01
 - `models/mangrove-*.glb`: grown by `tools/build_keys.mjs` with the leaves and bark of https://polyhaven.com/a/searsia_lucida
 - `models/coconut-palm.glb`, `models/sponge.glb`: made by `tools/build_keys.mjs` with https://polyhaven.com/a/palm_tree_bark and https://polyhaven.com/a/rock_pitted_mossy
@@ -38,6 +38,17 @@
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles
 - `textures/seagrass`: drawn for this game by `tools/build_keys.mjs`
 - Barlow typeface: Jeremy Tribby, SIL Open Font License, https://github.com/jpt/barlow
+- `textures/lichen-granite`: https://polyhaven.com/a/mossy_rock
+- `textures/tidal-rock`: https://polyhaven.com/a/seaside_rock
+- `textures/shell-sand`: https://polyhaven.com/a/shell_floor_01
+- `textures/painted-boards`: https://polyhaven.com/a/distressed_painted_planks
+- `textures/deck-planks`: https://polyhaven.com/a/wood_planks_grey
+- `textures/slate-shingles`: https://polyhaven.com/a/grey_roof_01
+- `textures/rough-timber`: https://polyhaven.com/a/rough_wood
+- `models/fish-crate.glb`: https://polyhaven.com/a/plastic_crate_02
+- `models/wooden-bucket.glb`: https://polyhaven.com/a/wooden_bucket_01
+- `models/wooden-crate.glb`: https://polyhaven.com/a/wooden_crate_01
+- `models/coast-rock.glb`: https://polyhaven.com/a/coast_rocks_05
 - `models/camp-stool.glb`: https://polyhaven.com/a/folding_wooden_stool
 - `models/thermos.glb`: https://polyhaven.com/a/plastic_thermos
 - `models/bucket.glb`: https://polyhaven.com/a/wooden_bucket_02
