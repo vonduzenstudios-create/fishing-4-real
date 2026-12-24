@@ -21,7 +21,7 @@ export interface Cabin {
   length: number; width: number; wall: number; paint: string;
   /** Height of the floor. Null = just above the ground. */ base: number | null;
 }
-const RED = '#c4422c', OCHRE = '#d9a441', WHITE = '#d8d6cc';
+const RED = '#a8402f', OCHRE = '#d9a441', WHITE = '#d8d6cc';
 export const CABINS: Cabin[] = [
   { x: 9.6, z: 11.5, facing: 270, length: 8.6, width: 5.8, wall: 2.6, paint: RED, base: DECK },
   { x: 9.9, z: -11.5, facing: 270, length: 9.2, width: 5.6, wall: 2.5, paint: RED, base: DECK },

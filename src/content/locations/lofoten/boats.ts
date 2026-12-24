@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BuildContext } from '../../types';
 import { LAYER_REFLECT, LAYER_REFRACT } from '../../../render/globals';
-import { lerp, smoothstep } from '../../../core/math';
+import { clamp, lerp, smoothstep } from '../../../core/math';
 import { Batch, plain, textured } from './kit';
 
 type V3 = [number, number, number];
@@ -9,7 +9,7 @@ interface Hull { length: number; beam: number; draught: number; /** Height of th
 
 /** Half a cross-section at u (0 stern .. 1 bow), t from the keel to the rail. */
 function section(h: Hull, u: number, t: number): V3 {
-  const full = Math.pow(1 - Math.pow(Math.max(0, (u - 0.42) / 0.58), 2.3), 0.85) * lerp(h.stern, 1, smoothstep(0, 0.42, u));
+  const full = Math.pow(1 - Math.pow(clamp((u - 0.42) / 0.58), 2.3), 0.85) * lerp(h.stern, 1, smoothstep(0, 0.42, u));
   const rail = u < 0.45 ? lerp(h.side[1], h.side[0], (1 - u / 0.45) ** 2) : lerp(h.side[1], h.side[2], ((u - 0.45) / 0.55) ** 2);
   const keel = -h.draught * (1 - 0.55 * smoothstep(0.7, 1, u)) * lerp(0.75, 1, smoothstep(0, 0.3, u));
   const flare = Math.pow(t, lerp(0.5, 1.15, smoothstep(0.35, 1, u)));
@@ -100,8 +100,17 @@ function faering(b: Batch) {
   b.tone.set('#b98d58'); for (const s of [-1, 1]) { b.tube([[s * 0.3, 0.33, 1.9], [s * 0.36, 0.33, -1]], 0.02, 0.022, 7); b.beam([s * 0.36, 0.33, -1], [s * 0.38, 0.33, -1.7], 0.085, 0.02); }
 }
 
+/** Paint that has seen some winters: uneven, with runs of rust and a green line where the water stands. */
+const WORN = `{
+  float a = texture2D(uNoise2, vWP.xz * 0.9 + vWP.y * 0.7).r, run = texture2D(uNoise2, vec2((vWP.x + vWP.z) * 1.9, vWP.y * 0.16)).g;
+  diffuseColor.rgb *= 0.8 + 0.3 * a;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.09, 0.035), smoothstep(0.66, 0.86, run) * smoothstep(0.35, 0.75, a) * 0.55 * (1.0 - abs(vNormal.y) * 0.5));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.075, 0.03), (1.0 - smoothstep(0.05, 0.22, vWP.y + 0.12 * a)) * 0.7);
+  roughnessFactor = clamp(roughnessFactor + 0.3 * (a - 0.4), 0.15, 1.0);
+}`;
+
 export async function buildBoats(ctx: BuildContext) {
-  const { scene, rng: r } = ctx, paint = plain(0.35, { key: 'hull' }), glass = plain(0.04, { key: 'glass' }, { envMapIntensity: 1.6 }), wood = await textured('rough-timber', { key: 'boat-wood', roughness: 0.75 }), rope = plain(0.85);
+  const { scene, rng: r } = ctx, paint = plain(0.35, { key: 'hull', fragment: WORN }), glass = plain(0.04, { key: 'glass' }, { envMapIntensity: 1.6 }), wood = await textured('rough-timber', { key: 'boat-wood', roughness: 0.75 }), rope = plain(0.85);
   const boats: { g: THREE.Group; phase: number; size: number }[] = [];
   const float = (x: number, z: number, heading: number, size: number, ...m: THREE.Mesh[]) => {
     const g = new THREE.Group(); g.add(...m); g.position.set(x, 0, z); g.rotation.order = 'YXZ'; g.rotation.y = (-heading * Math.PI) / 180;

@@ -19,7 +19,7 @@ const lofoten: LocationDef = {
   spawn: { x: -6.6, z: -0.6, heading: 330 },
   height, flow, floor,
   backdrop: { blend: [150, 265], minHeight: -60 },
-  water: { absorption: [0.34, 0.062, 0.07], scattering: [0.008, 0.017, 0.018], foam: 0.4, calmChop: 0.007, windExposure: 0.6 },
+  water: { absorption: [0.34, 0.062, 0.07], scattering: [0.006, 0.013, 0.0155], foam: 0.4, calmChop: 0.007, windExposure: 0.6 },
   waterTemp: 8,
   ground: {
     layers: [
@@ -27,7 +27,7 @@ const lofoten: LocationDef = {
       { set: 'tidal-rock', scale: 2.2, tint: [0.75, 0.72, 0.62] },
       { set: 'mossy-grass', scale: 2.6, tint: [0.5, 0.62, 0.42] },
       { set: 'shell-sand', scale: 3, tint: [1.25, 1.22, 1.12] },
-      { set: 'cliff-rock', scale: 4 },
+      { set: 'cliff-rock', scale: 4, tint: [0.62, 0.72, 0.88] },
     ],
     weights(x, z, h, slope) {
       const tide = 1 - smoothstep(0.75, 1.25, h + 0.5 * (clump(x, z, 2.7) - 0.5));
@@ -47,11 +47,11 @@ const lofoten: LocationDef = {
     { model: '@sedge', kind: 'plant', spacing: 0.8, radius: [3, 62], density: (x, z, h) => free(x, z) * turf(x, z, h) * 0.6 * smoothstep(0.4, 0.7, clump(x, z, 3.7, 2)), scale: [0.5, 1.1], align: 0.3, far: 55 },
   ],
   fish: [
-    { species: 'saithe', count: 34 },
-    { species: 'atlantic-mackerel', count: 26 },
-    { species: 'atlantic-cod', count: 26 },
-    { species: 'pollack', count: 14 },
-    { species: 'haddock', count: 14 },
+    { species: 'saithe', count: 28 },
+    { species: 'atlantic-mackerel', count: 20 },
+    { species: 'atlantic-cod', count: 20 },
+    { species: 'pollack', count: 10 },
+    { species: 'haddock', count: 10 },
     { species: 'sea-trout', count: 6 },
     { species: 'atlantic-wolffish', count: 5 },
     { species: 'golden-redfish', count: 7 },

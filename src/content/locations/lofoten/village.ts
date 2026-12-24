@@ -42,7 +42,7 @@ function cabin(k: Kit, c: Cabin, ctx: BuildContext, r: Rng) {
   const m = new THREE.Matrix4().makeTranslation(c.x, base, c.z).multiply(new THREE.Matrix4().makeRotationY(-a));
   // Each wall in its own plane, +z outside: front, back, right, left.
   const walls = ([[0, -L / 2, Math.PI], [0, L / 2, 0], [W / 2, 0, Math.PI / 2], [-W / 2, 0, -Math.PI / 2]] as const).map(([x, z, t]) => m.clone().multiply(new THREE.Matrix4().makeTranslation(x, 0, z)).multiply(new THREE.Matrix4().makeRotationY(t)));
-  k.boards.tone.set(c.paint).multiplyScalar(c.paint === '#c4422c' ? 1.75 + r() * 0.35 : 1.9);
+  k.boards.tone.set(c.paint).multiplyScalar(c.paint === '#a8402f' ? 1.5 + r() * 0.5 : 1.9);
   walls.forEach((w, i) => {
     k.boards.at.copy(w);
     const shift: [number, number] = [r() * 5, r() * 5];
@@ -177,19 +177,25 @@ function racks(k: Kit, ctx: BuildContext, r: Rng, scene: THREE.Scene) {
       for (let u = -half - 0.3; u < half + 0.3; u += 0.115 + r() * 0.05) {
         if (r() < 0.12) { u += 0.25; continue; }
         const [x, z] = at(u, v), s = 0.8 + 0.5 * r();
-        for (const side of [-1, 1]) fish.push(new THREE.Matrix4().compose(new THREE.Vector3(x - dz * side * 0.05, top + y + 0.02, z + dx * side * 0.05), q.setFromEuler(e.set(side * 0.06 * Math.cos(turn), -turn + (r() - 0.5) * 0.9, (r() - 0.5) * 0.08)), new THREE.Vector3(s, s, s)));
+        for (const side of [-1, 1]) fish.push(new THREE.Matrix4().compose(new THREE.Vector3(x - dz * side * 0.05, top + y + 0.02, z + dx * side * 0.05), q.setFromEuler(e.set(side * 0.06 * Math.cos(turn), -turn + (side > 0 ? 0 : Math.PI) + (r() - 0.5) * 1.5, (r() - 0.5) * 0.12)), new THREE.Vector3(s * (0.75 + 0.5 * r()), s, s)));
       }
     }
   }
-  // One dried cod without its head: tail up, open belly, stiff and curled.
-  const g = new THREE.CylinderGeometry(1, 1, 1, 8, 7, true).translate(0, -0.5, 0), p = g.attributes.position, col = new Float32Array(p.count * 3), a = new THREE.Color('#b99a62'), b = new THREE.Color('#e0cfa4'), c = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const y = -p.getY(i), w = 0.018 + 0.075 * Math.sin(Math.min(1, y * 1.15) * Math.PI * 0.62) ** 1.6, x = p.getX(i), z = p.getZ(i);
-    p.setXYZ(i, x * w, -y * 0.62, z * w * 0.42 + 0.035 * Math.sin(y * 3)); c.copy(a).lerp(b, z > 0 ? 0.9 : 0.15).multiplyScalar(0.8 + 0.35 * Math.sin(y * 23 + x * 7) ** 2); c.toArray(col, i * 3);
+  // One dried cod without its head, hung by the tail: a stiff fan of a tail, thin at the root, and an open, shrunken belly.
+  const NU = 9, NV = 14, pos: number[] = [], col: number[] = [], idx: number[] = [], skin = new THREE.Color('#7d5c33'), flesh = new THREE.Color('#c39a5c'), c = new THREE.Color();
+  for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
+    const v = j / NV, a = (i / NU) * 2 - 1, tail = Math.max(0, 1 - v / 0.2);
+    const w = tail > 0 ? 0.016 + 0.05 * tail ** 1.4 : 0.016 + 0.075 * Math.sin(Math.min(1, (v - 0.2) / 0.62) * 1.7) ** 1.3, curl = tail > 0 ? 0.15 : 1.9 - 0.7 * v;
+    const ragged = v > 0.9 ? 0.05 * Math.sin(i * 2.1) + 0.03 * Math.abs(a) : 0;
+    // The body is a sheet that curls around the missing guts, open to one side.
+    pos.push(Math.sin(a * curl) * w / Math.max(0.6, curl * 0.55), 0.12 - v * 0.66 + ragged + tail * 0.03 * Math.abs(a), (Math.cos(a * curl) - 0.6) * w * 0.8 + 0.03 * Math.sin(v * 5));
+    c.copy(skin).lerp(flesh, Math.abs(a) ** 2 * 0.7 * (tail > 0 ? 0.3 : 1)).multiplyScalar(0.72 + 0.4 * Math.sin(v * 31 + a * 4) ** 2 - 0.25 * tail); col.push(c.r, c.g, c.b);
+    if (i && j) { const n = j * (NU + 1) + i; idx.push(n - NU - 2, n - 1, n - NU - 1, n - NU - 1, n - 1, n); }
   }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
   const mesh = new THREE.InstancedMesh(g, plain(0.75, {}, { side: THREE.DoubleSide }), fish.length);
-  fish.forEach((f, i) => { mesh.setMatrixAt(i, f); mesh.setColorAt(i, c.setScalar(0.7 + 0.45 * r())); });
+  fish.forEach((f, i) => { mesh.setMatrixAt(i, f); mesh.setColorAt(i, c.setScalar(0.65 + 0.6 * r())); });
   mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); scene.add(mesh);
 }
 

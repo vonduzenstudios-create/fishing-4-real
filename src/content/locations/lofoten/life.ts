@@ -39,6 +39,19 @@ function strips(list: { from: THREE.Vector3; turn: number; length: number; width
   return g;
 }
 
+/** Weed counts in triangles, and little of it shows from afar. Keep only what is near the player. */
+function nearOnly(ctx: BuildContext, m: THREE.InstancedMesh, items: THREE.Matrix4[], tints: THREE.Color[], range: number, eye: THREE.Object3D) {
+  const last = new THREE.Vector3(1e9, 0, 0), p = new THREE.Vector3();
+  const fill = () => {
+    if (eye.getWorldPosition(p).distanceTo(last) < 3) return;
+    last.copy(p);
+    let n = 0;
+    items.forEach((q, i) => { if (Math.hypot(q.elements[12] - p.x, q.elements[14] - p.z) < range && n < m.instanceMatrix.count) { m.setMatrixAt(n, q); m.setColorAt(n++, tints[i]); } });
+    m.count = n; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true;
+  };
+  ctx.onUpdate(fill);
+}
+
 function weeds(ctx: BuildContext) {
   const { scene, rng: r, ground } = ctx, up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3();
   const plant = (g: THREE.BufferGeometry, height: number, reach: number, tries: number, area: [number, number, number, number], accept: (x: number, z: number, h: number) => number, scale: [number, number], align: number, dry: boolean, name: string) => {
@@ -64,8 +77,8 @@ function weeds(ctx: BuildContext) {
   const sugar = strips(Array.from({ length: 4 }, (_, i) => ({ from: V(0, 0, 0), turn: i * 1.7 + s(), length: 0.9 + s() * 0.8, width: 0.09, rise: 0.8, droop: 0.65, seg: 9 })), '#6a4c16', '#b08a35', 4);
   plant(sugar, 0.7, 0.22, 1700, [-46, 10, -64, 40], (_x, _z, h) => smoothstep(-0.8, -1.4, h) * smoothstep(-8, -5, h) * 0.7, [0.7, 1.4], 0.4, false, 'sugar');
   // Wrack hangs from the rocks where the tide comes and goes.
-  const wrack = strips(Array.from({ length: 17 }, (_, i) => ({ from: V((s() - 0.5) * 0.16, 0.03, (s() - 0.5) * 0.16), turn: (i / 17) * 6.283 + s() * 0.5, length: 0.2 + s() * 0.3, width: 0.013 + s() * 0.012, rise: 0.14 + s() * 0.1, droop: 0.2 + s() * 0.14, seg: 4 })), '#3d3210', '#8b7a2c', 5);
-  plant(wrack, 0.3, 0.05, 30000, [-6, 60, -128, 60], (x, z, h) => (Math.abs(inland(x, z)) < 9 ? smoothstep(-1.4, -0.7, h) * (1 - smoothstep(0.2, 0.62, h + 0.6 * fbm2(x / 1.7, z / 1.7, 2))) * 0.85 : 0), [0.7, 1.7], 1, true, 'wrack');
+  const wrack = strips(Array.from({ length: 26 }, (_, i) => ({ from: V((s() - 0.5) * 0.2, 0.02, (s() - 0.5) * 0.2), turn: (i / 26) * 6.283 + s() * 0.5, length: 0.14 + s() * 0.24, width: 0.008 + s() * 0.007, rise: 0.07 + s() * 0.06, droop: 0.13 + s() * 0.12, seg: 4 })), '#2c250c', '#6b5c1e', 5);
+  plant(wrack, 0.3, 0.05, 60000, [-6, 60, -128, 60], (x, z, h) => (Math.abs(inland(x, z)) < 9 ? smoothstep(-1.4, -0.7, h) * (1 - smoothstep(0.2, 0.62, h + 0.6 * fbm2(x / 1.7, z / 1.7, 2))) * 0.95 : 0), [0.6, 1.3], 1, true, 'wrack');
 }
 
 /** One gull in flight, about 1.4 m from wing tip to wing tip, nose towards -z. */
