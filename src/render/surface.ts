@@ -98,7 +98,7 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
             sh = clamp(length(reflectedLight.directDiffuse) / max(length(uSunColor * diffuseColor.rgb * 0.25), 1e-4), 0.15, 1.0);
           #endif
           // A leaf is lit as part of its crown. Where that direction points away from the eye, it would mirror the sky at a grazing angle and turn grey.
-          outgoingLight -= reflectedLight.indirectSpecular * (1.0 - smoothstep(0.0, 0.6, dot(normal, normalize(vViewPosition))));
+          outgoingLight -= (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - smoothstep(0.0, 0.6, dot(normal, normalize(vViewPosition))));
           outgoingLight += diffuseColor.rgb * uSunColor * thru * sh * ${(o.translucency * 0.22).toFixed(4)};
         }` : ''}
         ${shore ? `if (vWP.y < 0.0) {
