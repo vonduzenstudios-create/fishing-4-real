@@ -9,6 +9,16 @@ import { Batch, plain, textured } from '../lofoten/kit';
 import { MOSSY } from './look';
 import { SPAWN } from './shape';
 
+/** Loaded models keep whole numbers from -1 to 1, which cannot hold a place in the world. */
+function asFloats(g: THREE.BufferGeometry) {
+  const out = new THREE.BufferGeometry(); out.setIndex(g.index);
+  for (const n of ['position', 'normal', 'uv']) {
+    const a = g.attributes[n], v = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) v[i * a.itemSize + k] = a.getComponent(i, k);
+    out.setAttribute(n, new THREE.BufferAttribute(v, a.itemSize));
+  }
+  return out;
+}
 /** A cairn, as they mark the old ways over the lava. Flat stones, each laid across the joints below. */
 async function cairn(ctx: BuildContext, x: number, z: number, height: number) {
   const names = ['lava-a', 'lava-b', 'lava-d'], models = await Promise.all(names.map((n) => ctx.loadModel(n))), all = new THREE.Group(), r = ctx.rng;
@@ -19,7 +29,7 @@ async function cairn(ctx: BuildContext, x: number, z: number, height: number) {
     for (let i = 0; i < n; i++) {
       const pick = Math.floor(r() * models.length), g = models[pick].clone(true), a = ((i + (k % 2) * 0.5) / n) * 6.283 + r() * 0.3, d = n === 1 ? 0 : wide * 0.55;
       box.setFromObject(g).getSize(size); const s = (n === 1 ? wide * 1.5 : wide * 1.15) / Math.max(size.x, size.z);
-      g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = material[pick]; });
+      g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = material[pick]; m.geometry = asFloats(m.geometry); } });
       const holder = new THREE.Group(); holder.add(g); holder.scale.set(s, (thick * 1.25) / size.y, s);
       holder.position.set(x + Math.cos(a) * d, base + y - 0.02, z + Math.sin(a) * d); holder.rotation.set((r() - 0.5) * 0.12, r() * 6.283, (r() - 0.5) * 0.12);
       all.add(holder);

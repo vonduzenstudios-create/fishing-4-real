@@ -50,6 +50,20 @@ def terrain(extent, n, zoom):
     return np.where(bad, nd.gaussian_filter(h[k[0], k[1]], 2), h) - LEVEL, lake
 
 
+def without_spikes(h, cell):
+    """A few cells of the source stand hundreds of metres above their neighbours."""
+    flat = nd.grey_opening(h, 11)
+    steep = np.hypot(*np.gradient(h, cell)) > 2.2
+    label, _ = nd.label(h - flat > 40)
+    out = h.copy()
+    for i, box in enumerate(nd.find_objects(label), 1):
+        spot = label[box] == i
+        if spot.sum() < 60 and (h - flat)[box][spot].max() > 100 and steep[box][spot].any():
+            m = nd.binary_dilation(label == i, iterations=3)
+            out[m] = nd.gaussian_filter(flat, 1.5)[m]
+    return out
+
+
 def signed(lake, cell):
     """Metres from the shore, positive in the water."""
     return (nd.distance_transform_edt(lake) - nd.distance_transform_edt(~lake)) * cell
@@ -60,6 +74,7 @@ def land():
     extent, n, m = 24000, 1024, 2048
     h, lake = terrain(extent, n, 13)
     d = signed(lake, extent / n)
+    h = without_spikes(h, extent / n)
     h = np.where(lake, -np.minimum(2 + 0.12 * d, 60), np.maximum(h, 1.2))
     lo, hi = float(h.min()), float(h.max()); scale = (hi - lo) / 65535
     ((h - lo) / scale).round().astype("<u2").tofile(OUT / "height.bin")
@@ -138,7 +153,6 @@ def horizon():
     N = [nd.map_coordinates(g, px, order=1) for g in (-gx, -gy)]
     img, used = quick(size, n, x, y)
     C = np.stack([nd.map_coordinates(img[..., i], px, order=1) for i in range(3)], -1)
-    Image.fromarray(img.astype(np.uint8)).save("/tmp/w/horizon.jpg"); print(H.max(), np.unravel_index(H.argmax(), H.shape))
     H16 = np.clip(np.round(H + 100), 0, 65535).astype("<u2")
     nrm = np.stack([np.clip(np.round(g * 80), -127, 127) for g in N], -1).astype(np.int8)
     with open(OUT / "horizon.bin", "wb") as f:
