@@ -1,0 +1,33 @@
+import type { CatchRecord } from '../sim/types';
+
+/** Everything that happens in a session. Audio, UI, haptics and progression only listen here. */
+export interface GameEvents {
+  cast: { power: number };
+  splash: { x: number; z: number; strength: number };
+  nibble: { speciesId: string };
+  strike: { speciesId: string };
+  hooked: { speciesId: string; quality: number };
+  lost: { reason: 'line' | 'hook' | 'rod'; speciesId?: string };
+  jump: { x: number; z: number; weight: number };
+  landed: CatchRecord;
+  released: CatchRecord;
+  kept: CatchRecord;
+  reelClick: { slip: boolean };
+  message: { text: string };
+  progress: Record<string, never>;
+}
+
+type Handler<T> = (payload: T) => void;
+
+export class EventBus {
+  private map = new Map<keyof GameEvents, Set<Handler<never>>>();
+  on<K extends keyof GameEvents>(type: K, fn: Handler<GameEvents[K]>) {
+    let set = this.map.get(type);
+    if (!set) this.map.set(type, (set = new Set()));
+    set.add(fn as Handler<never>);
+    return () => set.delete(fn as Handler<never>);
+  }
+  emit<K extends keyof GameEvents>(type: K, payload: GameEvents[K]) {
+    this.map.get(type)?.forEach((fn) => (fn as Handler<GameEvents[K]>)(payload));
+  }
+}

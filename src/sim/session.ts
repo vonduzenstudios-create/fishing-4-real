@@ -1,0 +1,265 @@
+import { Vector3 } from 'three';
+import { tackleOf } from '../content/registry';
+import type { FloatRigDef, LocationDef, LureDef, SpeciesDef } from '../content/types';
+import { clamp, damp, rng, type Rng } from '../core/math';
+import type { EventBus } from '../core/events';
+import { lengthOf, rollWeight, tierOf, type Conditions, type Presentation } from './appeal';
+import { Fish } from './fish';
+import { Tether, castSpeed, type EndBody, type World } from './tether';
+import type { CatchRecord, Loadout } from './types';
+
+export type Phase = 'ready' | 'flying' | 'fishing' | 'fight' | 'landed';
+
+/** What the player does this frame. Desktop, touch and VR controls all fill in the same structure. */
+export interface AnglerInput {
+  rodBase: Vector3;
+  rodAxis: Vector3;
+  /** Turns of the reel handle per second. */
+  reel: number;
+  /** Set for one frame to let the lure go. `speed` null = use the real speed of the rod tip (VR). */
+  release: { direction: Vector3; power: number } | { velocity: Vector3 } | null;
+  /** Ask to land the fish, or to put a landed fish away. */
+  action: 'land' | 'keep' | 'release' | null;
+  angler: Vector3;
+}
+
+export const LEADER = 0.75;
+
+/** The rules of fishing. No rendering, no DOM: the whole core loop can run in a test. */
+export class Session {
+  phase: Phase = 'ready';
+  readonly fish: Fish[] = [];
+  readonly tether: Tether;
+  terminal: LureDef | FloatRigDef;
+  loadout: Loadout;
+  hooked: Fish | null = null;
+  /** The fish that holds the bait but is not hooked yet. */
+  biter: Fish | null = null;
+  lastCatch: CatchRecord | null = null;
+  /** Wear of the line, 0 new .. 1 gone. */
+  wear = 0;
+  readonly hook = new Vector3();
+  conditions: Conditions = { hour: 9, waterTemp: 10, pressure: 0, bite: 1, clarity: 0.8, light: 1 };
+  private r: Rng;
+  private force = new Vector3();
+  private strikeTime = 0;
+  private speed = 0;
+  private speedVar = 0;
+  private prevAxis = new Vector3(0, 1, 0);
+  private overload = 0;
+  private clicks = 0;
+  private nibble = 0;
+
+  constructor(private world: World, private location: LocationDef, private species: Map<string, SpeciesDef>, private bus: EventBus, loadout: Loadout, seed = 7) {
+    this.r = rng(seed);
+    this.loadout = loadout;
+    this.terminal = this.findTerminal(loadout.terminal);
+    this.tether = new Tether(tackleOf(loadout.rod, 'rod'), tackleOf(loadout.reel, 'reel'), tackleOf(loadout.line, 'line'));
+    this.tether.body = this.lureBody();
+    this.populate();
+  }
+
+  private findTerminal(id: string): LureDef | FloatRigDef {
+    return id.startsWith('float-') ? tackleOf(id, 'floatRig') : tackleOf(id, 'lure');
+  }
+
+  equip(l: Loadout) {
+    if (this.phase !== 'ready') return false;
+    if (l.line !== this.loadout.line) this.wear = 0;
+    this.loadout = { ...l };
+    this.terminal = this.findTerminal(l.terminal);
+    Object.assign(this.tether, { rod: tackleOf(l.rod, 'rod'), reel: tackleOf(l.reel, 'reel'), line: tackleOf(l.line, 'line') });
+    this.tether.body = this.lureBody();
+    this.tether.reset(LEADER);
+    return true;
+  }
+
+  private lureBody(): EndBody {
+    const t = this.terminal;
+    return { mass: t.mass, sink: t.type === 'lure' ? t.sink : -0.5, dive: t.type === 'lure' ? t.dive : 0, force: new Vector3(), waterDrag: null };
+  }
+
+  private populate() {
+    for (const f of this.location.fish) for (let i = 0; i < f.count; i++) this.spawn(f.species, f.size ?? 1);
+  }
+  private spawn(id: string, size: number, farFrom?: Vector3) {
+    const s = this.species.get(id);
+    if (!s) throw new Error(`Location ${this.location.id} asks for an unknown species: ${id}`);
+    const fish = new Fish(s, rollWeight(s, this.r, size), this.r), sp = this.location.spawn;
+    for (let k = 0; k < 400; k++) {
+      const a = this.r() * 6.283, d = 5 + this.r() * 65, x = sp.x + Math.cos(a) * d, z = sp.z + Math.sin(a) * d;
+      const depth = -this.world.ground(x, z);
+      if (depth < Math.max(s.depth.min, fish.length * 0.7) || depth > s.depth.max) continue;
+      if (farFrom && Math.hypot(farFrom.x - x, farFrom.z - z) < 20) continue;
+      fish.place(this.world, x, z);
+      this.fish.push(fish);
+      return;
+    }
+  }
+
+  presentation(): Presentation {
+    const t = this.terminal, g = Math.min(this.world.ground(this.hook.x, this.hook.z), -0.05);
+    return {
+      kind: t.kind, size: t.size, flash: t.type === 'lure' ? t.flash : 0.3, speed: this.speed,
+      liveliness: clamp(Math.sqrt(this.speedVar) * 2.5), column: clamp(this.hook.y / g), isBait: t.type === 'floatRig',
+      lineVisibility: this.tether.line.visibility,
+    };
+  }
+
+  update(dt: number, input: AnglerInput) {
+    const t = this.tether;
+    t.base.copy(input.rodBase); t.axis.copy(input.rodAxis);
+    const turn = t.axis.angleTo(this.prevAxis) / Math.max(dt, 1e-3);
+    this.prevAxis.copy(t.axis);
+    t.reeling = this.phase === 'landed' ? 0 : input.reel;
+
+    if (input.release && this.phase === 'ready') {
+      const v = 'velocity' in input.release
+        ? input.release.velocity.clone()
+        : input.release.direction.clone().normalize().multiplyScalar(castSpeed(input.release.power, t.rod, this.terminal.mass));
+      t.launch(v);
+      this.phase = 'flying';
+      this.bus.emit('cast', { power: v.length() / 28 });
+    }
+    if (input.reel > 0.05 && t.bail) t.bail = false;
+
+    if (this.hooked) {
+      const lost = this.hooked.fight(dt, this.world, input.angler, t.tension, t.slack, this.force);
+      t.body.force.copy(this.force);
+      if (lost) this.lose('hook');
+    }
+    const wasWet = t.inWater;
+    t.update(dt, this.world);
+    if (t.impact > 0.5 && !wasWet) this.bus.emit(this.hooked ? 'jump' : 'splash', this.hooked ? { x: t.pos.x, z: t.pos.z, weight: this.hooked.weight } : { x: t.pos.x, z: t.pos.z, strength: clamp(t.impact / 18) } as never);
+    if (this.phase === 'flying' && (t.inWater || t.onGround)) { this.phase = 'fishing'; t.bail = false; t.lineOut = t.pos.distanceTo(t.tip) * 1.01 + 0.1; }
+
+    // Point where the hook is: on the lure, or below the float.
+    this.hook.copy(t.pos);
+    if (this.terminal.type === 'floatRig') {
+      const g = this.world.ground(t.pos.x, t.pos.z);
+      this.hook.y = t.inWater || t.pos.y < 0.1 ? Math.max(t.pos.y - this.terminal.leader, g + 0.03) : t.pos.y - 0.25;
+    }
+
+    if (this.hooked) this.followHooked();
+    this.track(dt);
+    this.think(dt, t.impact > 4 ? t.pos : null, turn);
+    this.checkBreak(dt);
+    this.reelSound(dt, input.reel);
+
+    if (this.phase === 'fishing' && t.lineOut <= LEADER + 0.35 && input.reel > 0) { this.phase = 'ready'; t.lineOut = LEADER; }
+    if (this.phase === 'ready') t.lineOut += (LEADER - t.lineOut) * damp(6, dt);
+    if (this.phase === 'fight' && input.action === 'land' && this.canLand(input.angler)) this.land();
+    if (this.phase === 'landed' && (input.action === 'keep' || input.action === 'release')) this.finish(input.action);
+  }
+
+  private followHooked() {
+    const f = this.hooked!, t = this.tether;
+    f.pos.copy(t.pos).addScaledVector(f.dir, -f.length * 0.48);
+    f.vel.copy(t.vel);
+  }
+
+  private track(dt: number) {
+    const flow = this.world.flow(this.hook.x, this.hook.z, new Vector3());
+    const v = this.tether.vel.clone().sub(this.tether.inWater ? flow : new Vector3()).length();
+    const k = damp(1.4, dt);
+    this.speedVar += ((v - this.speed) ** 2 - this.speedVar) * k;
+    this.speed += (v - this.speed) * k;
+  }
+
+  private think(dt: number, bang: Vector3 | null, turn: number) {
+    const t = this.tether, active = this.phase === 'fishing' && t.inWater && !this.biter;
+    const p = active ? this.presentation() : null;
+    for (const f of this.fish) {
+      if (f === this.hooked || f === this.biter || f.state === 'landed') continue;
+      const near = this.phase === 'fishing' && f.pos.distanceToSquared(this.hook) < 90;
+      if (f.think(dt, this.world, near && active ? this.hook : null, p, this.conditions, bang) && !this.biter) {
+        this.biter = f;
+        this.strikeTime = this.terminal.type === 'floatRig' ? 2.6 : 0.95;
+        this.nibble = 0;
+        this.bus.emit('strike', { speciesId: f.species.id });
+      }
+    }
+    const b = this.biter;
+    if (!b) return;
+    // The fish has it: it tugs, and the player has a moment to set the hook.
+    this.strikeTime -= dt; this.nibble -= dt;
+    const pull = b.maxPull * 0.3;
+    this.force.copy(b.dir).multiplyScalar(pull).setY(-pull * 0.6);
+    t.body.force.copy(this.force).clampLength(0, 1.2);
+    b.pos.copy(this.hook).addScaledVector(b.dir, -b.length * 0.46);
+    if (this.nibble <= 0) { this.nibble = 0.35; this.bus.emit('nibble', { speciesId: b.species.id }); }
+    const jerk = turn > 1.3 || t.tipVel.length() > 3.2;
+    const tight = t.slack < 0.6;
+    if (jerk && tight) return this.setHook(b, clamp(0.55 + turn * 0.12 + (t.line.stretch < 0.1 ? 0.12 : 0)));
+    // A lure that is being wound in can hook the fish by itself, but only lightly.
+    if (this.terminal.type === 'lure' && t.reeling > 0.4 && tight && this.r() < 0.8 * dt) return this.setHook(b, 0.35);
+    if (this.strikeTime <= 0) {
+      this.biter = null; b.state = 'flee'; b.timer = 2; b.wary = 25; t.body.force.set(0, 0, 0);
+      this.bus.emit('message', { text: 'It let go. Strike sooner next time.' });
+    }
+  }
+
+  private setHook(f: Fish, quality: number) {
+    const t = this.tether;
+    this.biter = null; this.hooked = f; f.state = 'hooked'; f.hookQuality = quality;
+    t.pos.copy(this.hook); t.lineOut = Math.min(t.lineOut + 0.2, t.pos.distanceTo(t.tip) + 0.1);
+    t.body = f.body(this.force.clone());
+    this.phase = 'fight';
+    this.bus.emit('hooked', { speciesId: f.species.id, quality });
+  }
+
+  private checkBreak(dt: number) {
+    const t = this.tether, strength = t.line.strength * (1 - this.wear * 0.7);
+    if (this.phase !== 'fight') { this.overload = 0; return; }
+    const load = t.tension / strength;
+    if (load > 0.7) this.wear = clamp(this.wear + (load - 0.7) * 0.05 * dt);
+    this.overload = load > 1 ? this.overload + dt * (load * load) : Math.max(0, this.overload - dt);
+    if (this.overload > 0.35) return this.lose('line');
+    if (t.tension > t.rod.maxLoad) this.lose('rod');
+  }
+
+  private lose(reason: 'line' | 'hook' | 'rod') {
+    const f = this.hooked;
+    this.hooked = null;
+    if (f) { f.state = 'flee'; f.timer = 4; f.wary = 90; f.pos.y = Math.min(f.pos.y, -0.2); }
+    this.bus.emit('lost', { reason, speciesId: f?.species.id });
+    const t = this.tether;
+    t.body = this.lureBody();
+    if (reason === 'hook') this.phase = 'fishing';
+    else { this.phase = 'ready'; this.wear = 0; t.reset(LEADER); }
+  }
+
+  canLand(angler: Vector3) {
+    const f = this.hooked;
+    return !!f && f.stamina < 0.35 && Math.hypot(f.pos.x - angler.x, f.pos.z - angler.z) < 3.6 + f.length;
+  }
+
+  private land() {
+    const f = this.hooked!, s = f.species, tier = tierOf(s, f.weight), mul = tier === 'unique' ? 4 : tier === 'trophy' ? 2 : 1;
+    f.state = 'landed';
+    this.phase = 'landed';
+    this.lastCatch = {
+      speciesId: s.id, weight: f.weight, length: lengthOf(s, f.weight), tier, locationId: this.location.id, lureId: this.terminal.id,
+      xp: Math.round(20 + f.weight * s.value.xp * mul), credits: Math.round(f.weight * s.value.credits * mul), at: new Date().toISOString(),
+    };
+    this.bus.emit('landed', this.lastCatch);
+  }
+
+  private finish(how: 'keep' | 'release') {
+    const f = this.hooked!, rec = this.lastCatch!;
+    this.fish.splice(this.fish.indexOf(f), 1);
+    this.hooked = null;
+    const own = this.location.fish.find((x) => x.species === f.species.id);
+    this.spawn(f.species.id, own?.size ?? 1, this.tether.base);
+    this.bus.emit(how === 'keep' ? 'kept' : 'released', rec);
+    this.tether.body = this.lureBody();
+    this.tether.reset(LEADER);
+    this.phase = 'ready';
+  }
+
+  private reelSound(dt: number, reel: number) {
+    const slip = this.tether.slip;
+    this.clicks += dt * (reel * 9 + slip * 26);
+    if (this.clicks >= 1) { this.clicks %= 1; this.bus.emit('reelClick', { slip: slip > 0.05 }); }
+  }
+}

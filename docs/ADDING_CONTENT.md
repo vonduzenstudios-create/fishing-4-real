@@ -1,0 +1,39 @@
+# Adding content
+
+## A location
+
+1. **Real land around it.** Pick coordinates on the water and a cloud-free month:
+   `pip install rasterio mgrs pyproj scipy pillow numpy`
+   `python3 tools/build_backdrop.py nile-aswan 24.0600 32.8750 --month 2023-03`
+   Skip this for open sea, and leave out `backdrop`.
+2. **Ground and models.** Browse https://polyhaven.com (CC0), then
+   `node tools/polyhaven.mjs texture desert-sand sand_01`
+   `node tools/polyhaven.mjs list island_tree_01` and `... model <name> <assetId> --nodes ... --tris ...`
+   Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Give shared assets general names, and reuse what is already there.
+   Check that the texture's real size matches `scale`. Grass is built in code: `@meadow`, `@sedge`. Add kinds in `render/grass.ts`.
+3. **The place.** Copy `src/content/locations/bow-river/index.ts` to a new folder. The important functions:
+   - `height(x, z)`: the bed below 0, the land above. It must be smooth and fast, because it runs millions of times.
+   - `flow(x, z)`: the current in m/s. Return `[0, 0]` for a lake.
+   - `water`: absorption and scattering per metre give the colour. Clear alpine `[0.36, 0.055, 0.075]` with little
+     scattering. Silty rivers scatter about `[0.5, 0.35, 0.15]`. Sea water absorbs about `[0.35, 0.05, 0.03]`.
+     `windExposure` is 0.3 for a sheltered river and 1 for open sea.
+   - `build(ctx)`: anything special, such as an ice sheet, a boat, ruins or animals. Use `surface()` for its materials.
+4. **Look at it.** Take pictures at dawn, noon, dusk and in rain, along the water, down into it, and back at the shore:
+   `node tools/shot.mjs shots/dawn.jpg --at <id> --js "g.env.hour = 6.3; look(338, -3)"`
+   Compare with photographs of the real place.
+
+Bow River is the bar: no visible texture repeats, no bare edges between ground types, plants down to the bank, stones in the
+shallows, and a view worth sitting in front of.
+
+## A fish
+
+Add a file in `src/content/species/`. Use real numbers: common and record weight, `lengthK` from a length-weight table
+(`length / weight^(1/3)`), depth and temperature. `look` shapes the procedural model. Fish that are not trout-shaped (catfish,
+flatfish, tarpon) may need new options in `render/fishModel.ts`: make them optional.
+
+`activity`, `diet` and `retrieve` decide which tackle works. `tests/sim.test.ts` checks that every location has a fish that
+the tackle in the shop can catch.
+
+## Tackle and weather
+
+Add a file in `src/content/tackle/` or `src/content/weather/`. Forces are in newtons (1 kg of drag is 9.81 N), masses in kg.

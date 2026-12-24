@@ -1,0 +1,55 @@
+import type { LocationDef, WeatherDef } from '../content/types';
+import { weather as all } from '../content/registry';
+import { G } from '../render/globals';
+import type { Sky } from '../render/sky';
+import type { Water } from '../render/water';
+import type { Conditions } from '../sim/appeal';
+import { clamp, damp, lerp, rng, smoothstep } from './math';
+
+/** Clock and weather. It drives the sky, the wind, the water and the mood of the fish. */
+export class Environment {
+  hour: number;
+  /** Game minutes that pass in one real second. */
+  pace = 0.2;
+  current: WeatherDef;
+  private now: WeatherDef;
+  private left = 420; private r = rng(Date.now());
+  private wetness = 0; private windDir = 0.7;
+  constructor(private def: LocationDef, private sky: Sky, private water: Water) {
+    this.hour = def.startHour;
+    const first = Object.entries(def.weather).sort((a, b) => b[1] - a[1])[0][0];
+    this.current = all.get(first)!; this.now = { ...this.current };
+    this.sky.altitude = def.altitude;
+  }
+  set(id: string, instantly = false) { const w = all.get(id); if (w) { this.current = w; if (instantly) this.now = { ...w }; this.left = 400 + this.r() * 500; } }
+  private next() {
+    const e = Object.entries(this.def.weather), total = e.reduce((s, x) => s + x[1], 0); let k = this.r() * total;
+    for (const [id, p] of e) { k -= p; if (k <= 0) return this.set(id); }
+  }
+  update(dt: number) {
+    this.hour = (this.hour + (dt * this.pace) / 60) % 24;
+    this.left -= dt; if (this.left <= 0) this.next();
+    const k = damp(1 / 45, dt), n = this.now as unknown as Record<string, number>, c = this.current as unknown as Record<string, number>;
+    for (const f of ['cloudCover', 'cloudDensity', 'cirrus', 'haze', 'wind', 'gust', 'rain', 'pressure', 'bite']) n[f] = lerp(n[f], c[f], k);
+    this.apply(dt);
+  }
+  apply(dt = 0) {
+    const n = this.now;
+    this.sky.setSun(this.def.lat, this.def.dayOfYear, this.hour);
+    Object.assign(this.sky.state, { cloudCover: n.cloudCover, cloudDensity: n.cloudDensity, cirrus: n.cirrus, haze: n.haze });
+    G.uHaze.value.set(n.haze, n.haze > 1e-4 ? lerp(900, 60, smoothstep(1e-4, 6e-4, n.haze) * (1 - n.rain)) : 900);
+    this.windDir += Math.sin(this.hour * 3) * 0.002 * dt;
+    G.uWind.value.set(Math.cos(this.windDir), Math.sin(this.windDir), n.wind, n.gust);
+    this.water.rain = n.rain;
+    this.wetness += (clamp(n.rain * 1.5) - this.wetness) * damp(n.rain > 0.1 ? 0.05 : 0.01, dt);
+    G.uWetness.value = this.wetness;
+  }
+  get wind() { return this.now.wind; }
+  get rain() { return this.now.rain; }
+  get daylight() { return smoothstep(-0.08, 0.35, G.uSunDir.value.y) * lerp(1, 0.6, this.now.cloudCover); }
+  conditions(): Conditions {
+    const w = this.def.water, turbid = (w.scattering[0] + w.scattering[1] + w.scattering[2]) / 3 + w.absorption[1];
+    return { hour: this.hour, waterTemp: this.def.waterTemp, pressure: this.now.pressure, bite: this.now.bite, clarity: clamp(Math.exp(-turbid * 2.2)), light: this.daylight };
+  }
+  clock() { const h = Math.floor(this.hour), m = Math.floor((this.hour - h) * 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
+}
