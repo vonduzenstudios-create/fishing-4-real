@@ -59,7 +59,7 @@ function weeds(ctx: BuildContext) {
     const items: THREE.Matrix4[] = [];
     for (let i = 0; i < tries; i++) {
       const x = lerp(area[0], area[1], r()), z = lerp(area[2], area[3], r()), h = ground(x, z), pick = r();
-      if (pick > accept(x, z, h) * Math.min(1, ctx.density * 1.25)) continue;
+      if (pick > accept(x, z, h) * Math.min(1, ctx.density * 1.25) ** 1.7) continue;
       nrm.set(ground(x - 0.3, z) - ground(x + 0.3, z), 0.6, ground(x, z - 0.3) - ground(x, z + 0.3)).normalize().lerp(up, 1 - align).normalize();
       const s = lerp(scale[0], scale[1], r());
       items.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h, z), new THREE.Quaternion().setFromUnitVectors(up, nrm).multiply(new THREE.Quaternion().setFromAxisAngle(up, r() * 6.283)), new THREE.Vector3(s, s * (0.8 + 0.4 * r()), s)));
