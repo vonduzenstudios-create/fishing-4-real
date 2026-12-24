@@ -59,6 +59,8 @@ export interface LocationDef {
   spawn: { x: number; z: number; /** Compass heading in degrees, 0 = north. */ heading: number };
   /** Ground height in metres. The water surface is y = 0. +x is east, -z is north. */
   height(x: number, z: number): number;
+  /** Height of something to stand on that is not the drawn ground, such as a jetty or a boat. Null = the ground. Fish and water ignore it. */
+  floor?(x: number, z: number): number | null;
   /** Distance over which the authored ground turns into real elevation data. Leave out for no backdrop. */
   backdrop?: { blend: [number, number]; minHeight: number };
   /** Water velocity in m/s. */

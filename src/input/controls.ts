@@ -4,6 +4,8 @@ import { clamp, damp, lerp } from '../core/math';
 import { MouseLook } from './look';
 import { REEL_DEFAULT, reelTurns } from './reel';
 
+const STRIDE = 0.35;
+
 /** The body of the player. The camera is a child of it, so a headset moves inside it. */
 export class Player {
   readonly rig = new THREE.Group();
@@ -17,7 +19,13 @@ export class Player {
   move(dx: number, dz: number, dt: number) {
     const p = this.rig.position, h0 = this.ground(p.x, p.z), slow = clamp(1 + h0 * 0.7, 0.35, 1);
     const nx = p.x + dx * slow * dt, nz = p.z + dz * slow * dt;
-    const ok = (x: number, z: number) => { const h = this.ground(x, z); return h > -0.85 && (h - h0) / Math.max(Math.hypot(x - p.x, z - p.z), 1e-3) < 1.3 && Math.hypot(x, z) < 90; };
+    // Judge the climb over a stride, not over one frame: a step onto a jetty is fine, a cliff is not.
+    const ok = (x: number, z: number) => {
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d < 1e-6) return false;
+      const k = STRIDE / d, ahead = this.ground(p.x + (x - p.x) * k, p.z + (z - p.z) * k);
+      return this.ground(x, z) > -0.85 && ahead - h0 < STRIDE * 1.3 && Math.hypot(x, z) < 90;
+    };
     if (ok(nx, nz)) { p.x = nx; p.z = nz; } else if (ok(nx, p.z)) p.x = nx; else if (ok(p.x, nz)) p.z = nz;
     const sp = Math.hypot(dx, dz);
     this.bob += sp * dt * 5.2;
