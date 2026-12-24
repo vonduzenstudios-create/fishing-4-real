@@ -9,7 +9,7 @@
 | `src/content/tackle/*.ts` | Rods, reels, lines, lures, float rigs | `content/types` |
 | `src/content/weather/*.ts` | Weather states, one file per climate | `content/types` |
 | `src/sim/` | Rules: tether physics, fish behaviour, appeal, session | `content`, `core` |
-| `src/progression/` | Experience, money, saves | `content`, `core`, `sim/types` |
+| `src/progression/` | Experience, money, stock and wear of tackle, jobs, goals, advice, saves | `content`, `core`, `sim` |
 | `src/render/` | Sky, water, terrain, plants, fish, tackle, post | `core`, `content/types` |
 | `src/input/`, `src/audio/`, `src/ui/` | Controls, sound, menus | anything |
 | `src/game.ts` | Puts the parts together and runs the frame | everything |
@@ -30,7 +30,7 @@ These do not touch the same files:
 - **Progression and shop** (`src/progression`, `src/ui`)
 - **Fish behaviour and fight** (`src/sim/fish.ts`, `fight.ts`, `appeal.ts`, `retrieve.ts`, `temper.ts`)
 - **Sound** (`src/audio`)
-- **Fish models** (`src/render/fishModel.ts`)
+- **Fish models** (`src/render/fishModel.ts`, `fishShape.ts`, `fishSkin.ts`, `src/content/fishLook.ts`)
 
 These are shared, so give each to one thread at a time: `src/render/water.ts`, `src/render/surface.ts`, `src/render/sky.ts`,
 `src/render/terrain.ts`, `src/render/scatter.ts`, `src/game.ts`, `src/sim/session.ts`, `src/input/controls.ts`, `src/content/types.ts`.
