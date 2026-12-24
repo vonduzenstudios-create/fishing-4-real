@@ -297,7 +297,10 @@ void main() {
       col += b * uStars * s.a * mix(vec3(1.0, 0.8, 0.6), vec3(0.7, 0.85, 1.0), h31(c + 5.0)) * 0.6 * smoothstep(0.0, 0.25, d.y);
     }
   }
-  gl_FragColor = vec4(col, 0.0);
+  gl_FragColor = vec4(col, 0.0); // the mirror needs to know where the sky is
+  #ifdef TONE_MAPPING
+    gl_FragColor.a = 1.0; // straight to a headset, which may treat alpha 0 as see-through
+  #endif
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
