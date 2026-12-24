@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Game } from '../game';
 import type { RodModel } from '../render/tackleModel';
 import { species } from '../content/registry';
-import { catchLines, LOST } from './format';
+import { catchLines, drilling, LOST } from './format';
 import { VRMenu } from './vrMenu';
 
 /** In a headset there is no flat screen on top of the world: a small tag on the rod shows the state, and a card shows the catch. */
@@ -31,6 +31,14 @@ export class XRPanel {
         g.fillStyle = '#cfcdbf'; g.fillText(why ? `${why}. B: release` : 'A: keep     B: release', 48, 455, w - 96);
       });
     });
+  }
+  /** The line of text on the rod when there is no news. */
+  private state() {
+    const { session: s, progress } = this.game, t = s.tether;
+    if (s.ice && s.boring) return drilling(s.boring.depth, s.ice.def.thickness);
+    if (s.phase === 'fight' && s.canLand(t.base)) return 'Press A to land it';
+    if (s.ice && s.phase === 'ready' && !progress.caughtHere) return 'Over a hole: trigger. Drill: hold B';
+    return `${t.lineOut.toFixed(0)} m${t.hole ? ' down' : ''}    drag ${(t.dragForce / 9.81).toFixed(1)} kg`;
   }
   attach(_r: RodModel) { this.tick = 0; }
   /** Bait gets eaten and lures get lost. Once the line is in, put on the rod what the player still has. */
@@ -67,7 +75,7 @@ export class XRPanel {
     const load = Math.min(t.tension / t.line.strength, 1);
     this.tag.draw((g, w) => {
       g.fillStyle = '#f2efe6'; g.font = '500 40px Barlow';
-      g.fillText(this.notes.length ? this.notes[0] : s.phase === 'fight' && s.canLand(this.game.session.tether.base) ? 'Press A to land it' : `${t.lineOut.toFixed(0)} m    drag ${(t.dragForce / 9.81).toFixed(1)} kg`, 28, 62, w - 56);
+      g.fillText(this.notes[0] ?? this.state(), 28, 62, w - 56);
       g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(28, 100, w - 56, 18);
       g.fillStyle = load > 0.8 ? '#e2563a' : load > 0.5 ? '#e0b04c' : '#8fbf8a'; g.fillRect(28, 100, (w - 56) * load, 18);
     });

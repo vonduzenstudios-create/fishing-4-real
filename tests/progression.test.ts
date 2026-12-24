@@ -79,6 +79,9 @@ describe('progression', () => {
       expect(jobsFor(l, day, 1).map((j) => j.text)).toEqual(jobs.map((j) => j.text));
     }
   });
+  it('never asks on the ice for tackle that does not fit through a hole', () => {
+    for (const l of locations.values()) if (l.ice) { for (let day = 1; day < 60; day++) for (const j of jobsFor(l, day, 20)) expect(j.text).not.toMatch(/spinners|plugs/); expect(bring(l)).not.toMatch(/spinners|plugs/); }
+  });
   it('pays for a job once', () => {
     const { bus, p } = setup();
     for (let i = 0; i < 40; i++) for (const speciesId of ['rainbow-trout', 'brown-trout', 'bull-trout', 'cutthroat-trout', 'mountain-whitefish']) { bus.emit('landed', fish({ speciesId, weight: 2 })); bus.emit('released', fish({ speciesId, weight: 2 })); }

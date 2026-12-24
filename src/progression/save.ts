@@ -61,6 +61,8 @@ export class Progression {
 
   get level() { return levelOf(this.profile.xp); }
   get location(): LocationDef | undefined { return locations.get(this.profile.lastLocation); }
+  /** The player has caught something at the current location before. */
+  get caughtHere() { return Object.values(this.profile.journal).some((j) => j.places.includes(this.profile.lastLocation)); }
   /** The tackle in the hand at the current location. */
   get loadout() { return this.loadoutFor(this.location ?? {}); }
   /** The current location is fished through the ice. */
