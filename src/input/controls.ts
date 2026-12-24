@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Session, AnglerInput } from '../sim/session';
 import { clamp, damp, lerp } from '../core/math';
+import { IceStance } from './iceStance';
 import { MouseLook } from './look';
 import { REEL_DEFAULT, reelTurns } from './reel';
 
@@ -49,6 +50,9 @@ export class DesktopControls implements Controls {
   reelSpeed = REEL_DEFAULT;
   private keys = new Set<string>();
   private look = new MouseLook();
+  readonly stance = new IceStance();
+  /** The left button must come up before it does the next thing: drop the lure, then reel. */
+  private spent = false;
   private left = false; private right = false;
   private rod = { pitch: 0.75, yaw: -0.12, x: 0 };
   private swing = -1; private power = 0;
@@ -63,6 +67,7 @@ export class DesktopControls implements Controls {
       if (e.code === 'Space') { this.pending = 'land'; e.preventDefault(); }
       if (e.code === 'KeyE') this.pending = 'keep';
       if (e.code === 'KeyQ') this.pending = 'release';
+      if (e.code === 'KeyC') this.stance.kneeling = !this.stance.kneeling;
       if (e.code === 'KeyH') this.toggleHelp();
       if (e.code === 'Tab' || e.code === 'KeyM') { e.preventDefault(); this.onMenu(); }
     });
@@ -104,9 +109,11 @@ export class DesktopControls implements Controls {
     const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0), r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     const sp = (keys.has('ShiftLeft') ? 3.4 : 1.7) / Math.max(1, Math.hypot(f, r)), sn = Math.sin(player.yaw), cs = Math.cos(player.yaw);
     const bob = player.move((-sn * f + cs * r) * sp, (-cs * f - sn * r) * sp, dt);
-    s.carry(from, player.rig.position, player.yaw - yaw0);
+    const { ice } = s, held = ice ? this.stance.weight : 0;
+    if (!ice || Math.abs(f) + Math.abs(r) > 0) this.stance.kneeling = false;
+    s.carry(from, player.rig.position, player.yaw - yaw0, 1 - held);
     player.rig.rotation.y = player.yaw;
-    cam.position.set(0, 1.66 + bob, 0);
+    cam.position.set(0, (ice ? this.stance.eye : 1.66) + bob, 0);
     cam.rotation.set(look.pitch, 0, 0, 'YXZ');
     if (keys.has('KeyR')) s.tether.drag = clamp(s.tether.drag + dt * 0.35, 0.03, 1);
     if (keys.has('KeyF')) s.tether.drag = clamp(s.tether.drag - dt * 0.35, 0.03, 1);
@@ -114,8 +121,16 @@ export class DesktopControls implements Controls {
 
     // Where the rod points, as pitch and yaw against the view.
     let pitch = 0.62, yaw = -0.05, rate = 7;
-    out.release = null;
-    if (s.phase === 'ready') {
+    out.release = null; out.pay = false; out.drill = null;
+    if (!this.left) this.spent = false;
+    if (ice) {
+      if (s.phase === 'ready') {
+        pitch = 0.5; yaw = -0.1;
+        if (keys.has('KeyG')) out.drill = player.rig.position.clone().add(new THREE.Vector3(-sn, 0, -cs).multiplyScalar(0.8));
+        else if (this.left && !this.spent) { this.spent = true; out.release = { direction: new THREE.Vector3(0, -1, 0), power: 0 }; }
+      }
+      out.pay = keys.has('KeyX');
+    } else if (s.phase === 'ready') {
       pitch = 0.95; yaw = -0.2;
       if (this.swing >= 0) {
         this.swing += dt;
@@ -138,12 +153,16 @@ export class DesktopControls implements Controls {
     const k = damp(rate, dt);
     this.rod.pitch += (pitch - this.rod.pitch) * k; this.rod.yaw += (yaw - this.rod.yaw) * k;
     this.rod.x += ((this.swing >= 0 || (this.charge ?? 0) > 0 ? 0.2 : 0.27) - this.rod.x) * damp(8, dt);
-    const reeling = this.left && (s.phase === 'fishing' || s.phase === 'fight' || s.phase === 'flying');
+    const reeling = this.left && !this.spent && (s.phase === 'fishing' || s.phase === 'fight' || s.phase === 'flying');
     out.reel = reeling ? reelTurns(this.reelSpeed, s.phase === 'fight') : 0;
     const back = Math.max(0, this.rod.pitch - 1.35) * 0.18, view = new THREE.Euler(look.pitch * 0.55, player.yaw, 0, 'YXZ');
     const shake = s.phase === 'fight' ? s.tether.tension * 0.00012 : 0;
     out.rodBase.set(this.rod.x + (Math.random() - 0.5) * shake, -0.36 + back + (Math.random() - 0.5) * shake + (reeling ? Math.sin(performance.now() * 0.02) * 0.0015 : 0), -0.52 + back).applyEuler(view).add(cam.getWorldPosition(new THREE.Vector3()));
     out.rodAxis.set(0, 0, -1).applyEuler(new THREE.Euler(look.pitch * 0.75 + this.rod.pitch - this.lag.y, player.yaw + this.rod.yaw + this.lag.x, 0, 'YXZ')).normalize();
+    if (ice) {
+      const lift = this.right ? 1.05 : s.phase === 'fight' ? 0.6 : 0.15;
+      this.stance.update(dt, ice, player.rig.position, player.yaw, s.tether.rod.length, lift - this.lag.y * 1.5 + (s.phase === 'fight' ? (Math.random() - 0.5) * shake * 4 : 0), out.rodBase, out.rodAxis);
+    }
     out.action = this.pending; this.pending = null;
     cam.getWorldPosition(out.angler);
   }
@@ -207,7 +226,14 @@ export class XRControls implements Controls {
 
     // Hold the trigger to pinch the line, swing, and let go.
     const pinch = btn(rod.pad, 0) > 0.5;
-    if (s.phase === 'ready') {
+    out.pay = false; out.drill = null;
+    if (s.ice) {
+      // On the ice the trigger opens the reel: once to drop the lure, and held to give more line.
+      if (s.phase === 'ready' && pinch && !this.held) out.release = { velocity: new THREE.Vector3() };
+      out.pay = pinch && s.phase === 'fishing' && !this.held;
+      this.held = pinch && (this.held || s.phase === 'ready');
+      if (s.phase === 'ready' && btn(rod.pad, 5) > 0.5) out.drill = out.angler.clone().addScaledVector(dir, 0.6);
+    } else if (s.phase === 'ready') {
       if (this.held && !pinch) {
         const v = s.tether.tipVel.clone().multiplyScalar(1.3);
         if (v.length() > 3.5) { v.y = Math.max(v.y, 0) + v.length() * 0.22; out.release = { velocity: v.clampLength(0, 34) }; this.pulse(0.7, 60); }

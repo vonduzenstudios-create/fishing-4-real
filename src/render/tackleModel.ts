@@ -189,12 +189,21 @@ export class LineModel {
     if (this.i) for (const o of [0, 3]) { this.nxt[k - 6 + o] = v.x; this.nxt[k - 6 + o + 1] = v.y; this.nxt[k - 6 + o + 2] = v.z; }
     this.i++;
   }
-  update(rod: RodModel, tip: THREE.Vector3, end: THREE.Vector3, slack: number, hook: THREE.Vector3 | null, ground: (x: number, z: number) => number, light: THREE.Color) {
+  update(rod: RodModel, tip: THREE.Vector3, end: THREE.Vector3, slack: number, hook: THREE.Vector3 | null, ground: (x: number, z: number) => number, light: THREE.Color, bend: THREE.Vector3 | null = null) {
     this.i = 0;
     this.mesh.material.uniforms.uLight.value.copy(light);
     this.push(rod.spool);
     for (const g of rod.guides) this.push(g);
     this.push(tip);
+    if (bend) {
+      // Down a hole in the ice, and seen through the water in it.
+      this.mesh.layers.enable(LAYER_REFRACT);
+      const top = tip.distanceTo(bend), sag = Math.min(Math.sqrt(Math.max(slack, 0) * top * 0.3), 0.25);
+      for (let k = 1; k <= 14; k++) { const t = k / 14; this.p.lerpVectors(tip, bend, t); this.p.x += sag * t * (1 - t) * 2; this.push(this.p); }
+      const m = this.n - this.i - (hook ? 1 : 0);
+      for (let k = 1; k <= m; k++) this.push(this.p.lerpVectors(bend, end, Math.pow(k / m, 1.7)));
+      return this.finish(hook);
+    }
     const d = tip.distanceTo(end), m = this.n - this.i - (hook ? 1 : 0), sag = Math.min(Math.sqrt(Math.max(slack, 0) * d * 0.375) + d * d * 0.00045, d * 0.4 + 0.05);
     for (let k = 1; k <= m; k++) {
       const t = k / m; this.p.lerpVectors(tip, end, t); this.p.y -= sag * 4 * t * (1 - t);
@@ -202,6 +211,9 @@ export class LineModel {
       if (t < 1) { const floor = Math.max(ground(this.p.x, this.p.z) + 0.01, end.y < 0 ? Math.min(0.003, lerp(0.003, end.y, Math.max(0, t * 6 - 5))) : 0.003); if (this.p.y < floor && tip.y > 0) this.p.y = floor; }
       this.push(this.p);
     }
+    this.finish(hook);
+  }
+  private finish(hook: THREE.Vector3 | null) {
     if (hook) this.push(hook);
     const last = (this.i - 1) * 6;
     for (let o = 0; o < 6; o++) this.nxt[last + o] = this.pos[last + o] * 2 - this.pos[last - 6 + o];

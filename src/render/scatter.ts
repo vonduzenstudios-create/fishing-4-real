@@ -19,7 +19,14 @@ interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMat
 
 const CROWN_NORMAL = 'objectNormal = normalize(vec3(position.x, 0.45 * length(position.xz) + 0.15, position.z) + objectNormal * 0.35);';
 
-function parts(model: THREE.Group, def: ScatterDef): Part[] {
+/** Snow that lies on whatever looks up. `n.y` is 1 for a level surface. */
+const SNOW = 'smoothstep(0.3, 0.6, n.y + (lump - 0.5) * 1.3)';
+const snowOn = (amount: number) => (amount > 0 ? `{ vec3 n = inverseTransformDirection(normal, viewMatrix);
+  float lump = texture2D(uNoise2, vWP.xz / 1.9 + vWP.y * 0.23).r * 0.6 + texture2D(uNoise2, vWP.zx / 0.47 - vWP.y * 0.61).g * 0.4;
+  float s = ${SNOW} * ${amount.toFixed(3)};
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.9), s); roughnessFactor = mix(roughnessFactor, 0.85, s); }` : '');
+
+function parts(model: THREE.Group, def: ScatterDef, snow: number): Part[] {
   const out: Part[] = [];
   model.updateMatrixWorld(true);
   model.traverse((o) => {
@@ -48,8 +55,8 @@ function parts(model: THREE.Group, def: ScatterDef): Part[] {
       translucency: leafy ? 0.6 : 0,
       // Leaves are flat cards. Shading them like one round crown looks like a tree, shading each card does not.
       normal: leafy ? (src.vertexColors ? 'objectNormal = normal;' : def.kind === 'tree' ? CROWN_NORMAL : 'objectNormal = normalize(objectNormal * 0.25 + vec3(0.0, 1.0, 0.0));') : undefined,
-      fragment: def.fragment,
-      key: def.kind + (leafy ? 'L' : '') + (src.vertexColors ? 'G' : '') + (def.fragment ?? ''),
+      fragment: (def.fragment ?? '') + snowOn(snow),
+      key: def.kind + (leafy ? 'L' : '') + (src.vertexColors ? 'G' : '') + (def.fragment ?? '') + snow,
     });
     out.push({ geometry, material });
   });
@@ -62,7 +69,7 @@ class Impostor {
   readonly normal: THREE.WebGLRenderTarget;
   readonly width: number;
   readonly height: number;
-  constructor(renderer: THREE.WebGLRenderer, model: THREE.Group, leafTint: THREE.Color, CELL: number) {
+  constructor(renderer: THREE.WebGLRenderer, model: THREE.Group, leafTint: THREE.Color, CELL: number, snow: number) {
     const box = new THREE.Box3().setFromObject(model);
     this.height = box.max.y;
     this.width = 2 * Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z);
@@ -78,8 +85,8 @@ class Impostor {
       const src = (m.userData.src ??= m.material) as THREE.MeshStandardMaterial;
       m.material = new THREE.ShaderMaterial({
         uniforms: { map: { value: src.map }, tint: { value: src.alphaTest > 0 || src.transparent ? leafTint : src.color }, useMap: { value: src.map ? 1 : 0 }, leaf: { value: src.alphaTest > 0 || src.transparent ? 1 : 0 }, cut: { value: src.alphaTest > 0 || src.transparent ? 0.35 : 0 } },
-        vertexShader: 'uniform float leaf; varying vec2 vUv; varying vec3 vN; void main() { vUv = uv; vec3 p = (modelMatrix * vec4(position, 1.0)).xyz; vN = normalize(mat3(modelMatrix) * normal); if (leaf > 0.5) vN = normalize(vec3(p.x, 0.45 * length(p.xz) + 0.15, p.z) + vN * 0.35); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform float useMap, cut; varying vec2 vUv; varying vec3 vN;
+        vertexShader: 'uniform float leaf; varying vec2 vUv; varying vec3 vN, vP; void main() { vUv = uv; vP = position; vec3 p = (modelMatrix * vec4(position, 1.0)).xyz; vN = normalize(mat3(modelMatrix) * normal); if (leaf > 0.5) vN = normalize(vec3(p.x, 0.45 * length(p.xz) + 0.15, p.z) + vN * 0.35); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform float useMap, cut; varying vec2 vUv; varying vec3 vN, vP;
           void main() { vec4 c = mix(vec4(1.0), texture2D(map, vUv), useMap); if (c.a < cut) discard; vec3 col = c.rgb * tint; ${frag} }`,
         side: THREE.DoubleSide, toneMapped: false,
       });
@@ -98,11 +105,11 @@ class Impostor {
       }
       rt.scissorTest = false;
     };
-    // The clear colour bleeds into the mip chain at the edges, so use the tone of dark foliage.
-    renderer.setClearColor(new THREE.Color(0.18, 0.21, 0.14), 0);
-    swap('gl_FragColor = vec4(sqrt(col), 1.0);'); shoot(this.color);
+    // Empty texels hold nothing at all. The mip chain then holds colour times cover, and the shader divides by the cover, so
+    // that nothing bleeds into the edges.
+    renderer.setClearColor(new THREE.Color(0, 0, 0), 0);
+    swap(`${snow > 0 ? `vec3 n = normalize(vN); float lump = 0.5 + 0.25 * (sin(vP.x * 9.1 + vP.y * 5.3) + sin(vP.z * 8.3 - vP.y * 7.1)); col = mix(col, vec3(0.84, 0.87, 0.9), ${SNOW} * ${snow.toFixed(3)});` : ''} gl_FragColor = vec4(sqrt(col), 1.0);`); shoot(this.color);
     renderer.autoClear = auto;
-    renderer.setClearColor(new THREE.Color(0.5, 0.75, 0.5), 0);
     swap('vec3 n = normalize(vN); if (n.y < -0.2) n = -n; gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);'); shoot(this.normal);
     renderer.autoClear = auto; renderer.setRenderTarget(old); renderer.setClearColor(oldC, oldA);
   }
@@ -141,10 +148,14 @@ class Impostor {
           vec4 c = mix(texture2D(uC, u0), texture2D(uC, u1), b);
           float cut = clamp((c.a - 0.38) / max(fwidth(c.a), 1e-3) + 0.5, 0.0, 1.0);
           if (cut < 0.02) discard;
-          vec3 n = mix(texture2D(uN, u0), texture2D(uN, u1), b).xyz * 2.0 - 1.0;
+          c.rgb /= c.a;
+          vec4 nm = mix(texture2D(uN, u0), texture2D(uN, u1), b);
+          vec3 n = nm.xyz / max(nm.a, 0.01) * 2.0 - 1.0;
           float ca = cos(vA), sa = sin(vA);
           n = normalize(vec3(ca * n.x - sa * n.z, n.y, sa * n.x + ca * n.z));
           vec3 albedo = c.rgb * c.rgb * vTone;
+          // Needles shade each other, and more so deep in the crown. Snow on them does not.
+          albedo *= mix(mix(0.36, 0.66, smoothstep(0.1, 0.95, vUv.y)), 1.0, smoothstep(0.3, 0.6, albedo.b));
           float nl = clamp(dot(n, uSunDir) * 0.62 + 0.38, 0.0, 1.0);
           float low = smoothstep(0.0, 0.75, vUv.y);
           vec3 view = normalize(vWP - cameraPosition);
@@ -177,7 +188,7 @@ export class Scatter {
   private cards = new Map<string, Impostor>();
   private last = new THREE.Vector3(1e9, 0, 0);
 
-  constructor(private renderer: THREE.WebGLRenderer, private q: Quality, private ground: (x: number, z: number) => number) {}
+  constructor(private renderer: THREE.WebGLRenderer, private q: Quality, private ground: (x: number, z: number) => number, private snow = 0) {}
 
   async add(def: ScatterDef, seed: number) {
     const lods = isGrass(def.model) ? GRASS_LOD_RANGE.map((from, i) => ({ from, name: `${def.model}#${i}` })) : [{ from: 0, name: def.model }];
@@ -205,7 +216,7 @@ export class Scatter {
     const range = def.kind === 'tree' ? this.q.treeMeshDistance : def.impostor ? this.q.treeMeshDistance * 0.7 : (def.far ?? 60) * (this.q.name === 'low' ? 0.6 : 1);
     if (pictured) {
       let card = this.cards.get(def.model);
-      if (!card) this.cards.set(def.model, (card = new Impostor(this.renderer, model, tintOf(def), this.q.name === 'low' ? 256 : 384)));
+      if (!card) this.cards.set(def.model, (card = new Impostor(this.renderer, model, tintOf(def), this.q.name === 'low' ? 256 : 384, this.snow)));
       this.group.add(card.mesh(items, { value: range }));
     }
     const pos = new Float32Array(items.length * 3);
@@ -223,7 +234,7 @@ export class Scatter {
         most = Math.max(most, c);
       }
       const cap = Math.min(items.length, Math.ceil(most * 1.5) + 40);
-      const meshes = parts(i ? await loadModel(lod.name) : model, def).map((p) => {
+      const meshes = parts(i ? await loadModel(lod.name) : model, def, this.snow).map((p) => {
         const mesh = new THREE.InstancedMesh(p.geometry, p.material, cap);
         mesh.count = 0;
         mesh.frustumCulled = false;

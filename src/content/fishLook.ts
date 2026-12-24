@@ -85,6 +85,8 @@ export type FishMark =
   | { type: 'bars'; color: string; count: number; width: number; strength: number; from?: number; to?: number; /** Lowest v. Default 0.25. */ down?: number; /** 0 straight .. 1 wavy, as on a mackerel. */ wave?: number }
   /** Thin lines along the body, one per row. */
   | { type: 'lines'; color: string; count: number; strength: number; /** Range of v. */ between?: [number, number] }
+  /** More round spots, in another colour than `spots`: the red ones of a brown trout, the pink ones of a char. `between` is the range of v. */
+  | { type: 'dots'; color: string; density: number; size: number; strength: number; halo?: string; between?: [number, number] }
   /** Uneven clouds and marbling. `size` is a fraction of the length. */
   | { type: 'blotches'; color: string; size: number; density: number; strength: number; /** Lowest v. Default 0.35. */ down?: number }
   /** A dark spot with a pale ring, such as on the tail of a peacock bass. */

@@ -55,6 +55,14 @@ Metres. +x is east, -z is north, the water surface is y = 0. The player starts n
 WebXR owns layers 1 and 2. An object that should show under water or in reflections must enable `LAYER_REFRACT` or
 `LAYER_REFLECT`.
 
+## Ice
+
+`sim/ice.ts` is the sheet and its holes. The water still stands at y = 0, but it is only drawn as a disc in each hole
+(`Water.freeze`), and the mirror moves up to the top of the ice, where the terrain shader uses it (`render/mirror.ts`). The ground
+that is drawn and walked on is the top of the snow. The bed is a separate mesh in the refraction layer, which is rendered only
+while a hole is near and in view. `render/iceKit.ts` builds the walls and the chips around a hole. In `sim/tether.ts` the line
+bends at the hole, so its length is `reach`, not the distance from the tip to the lure.
+
 ## A fish
 
 `temper.ts` works out the character of a species. Each `Fish` watches the lure with its own `LureWatch` (`retrieve.ts`), which
