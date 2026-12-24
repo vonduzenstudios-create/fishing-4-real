@@ -160,7 +160,8 @@ export class Game {
 
   frame(now: number) {
     const real = (now - this.last) / 1000, dt = Math.min(Math.max(real, 0.001), 0.05);
-    if (!this.renderer.xr.isPresenting && this.auto.update(real)) this.resize();
+    // A page in the background gets few frames, which says nothing about the graphics card.
+    if (!this.renderer.xr.isPresenting && document.hasFocus() && this.auto.update(real)) this.resize();
     this.last = now;
     this.step(dt); this.draw();
   }
@@ -288,7 +289,7 @@ export class Game {
 
   async enterVR() {
     const s = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'layers'] });
-    s.addEventListener('end', () => { this.camera.position.set(0, 1.66, 0); this.resize(); });
+    s.addEventListener('end', () => { this.camera.position.set(0, 1.66, 0); this.player.placed = true; this.resize(); });
     await this.renderer.xr.setSession(s);
     this.renderer.xr.setFoveation(0.4);
     this.playing = true;
