@@ -3,10 +3,11 @@ import type { LocationDef } from '../content/types';
 import type { Quality } from '../core/quality';
 import { assetUrl, loadBitmap, loadTextureArray } from './assets';
 import { LAYER_REFLECT, LAYER_REFRACT } from './globals';
+import { MIRROR_GLSL } from './mirror';
 import { surface } from './surface';
 import { fbm2, lerp, smoothstep } from '../core/math';
 
-interface BackdropMeta { extent: number; heightSize: number; scale: number; offset: number; waterElevation: number; credit: string }
+interface BackdropMeta { /** The picture holds the square root of the measured reflectance. */ reflectance?: boolean; extent: number; heightSize: number; scale: number; offset: number; waterElevation: number; credit: string }
 
 /** Real elevation and satellite colour around a location. Files come from tools/build_backdrop.py. */
 export class Backdrop {
@@ -57,8 +58,14 @@ export function groundFunction(def: LocationDef, backdrop: Backdrop | null) {
   };
 }
 
+/** What one sees and walks on: the ground, or the snow and ice over the water. */
+export function surfaceFunction(def: LocationDef, ground: (x: number, z: number) => number) {
+  const { ice } = def;
+  return ice ? (x: number, z: number) => Math.max(ground(x, z), ice.freeboard + ice.snow(x, z)) : ground;
+}
+
 /** Square height mesh with a skirt. `hole` sinks the part that a finer mesh covers. */
-function patch(size: number, n: number, height: (x: number, z: number) => number, hole = 0, drop = 0) {
+export function patch(size: number, n: number, height: (x: number, z: number) => number, hole = 0, drop = 0) {
   const s = n + 3, pos = new Float32Array(s * s * 3), nor = new Float32Array(s * s * 3), idx: number[] = [];
   const cell = size / n, eps = cell * 0.5;
   for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
@@ -168,6 +175,12 @@ export const SPLAT_EXTENT = 512;
 const SPLAT_N = 1024;
 const TEX = 1024;
 
+const SAT_GLSL = /* glsl */ `
+uniform float uSatReflectance;
+/** Ground colour from the satellite: the true-colour product, or measured reflectance. */
+vec3 satellite(sampler2D t, vec2 uv) { vec3 c = texture2D(t, uv).rgb; return mix(c * 0.36, c * c, uSatReflectance); }
+`;
+
 const NEAR_PARS = /* glsl */ `
 uniform highp sampler2DArray uTColor, uTNormal, uTArm;
 uniform sampler2D uSplat, uSatellite;
@@ -202,6 +215,85 @@ void layerTex(int i, vec2 p, out vec4 c, out vec3 n, out vec3 arm) {
 }
 `;
 
+/**
+ * Clear ice, seen into: cracks stand like sheets in it, bubbles hang at some depths, and below is the dark of the lake.
+ * The view ray is followed into the ice, so the depth is real in a headset.
+ */
+const ICE_PARS = /* glsl */ `
+uniform vec4 uHoles[8]; // centre, radius that is cut out of the ground
+float gIce = 0.0;
+vec3 iceMap(vec2 p, vec2 dx, vec2 dy) { float s = uLayer[ICE].w; return pow(textureGrad(uTColor, vec3(p / s, ICE), dx / s, dy / s).rgb, vec3(0.6)); }
+void clearIce(vec2 dx, vec2 dy, inout vec3 colour, inout float rough, out vec3 wn) {
+  float s = uLayer[ICE].w;
+  vec3 V = normalize(vWP - cameraPosition);
+  float dist = distance(vWP, cameraPosition);
+  vec3 nm = textureGrad(uTNormal, vec3(vWP.xz / s, ICE), dx / s, dy / s).xyz * 2.0 - 1.0;
+  wn = normalize(vec3(nm.x, nm.z, -nm.y));
+  vec3 T = refract(V, wn, 0.763);
+  vec2 slide = T.xz / max(-T.y, 0.3);
+  vec2 tilt = (texture2D(uNoise2, vWP.xz / 5.3).rg - 0.5) * 1.6; // cracks are rarely upright
+  const vec3 absorb = vec3(2.6, 0.75, 0.42);
+  vec3 col = vec3(0.0); float through = 1.0;
+  int steps = dist < 9.0 ? 9 : dist < 30.0 ? 5 : 2;
+  for (int i = 0; i < steps; i++) {
+    float t = (float(i) + 0.4) / float(steps), d = 0.004 + 0.62 * t * t;
+    float c = iceMap(vWP.xz + (slide + tilt) * d, dx, dy).r;
+    float a = clamp(c * c * 1.3, 0.0, 1.0) * mix(0.62, 0.2, t) * (steps < 9 ? 1.4 : 1.0);
+    col += through * a * vec3(0.78, 0.9, 0.95) * exp(-absorb * d * 1.6);
+    through *= 1.0 - a;
+  }
+  if (dist < 22.0) for (int i = 0; i < 3; i++) {
+    float d = 0.05 + 0.13 * float(i) + 0.03 * float(i * i);
+    float a = iceMap(vWP.xz * mat2(0.8, 0.6, -0.6, 0.8) + float(i) * 1.37 + slide * d * mat2(0.8, 0.6, -0.6, 0.8), dx, dy).g * 0.75;
+    col += through * a * vec3(0.72, 0.85, 0.9) * exp(-absorb * d * 1.8);
+    through *= 1.0 - a;
+  }
+  col += through * vec3(0.012, 0.05, 0.066);
+  vec3 top = iceMap(vWP.xz, dx, dy);
+  float frost = clamp(top.b * 1.1 + 0.35 * smoothstep(0.62, 0.8, texture2D(uNoise2, vWP.xz / 2.9).g), 0.0, 1.0);
+  colour = mix(col, vec3(0.82, 0.86, 0.88), frost * 0.62);
+  rough = mix(0.055, 0.6, frost) + smoothstep(8.0, 120.0, dist) * 0.08;
+}
+`;
+const ICE_FRAG = /* glsl */ `
+  vec2 gx = dFdx(vWP.xz), gy = dFdy(vWP.xz);
+  if (iceShare > 0.02 && far < 0.5) {
+    // The drift ends in a thin, ragged edge.
+    gIce = smoothstep(0.4, 0.6, iceShare + (texture2D(uNoise2, vWP.xz / 1.7).r - 0.5) * 0.7 + (texture2D(uNoise2, vWP.xz / 0.31).g - 0.5) * 0.35) * (1.0 - far * 2.0);
+    if (gIce > 0.0) {
+      vec3 ic, iw; float ir;
+      clearIce(gx, gy, ic, ir, iw);
+      diffuseColor.rgb = mix(diffuseColor.rgb, ic, gIce);
+      roughnessFactor = mix(roughnessFactor, ir, gIce);
+      gAo = mix(gAo, 1.0, gIce);
+      normal = normalize(mix(normal, (viewMatrix * vec4(iw, 0.0)).xyz, gIce));
+    }
+  }
+`;
+const ICE_FINAL = /* glsl */ `if (gIce > 0.0 && uPass < 0.5) {
+  vec3 iv = normalize(cameraPosition - vWP), iw = inverseTransformDirection(normal, viewMatrix);
+  float nv = max(dot(iw, iv), 0.02);
+  vec3 R = reflect(-iv, iw); R.y = abs(R.y) + 0.004;
+  vec4 m = mirrorAt(vWP, normalize(R), clamp(log2(1.0 + roughnessFactor * 40.0), 0.0, 5.0));
+  vec3 refl = skyLod(normalize(R), clamp(roughnessFactor * 7.0, 0.0, 6.0)).rgb * (1.0 - m.a) + m.rgb;
+  float F = 0.018 + 0.982 * pow(1.0 - nv, 5.0) * (1.0 - 0.75 * smoothstep(0.05, 0.5, roughnessFactor));
+  outgoingLight += (refl * F - reflectedLight.indirectSpecular) * gIce;
+}`;
+/** Grains of snow that flash when they happen to face between the sun and the eye. Coarser far away, so that they never crawl. */
+const SNOW_FINAL = /* glsl */ `if (uPass < 0.5 && uSunDir.y > 0.0) {
+  float sd = distance(vWP, cameraPosition);
+  if (sd < 40.0) {
+    float cell = exp2(ceil(log2(max(length(fwidth(vWP.xz)) * 1.3, 0.0022))));
+    vec3 H = normalize(uSunDir + normalize(cameraPosition - vWP));
+    float lit = clamp(length(reflectedLight.directDiffuse) / max(length(uSunColor * diffuseColor.rgb) * 0.12, 1e-4), 0.0, 1.0);
+    vec2 g = vWP.xz / cell, c = floor(g);
+    vec3 r = fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))) * 43758.5453);
+    vec3 fn = normalize(vec3((r.x - 0.5) * 2.2, 1.0, (r.y - 0.5) * 2.2));
+    float hit = smoothstep(0.9975, 0.9997, dot(fn, H)) * smoothstep(0.5, 0.15, length(g - c - 0.5));
+    outgoingLight += uSunColor * hit * lit * (0.25 + r.z) * 0.9 * smoothstep(40.0, 15.0, sd) * (1.0 - SNOWLESS);
+  }
+}`;
+
 const NEAR_FRAG = /* glsl */ `{
   vec2 suv = vWP.xz / ${SPLAT_EXTENT.toFixed(1)} + 0.5;
   vec4 sw = texture2D(uSplat, clamp(suv, 0.001, 0.999));
@@ -212,6 +304,7 @@ const NEAR_FRAG = /* glsl */ `{
   float total = 0.0;
   float r = max(abs(vWP.x), abs(vWP.z));
   float far = uSatExtent > 0.0 ? smoothstep(150.0, 245.0, r) : 0.0;
+  ICE_TAKE
   // The two strongest layers are enough. Each costs up to six texture reads.
   int first = 0, second = -1;
   for (int i = 1; i < LAYERS; i++) if (w[i] > w[first]) first = i;
@@ -228,9 +321,9 @@ const NEAR_FRAG = /* glsl */ `{
   }
   if (total > 0.0) { c /= total; n /= total; arm /= total; } else { arm = vec3(1.0, 0.9, 0.0); n = vec3(0.0, 0.0, 1.0); }
   float macro = texture2D(uNoise2, vWP.xz / 43.0).r;
-  c.rgb *= mix(0.72, 1.24, macro);
+  c.rgb *= mix(MACRO, macro);
   if (far > 0.0) {
-    vec3 sat = texture2D(uSatellite, vWP.xz / uSatExtent + 0.5).rgb * 0.36;
+    vec3 sat = satellite(uSatellite, vWP.xz / uSatExtent + 0.5);
     c.rgb = mix(c.rgb, sat, far);
     n = mix(n, vec3(0.0, 0.0, 1.0), far);
   }
@@ -243,12 +336,13 @@ const NEAR_FRAG = /* glsl */ `{
   vec3 tx = normalize(vec3(wn.y, -wn.x, 0.0)), tz = normalize(cross(tx, wn));
   tz *= sign(tz.z);
   normal = normalize((viewMatrix * vec4(tx * tn.x - tz * tn.y + wn * tn.z, 0.0)).xyz);
+  ICE_SHADE
 }`;
 
-const FAR_PARS = /* glsl */ `uniform sampler2D uSatellite, uDemNormal; uniform float uSatExtent;`;
+const FAR_PARS = /* glsl */ `uniform sampler2D uSatellite, uDemNormal; uniform float uSatExtent;${SAT_GLSL}`;
 const FAR_FRAG = /* glsl */ `{
   vec2 suv = vWP.xz / uSatExtent + 0.5;
-  vec3 sat = texture2D(uSatellite, suv).rgb * 0.36;
+  vec3 sat = satellite(uSatellite, suv);
   vec3 wn = normalize(texture2D(uDemNormal, suv).xyz * 2.0 - 1.0);
   float d = distance(vWP, cameraPosition);
   // Detail below the resolution of the data: tree crowns on dark green, broken rock on bright slopes.
@@ -264,13 +358,19 @@ const FAR_FRAG = /* glsl */ `{
   wn = normalize(vec3(wn.x * 1.35, wn.y, wn.z * 1.35)); // the data is smoother than the real rock
   wn = normalize(wn + vec3(-g.x, 0.0, -g.y) * fade);
   sat *= mix(1.0, mix(0.55, 1.4, c0), forest * fade);
-  sat *= mix(1.0, mix(0.5, 1.5, texture2D(uNoise2, vec2(dot(vWP.xz, vec2(0.6, -0.5)) / 900.0, vWP.y / 210.0)).g), (1.0 - forest) * smoothstep(0.15, 0.5, steep));
+  float strata = texture2D(uNoise2, vec2(dot(vWP.xz, vec2(0.6, -0.5)) / 900.0, vWP.y / 210.0)).g;
+  if (uSatReflectance < 0.5) sat *= mix(1.0, mix(0.5, 1.5, strata), (1.0 - forest) * smoothstep(0.15, 0.5, steep));
+  else {
+    // Snow does not hold on the steepest faces: bare rock shows through in ribs.
+    float rib = texture2D(uNoise2, vec2(dot(vWP.xz, vec2(0.7, 0.7)) / 310.0, vWP.y / 620.0)).r * 0.6 + strata * 0.4;
+    sat = mix(sat, vec3(0.085, 0.08, 0.078) * (0.6 + rib), smoothstep(0.3, 0.42, steep + (rib - 0.5) * 0.5) * 0.85);
+  }
   diffuseColor.rgb = sat;
   roughnessFactor = 0.95;
   normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
 }`;
 
-export async function buildTerrain(def: LocationDef, height: (x: number, z: number) => number, backdrop: Backdrop | null, q: Quality) {
+export async function buildTerrain(def: LocationDef, height: (x: number, z: number) => number, backdrop: Backdrop | null, q: Quality, mirror: Record<string, THREE.IUniform>) {
   const group = new THREE.Group();
   const layers = def.ground.layers;
   const dir = (map: string) => layers.map((l) => `textures/${l.set}/${map}.webp`);
@@ -291,11 +391,18 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
   splatTex.needsUpdate = true;
 
   const pad = <T,>(a: T[], v: T) => { while (a.length < 5) a.push(v); return a; };
+  const ice = layers.findIndex((l) => l.ice), snowy = !!def.snow;
+  const holes = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0));
   const near = surface(new THREE.MeshStandardMaterial(), {
-    key: 'terrain' + layers.length,
-    fragmentPars: NEAR_PARS,
-    fragment: NEAR_FRAG.replaceAll('LAYERS', String(layers.length)),
+    key: `terrain${layers.length}${ice}${snowy}`,
+    fragmentPars: NEAR_PARS + SAT_GLSL + (ice < 0 ? '' : MIRROR_GLSL + ICE_PARS.replaceAll('ICE)', `${ice})`).replaceAll('[ICE]', `[${ice}]`)),
+    fragment: NEAR_FRAG.replaceAll('LAYERS', String(layers.length)).replace('MACRO', snowy ? '0.93, 1.03' : '0.72, 1.24')
+      .replace('ICE_TAKE', ice < 0 ? '' : `for (int i = 0; i < 8; i++) if (uHoles[i].z > 0.0 && distance(vWP.xz, uHoles[i].xy) < uHoles[i].z) discard;
+        float iceShare = w[${ice}]; w[${ice}] = 0.0;`)
+      .replace('ICE_SHADE', ice < 0 ? '' : ICE_FRAG),
+    final: (snowy ? SNOW_FINAL.replace('SNOWLESS', ice < 0 ? '0.0' : 'gIce') : '') + (ice < 0 ? '' : ICE_FINAL),
     uniforms: {
+      ...(ice < 0 ? {} : mirror), uHoles: { value: holes }, uSatReflectance: { value: backdrop?.meta.reflectance ? 1 : 0 },
       uTColor: { value: color }, uTNormal: { value: normal }, uTArm: { value: arm }, uSplat: { value: splatTex },
       uSatellite: { value: backdrop?.color ?? null }, uSatExtent: { value: backdrop?.meta.extent ?? 0 },
       uLayer: { value: pad(layers.map((l) => new THREE.Vector4(...(l.tint ?? [1, 1, 1]), l.scale)), new THREE.Vector4(1, 1, 1, 1)) },
@@ -311,7 +418,7 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
     const mesh = new THREE.Mesh(g, m);
     mesh.receiveShadow = true;
     mesh.castShadow = refract;
-    if (refract) mesh.layers.enable(LAYER_REFRACT);
+    if (refract && !def.ice) mesh.layers.enable(LAYER_REFRACT); // under ice the bed is a mesh of its own
     mesh.layers.enable(LAYER_REFLECT);
     mesh.renderOrder = 5 + group.children.length; // near to far, after the plants that hide it
     group.add(mesh);
@@ -324,9 +431,13 @@ export async function buildTerrain(def: LocationDef, height: (x: number, z: numb
   if (backdrop) {
     const far = surface(new THREE.MeshStandardMaterial({ roughness: 1 }), {
       key: 'far', shore: false, fragmentPars: FAR_PARS, fragment: FAR_FRAG,
-      uniforms: { uSatellite: { value: backdrop.color }, uDemNormal: { value: backdrop.normal }, uSatExtent: { value: backdrop.meta.extent } },
+      uniforms: { uSatellite: { value: backdrop.color }, uDemNormal: { value: backdrop.normal }, uSatExtent: { value: backdrop.meta.extent }, uSatReflectance: { value: backdrop.meta.reflectance ? 1 : 0 } },
     });
     add(rings(535, backdrop.meta.extent * 0.49, low ? 400 : 900, height, true), far, false).receiveShadow = false;
   }
-  return { group, update: (p: THREE.Vector3) => ground.update(p.x, p.z) };
+  return {
+    group, update: (p: THREE.Vector3) => ground.update(p.x, p.z),
+    /** Leave these discs out of the ground. */
+    cut(list: { x: number; z: number; r: number }[]) { holes.forEach((h, i) => { const o = list[i]; if (o) h.set(o.x, o.z, o.r, 0); else h.set(0, 0, 0, 0); }); },
+  };
 }
