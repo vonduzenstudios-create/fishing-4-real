@@ -43,6 +43,7 @@ it.each([
   ['lure-spinner-7', 'florida-keys', 300], ['float-worm', 'florida-keys', 300],
   ['lure-spinner-7', 'amazon', 8], ['float-worm', 'amazon', 8],
   ['lure-spinner-7', 'lofoten', 315],
+  ['lure-spinner-7', 'milford-sound', 340], ['float-worm', 'milford-sound', 340],
 ])('a beginner catches something soon with %s in %s', (terminal, place, towards) => {
   const runs = [1, 2, 3].map((seed) => novice(seed, terminal, place, towards));
   const firsts = runs.map((r) => r.first || 9999).sort((a, b) => a - b);

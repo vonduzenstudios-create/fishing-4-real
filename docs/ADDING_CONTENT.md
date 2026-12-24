@@ -32,6 +32,8 @@
    - For a warm coast: `tools/build_keys.mjs` grows the mangroves and coconut palms and paints seagrass and pale coral sand.
      Ground under water is drawn at half its brightness, because it is wet, so give a white seabed a `tint` near 1.
      `florida-keys/shape.ts` shows how to lay out low islands on the open sea without a `backdrop`.
+   - For a wet southern forest: `tools/make_fiordland_plants.mjs` grows tree ferns, beeches, rimu, rata and flax. `tools/plant_kit.mjs` holds the
+     parts for scripts like it: tubes, blades, leaf pictures and bark. `milford-sound/build.ts` has waterfalls and cloud that hang on real slopes.
 4. **Look at it.** Take pictures at dawn, noon, dusk and in rain, along the water, down into it, and back at the shore:
    `node tools/shot.mjs shots/dawn.jpg --at <id> --js "g.env.hour = 6.3; look(338, -3)"`
    Compare with photographs of the real place.

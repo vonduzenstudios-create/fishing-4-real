@@ -89,3 +89,8 @@
 - `models/gamada-rock-b.glb`: https://polyhaven.com/a/namaqualand_boulder_04
 - `models/gamada-rock-c.glb`: https://polyhaven.com/a/namaqualand_boulder_02
 - `models/momiji-*.glb`, `katsura-gold.glb`, `autumn-bush.glb`, `sasa.glb`, `susuki.glb`, `leaf-litter.glb`: grown for this game by `tools/build_japan_plants.mjs`, with bark from https://polyhaven.com/a/trident_maple_bark (CC0)
+- `models/driftwood-a.glb`: https://polyhaven.com/a/dead_tree_trunk_02
+- `models/driftwood-b.glb`: https://polyhaven.com/a/dead_tree_trunk
+- `models/driftwood-root.glb`: https://polyhaven.com/a/root_cluster_01
+- `models/tree-fern-*.glb`, `silver-beech-*.glb`, `southern-rata.glb`, `rimu.glb`, `harakeke.glb`, `toetoe.glb`: drawn for this game by `tools/make_fiordland_plants.mjs`, with bark from https://polyhaven.com/a/moss_wood, https://polyhaven.com/a/palm_tree_bark and https://polyhaven.com/a/bark_brown_02 (CC0)
+- `locations/milford-sound/*` and `src/content/locations/milford-sound/land.ts`: made by `tools/build_fiordland.py` from modified Copernicus Sentinel-2 data (2021 and 2023), and from the Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved
