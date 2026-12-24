@@ -1,0 +1,64 @@
+# Architecture
+
+## Who owns what
+
+| Folder | Holds | May import |
+| --- | --- | --- |
+| `src/content/locations/<id>/` | One place: ground, river, plants, fish list, weather odds | `content/types`, `core/math`, and `render/surface` for own meshes |
+| `src/content/species/*.ts` | Fish, one file per family or region | `content/types` |
+| `src/content/tackle/*.ts` | Rods, reels, lines, lures, float rigs | `content/types` |
+| `src/content/weather/*.ts` | Weather states, one file per climate | `content/types` |
+| `src/sim/` | Rules: tether physics, fish behaviour, appeal, session | `content`, `core` |
+| `src/progression/` | Experience, money, saves | `content`, `core`, `sim/types` |
+| `src/render/` | Sky, water, terrain, plants, fish, tackle, post | `core`, `content/types` |
+| `src/input/`, `src/audio/`, `src/ui/` | Controls, sound, menus | anything |
+| `src/game.ts` | Puts the parts together and runs the frame | everything |
+
+`src/content/types.ts` is the contract between content and engine. Adding an optional field is safe. Changing or removing a
+field touches every location, so do that alone in its own pull request.
+
+Parts talk through `core/events.ts`. The simulation emits (`strike`, `hooked`, `landed`, ...). Sound, haptics, UI and
+progression listen. A new feature that reacts to fishing should listen too, and not be called from `session.ts`.
+
+## What can be built at the same time
+
+These do not touch the same files:
+
+- Any number of **locations**, each in its own folder with its own `public/assets/locations/<id>/`
+- **Species** files, as long as each thread uses its own file name
+- **Tackle** and **weather** files
+- **Progression and shop** (`src/progression`, `src/ui`)
+- **Fish behaviour and fight** (`src/sim/fish.ts`, `src/sim/appeal.ts`)
+- **Sound** (`src/audio`)
+
+These are shared, so give each to one thread at a time: `src/render/water.ts`, `src/render/surface.ts`, `src/render/sky.ts`,
+`src/render/terrain.ts`, `src/game.ts`, `src/sim/session.ts`, `src/content/types.ts`.
+
+## World
+
+Metres. +x is east, -z is north, the water surface is y = 0. The player starts near the origin.
+
+- 0 to about 250 m: the location's own `height(x, z)`, with painted ground layers, plants and stones
+- beyond that: real elevation and satellite colour (`tools/build_backdrop.py`), out to 12 km
+
+## A frame
+
+1. `Environment` moves the clock and the weather. `Sky` renders one tile of the next sky cube map.
+2. Controls fill in an `AnglerInput`. `Session.update` runs the rules. The physics takes fixed steps of 1/240 s.
+3. `Water.prepare` renders what is **under** the surface (layer 3), once per eye and slightly wider than the view, and what is
+   **mirrored** in it (layer 4), once from between the eyes. The water shader finds mirrored points by depth, so each eye sees
+   reflections at the right distance.
+4. Main render. On the desktop it goes through bloom and the film curve. In a headset the same curve runs in each material.
+
+WebXR owns layers 1 and 2. An object that should show under water or in reflections must enable `LAYER_REFRACT` or
+`LAYER_REFLECT`.
+
+## Light
+
+Units are physical in proportion: the sun is about 20 before the atmosphere, the sky follows from it, and `sky.exposure` is
+the camera. Do not add ambient lights to fix a dark scene: fix the albedo or the exposure.
+
+## Quality levels
+
+`core/quality.ts`: `low` for standalone headsets and phones, `medium`, `high`. Force one with `?quality=low`.
+Budgets for one frame: high 6 M triangles, low 600 k. Each location should stay below 25 MB of downloads.

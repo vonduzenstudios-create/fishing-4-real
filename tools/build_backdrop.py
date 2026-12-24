@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Build the real-world backdrop (elevation + satellite colour) of a location.
+
+Usage:
+  python3 tools/build_backdrop.py bow-river 51.2570 -115.9230 --month 2023-08
+
+Writes public/assets/locations/<id>/
+  height.bin     Uint16 little endian, size x size, row 0 = north, metres = v * scale + offset
+  satellite.webp true-colour Sentinel-2 imagery on the same square
+  backdrop.json  extent, scale, water elevation, provenance
+
+Sources (AWS open data, no key needed):
+  Elevation  Mapzen/Tilezen terrain tiles, https://registry.opendata.aws/terrain-tiles/
+  Imagery    Copernicus Sentinel-2 L2A COGs, https://registry.opendata.aws/sentinel-2-l2a-cogs/
+"""
+import argparse, io, json, math, re, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import mgrs, numpy as np, rasterio
+from PIL import Image
+from pyproj import Transformer
+from rasterio.enums import Resampling
+from rasterio.transform import from_origin
+from rasterio.vrt import WarpedVRT
+from scipy.ndimage import map_coordinates
+
+S2 = "https://sentinel-cogs.s3.us-west-2.amazonaws.com"
+DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
+
+
+def get(url):
+    with urllib.request.urlopen(url, timeout=60) as r:
+        return r.read()
+
+
+def grid(lat, lon, extent, n):
+    """lat/lon of every pixel centre on a local tangent square (metres)."""
+    crs = f"+proj=aeqd +lat_0={lat} +lon_0={lon} +datum=WGS84 +units=m"
+    c = (np.arange(n) + 0.5) / n * extent - extent / 2
+    x, y = np.meshgrid(c, -c)
+    lo, la = Transformer.from_crs(crs, 4326, always_xy=True).transform(x, y)
+    return crs, la, lo
+
+
+def elevation(lat, lon, extent, n):
+    z = 12 if extent > 8000 else 14
+    _, la, lo = grid(lat, lon, extent, n)
+    k = 2**z * 256
+    px = (lo + 180) / 360 * k
+    r = np.radians(la)
+    py = (1 - np.log(np.tan(r) + 1 / np.cos(r)) / math.pi) / 2 * k
+    x0, x1 = int(px.min() // 256), int((px.max() + 1) // 256)
+    y0, y1 = int(py.min() // 256), int((py.max() + 1) // 256)
+    mosaic = np.zeros(((y1 - y0 + 1) * 256, (x1 - x0 + 1) * 256), np.float32)
+
+    def tile(t):
+        x, y = t
+        a = np.asarray(Image.open(io.BytesIO(get(f"{DEM}/{z}/{x}/{y}.png"))).convert("RGB"), np.float32)
+        h = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
+        mosaic[(y - y0) * 256:(y - y0 + 1) * 256, (x - x0) * 256:(x - x0 + 1) * 256] = h
+
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(tile, [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]))
+    return map_coordinates(mosaic, [py - y0 * 256 - 0.5, px - x0 * 256 - 0.5], order=1, mode="nearest")
+
+
+def scenes(tile, month):
+    y, m = month.split("-")
+    p = f"sentinel-s2-l2a-cogs/{int(tile[:-3])}/{tile[-3]}/{tile[-2:]}/{y}/{int(m)}/"
+    xml = get(f"{S2}/?list-type=2&prefix={p}&delimiter=/").decode()
+    out = []
+    for s in re.findall(r"<Prefix>([^<]+_L2A)/</Prefix>", xml):
+        try:
+            j = json.loads(get(f"{S2}/{s}/{s.rsplit('/', 1)[1]}.json"))["properties"]
+            nodata = j.get("s2:nodata_pixel_percentage", j.get("sentinel:data_coverage") and 100 - j["sentinel:data_coverage"]) or 0
+            out.append((j["eo:cloud_cover"] + nodata, s))
+        except Exception:
+            pass
+    return [s for _, s in sorted(out)]
+
+
+def imagery(lat, lon, extent, n, month):
+    crs, la, lo = grid(lat, lon, extent, n)
+    conv = mgrs.MGRS()
+    pts = [(la[i, j], lo[i, j]) for i in (n // 2, 0, -1) for j in (n // 2, 0, -1)]
+    tiles = list(dict.fromkeys(conv.toMGRS(a, b, MGRSPrecision=0) for a, b in pts))
+    out = np.zeros((n, n, 3), np.uint8)
+    used = []
+    t = from_origin(-extent / 2, extent / 2, extent / n, extent / n)
+    for tile in tiles:
+        for s in scenes(tile, month)[:3]:
+            hole = out.max(axis=2) == 0
+            if hole.mean() < 0.001:
+                return out, used
+            with rasterio.open(f"{S2}/{s}/TCI.tif") as src, WarpedVRT(
+                src, crs=crs, transform=t, width=n, height=n, resampling=Resampling.cubic
+            ) as v:
+                a = np.moveaxis(v.read(), 0, -1)
+            out[hole] = a[hole]
+            used.append(s.rsplit("/", 1)[1])
+    return out, used
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("id"); p.add_argument("lat", type=float); p.add_argument("lon", type=float)
+    p.add_argument("--month", default="2023-08", help="YYYY-MM of the imagery")
+    p.add_argument("--extent", type=float, default=24000, help="side of the square, metres")
+    p.add_argument("--height-size", type=int, default=768)
+    p.add_argument("--image-size", type=int, default=2048)
+    a = p.parse_args()
+    out = Path(__file__).parent.parent / "public/assets/locations" / a.id
+    out.mkdir(parents=True, exist_ok=True)
+
+    h = elevation(a.lat, a.lon, a.extent, a.height_size)
+    near = elevation(a.lat, a.lon, 200, 32)
+    lo, hi = float(h.min()), float(h.max())
+    scale = max(hi - lo, 1) / 65535
+    ((h - lo) / scale).round().astype("<u2").tofile(out / "height.bin")
+    img, used = imagery(a.lat, a.lon, a.extent, a.image_size, a.month)
+    Image.fromarray(img).save(out / "satellite.webp", quality=82, method=6)
+    meta = dict(lat=a.lat, lon=a.lon, extent=a.extent, heightSize=a.height_size, scale=scale, offset=lo,
+                waterElevation=float(np.percentile(near, 10)), scenes=used,
+                credit=f"Contains modified Copernicus Sentinel data {a.month[:4]}. Elevation: Tilezen terrain tiles.")
+    (out / "backdrop.json").write_text(json.dumps(meta, indent=2) + "\n")
+    print(json.dumps(meta, indent=2))
+
+
+if __name__ == "__main__":
+    main()

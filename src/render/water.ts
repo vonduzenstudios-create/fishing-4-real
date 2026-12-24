@@ -1,0 +1,390 @@
+import * as THREE from 'three';
+import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, G, LAYER_REFLECT, LAYER_REFRACT } from './globals';
+import { Waves, type WaveParams } from './waves';
+import { RIPPLE_AREA, Ripples } from './ripples';
+import type { Field } from './field';
+import type { Quality } from '../core/quality';
+
+export interface WaterParams extends WaveParams {
+  /** Absorption per metre for red, green, blue. Clear mountain water is about [0.35, 0.05, 0.04]. */
+  absorption: [number, number, number];
+  /** Scattering per metre. This gives water its own colour: glacial flour is blue-green, silt is brown. */
+  scattering: [number, number, number];
+  /** White water where the flow is fast and shallow, 0..1. */
+  foam: number;
+}
+
+/** The refraction view is a little wider than the screen, because bent rays reach past its edge. */
+const OVERSCAN = 1.22;
+
+const VERT = /* glsl */ `
+varying vec3 vP;
+uniform sampler2D uWaveA, uField;
+uniform float uFieldSize, uDisplace;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  float d = distance(w.xz, cameraPosition.xz);
+  float ground = textureLod(uField, w.xz / uFieldSize + 0.5, 0.0).b;
+  float amp = uDisplace * smoothstep(0.1, 1.5, -ground) * (1.0 - smoothstep(60.0, 160.0, d));
+  w.y += textureLod(uWaveA, w.xz / 37.0, 0.0).r * amp;
+  vP = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+const FRAG = /* glsl */ `
+precision highp float;
+${ATMOSPHERE_GLSL}
+varying vec3 vP;
+uniform sampler2D uWaveA, uWaveB, uField, uRipple, uRefr, uRefrDepth, uPlanar, uPlanarDepth, uNoise2;
+uniform mat4 uVP, uInvVP, uPlanarVP, uPlanarInv;
+uniform vec4 uEye;            // this eye's rectangle in the refraction buffer: offset, scale
+uniform vec4 uViewportPx;     // this eye's rectangle on screen, pixels
+uniform vec2 uRippleCenter;
+uniform float uFieldSize, uTime, uFoam, uRain;
+uniform vec3 uAbs, uScat, uAmbient;
+uniform vec4 uWind;
+
+float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec3 worldAt(vec2 uv, float depth) { vec4 p = uInvVP * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+vec2 eyeUv(vec2 uv) { return uEye.xy + clamp(uv, 0.002, 0.998) * uEye.zw; }
+vec3 sceneAt(vec2 uv) { return worldAt(uv, textureLod(uRefrDepth, eyeUv(uv), 0.0).r); }
+
+vec4 waves(vec2 p, vec2 flow, float ga, float gb, vec2 off) {
+  vec4 a = texture2D(uWaveA, (p - flow) / 37.0 + off), b = texture2D(uWaveB, (p - flow * 1.0) / 4.3 + off * 3.7);
+  // A second, rotated copy at another scale hides the repetition of the tile.
+  vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * (p - flow);
+  vec4 a2 = texture2D(uWaveA, q / 83.0 + 0.31 + off);
+  vec2 sa2 = vec2(0.8 * a2.y + 0.6 * a2.z, -0.6 * a2.y + 0.8 * a2.z);
+  vec2 s = (a.yz * 0.75 + sa2 * 0.65) * ga + b.yz * gb;
+  float v = max(a.w - dot(a.yz, a.yz), 0.0) * 0.56 * ga * ga + max(a2.w - dot(a2.yz, a2.yz), 0.0) * 0.42 * ga * ga
+          + max(b.w - dot(b.yz, b.yz), 0.0) * gb * gb;
+  return vec4(s, v, a.x * ga);
+}
+vec2 rain(vec2 p) {
+  vec2 s = vec2(0.0);
+  for (int k = 0; k < 3; k++) {
+    vec2 g = p * 5.0 + float(k) * 7.31, c = floor(g);
+    float r = h12(c + float(k) * 19.0), t = fract(uTime * 1.3 + r * 13.0);
+    vec2 o = g - c - 0.25 - 0.5 * vec2(h12(c + 3.7 + floor(uTime * 1.3 + r * 13.0)), h12(c + 9.1));
+    float d = length(o), w = sin((d - t * 0.45) * 60.0) * exp(-abs(d - t * 0.45) * 26.0) * (1.0 - t);
+    s += o / max(d, 1e-3) * w * step(r, uRain) * 0.5;
+  }
+  return s;
+}
+
+void main() {
+  vec3 V = cameraPosition - vP;
+  float dist = length(V);
+  V /= dist;
+  vec4 f = textureLod(uField, vP.xz / uFieldSize + 0.5, 0.0);
+  float inField = step(max(abs(vP.x), abs(vP.z)), uFieldSize * 0.5);
+  float depth = mix(3.0, max(vP.y - f.b, 0.0), inField);
+  vec2 flow = f.rg * inField;
+  float speed = length(flow);
+  float froude = speed / sqrt(9.81 * max(depth, 0.06));
+  float riffle = smoothstep(0.18, 0.75, froude);
+
+  // Waves ride on the current. Two phases are blended, so that the pattern never stretches.
+  float ga = smoothstep(0.02, 0.9, depth) * (1.0 + riffle * 1.6 + speed * 0.5);
+  float gb = smoothstep(0.0, 0.25, depth) * (1.0 + riffle * 1.5 + speed * 0.3);
+  // Slicks and wind lanes: patches of calmer and rougher water.
+  float lanes = texture2D(uNoise2, (vP.xz - flow * uTime * 0.6) / 61.0).r * 0.6 + texture2D(uNoise2, (vP.xz - flow * uTime * 0.8) / 17.0).g * 0.4;
+  float calm = mix(0.35, 1.35, smoothstep(0.3, 0.7, lanes));
+  ga *= calm; gb *= calm;
+  const float TT = 6.0;
+  float p0 = fract(uTime / TT), p1 = fract(uTime / TT + 0.5);
+  vec4 w0 = waves(vP.xz, flow * (p0 - 0.5) * TT, ga, gb, vec2(0.0));
+  vec4 w1 = waves(vP.xz, flow * (p1 - 0.5) * TT, ga, gb, vec2(0.37, 0.71));
+  float mixw = abs(p0 * 2.0 - 1.0);
+  float norm = 1.0 / sqrt(mixw * mixw + (1.0 - mixw) * (1.0 - mixw));
+  vec2 slope = mix(w0.xy, w1.xy, mixw) * mix(1.0, norm, step(0.02, speed));
+  float var = mix(w0.z, w1.z, mixw);
+
+  vec2 ruv = (vP.xz - uRippleCenter) / ${RIPPLE_AREA.toFixed(1)} + 0.5;
+  if (all(greaterThan(ruv, vec2(0.0))) && all(lessThan(ruv, vec2(1.0)))) {
+    float tx = ${RIPPLE_AREA.toFixed(1)} / float(textureSize(uRipple, 0).x);
+    slope += clamp(textureLod(uRipple, ruv, 0.0).zw / (2.0 * tx), -0.9, 0.9);
+  }
+  if (uRain > 0.0) { slope += rain(vP.xz) * (1.0 - smoothstep(10.0, 30.0, dist)); var += uRain * 0.004; }
+
+  // Meniscus where the surface climbs the shore.
+  vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
+  float nv = dot(N, V);
+  if (nv < 0.03) { N = normalize(N + V * (0.03 - nv) * 1.02); nv = 0.03; }
+  float sig = sqrt(max(var, 1e-6));
+  float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0 * exp(-2.69 * sig)) / (1.0 + 22.7 * pow(sig, 1.5));
+
+  // ---- Reflection. The mirrored scene is re-projected with its own depth, so both eyes see it at the right distance.
+  vec3 R = reflect(-V, N);
+  R.y = abs(R.y) + 0.002; R = normalize(R);
+  float lod = clamp(log2(1.0 + sig * 90.0), 0.0, 5.0);
+  vec3 sky = skyLod(normalize(R + vec3(0.0, sig * 0.6, 0.0)), clamp(log2(1.0 + sig * 60.0), 0.0, 6.0)).rgb;
+  float reach = 60.0;
+  vec4 pc = uPlanarVP * vec4(vP + R * reach, 1.0);
+  vec2 puv = pc.xy / pc.w * 0.5 + 0.5;
+  float pd = textureLod(uPlanarDepth, clamp(puv, 0.001, 0.999), 0.0).r;
+  if (pd < 0.99999) {
+    vec4 q = uPlanarInv * vec4(vec3(puv, pd) * 2.0 - 1.0, 1.0);
+    reach = clamp(length(q.xyz / q.w - vP), 1.0, 9000.0);
+    pc = uPlanarVP * vec4(vP + R * reach, 1.0);
+    puv = pc.xy / pc.w * 0.5 + 0.5;
+  }
+  vec2 pe = smoothstep(vec2(0.0), vec2(0.04), puv) * smoothstep(vec2(0.0), vec2(0.04), 1.0 - puv);
+  vec4 planar = textureLod(uPlanar, puv, lod) * step(0.0, pc.w);
+  float cov = clamp(planar.a, 0.0, 1.0) * pe.x * pe.y;
+  vec3 refl = sky * (1.0 - cov) + planar.rgb * pe.x * pe.y;
+
+  // Sun glitter, hidden where the mirrored view shows trees in front of the sun.
+  vec3 H = normalize(uSunDir + V);
+  float a2 = max(2.0 * var, 0.00012) , nh = max(dot(N, H), 1e-3);
+  float c2 = nh * nh, D = exp(-(1.0 - c2) / (c2 * a2)) / (3.14159 * a2 * c2 * c2);
+  float vh = max(dot(V, H), 0.0);
+  vec4 sp = uPlanarVP * vec4(vP + uSunDir * 200.0, 1.0);
+  vec2 su = sp.xy / sp.w * 0.5 + 0.5;
+  float sunCov = (sp.w > 0.0 && all(greaterThan(su, vec2(0.0))) && all(lessThan(su, vec2(1.0)))) ? textureLod(uPlanar, su, 2.0).a : 0.0;
+  float sunVis = 1.0 - clamp(sunCov, 0.0, 1.0);
+  float spec = D * (0.02 + 0.98 * pow(1.0 - vh, 5.0)) / (4.0 * max(nv, 0.12));
+  refl += uSunColor * min(spec, 900.0) * sunVis * step(0.0, uSunDir.y) / max(F, 0.02);
+
+  // ---- Refraction: follow the bent ray to the bed, then find that point on screen.
+  vec3 T = refract(-V, N, 0.7502);
+  vec2 suv = ((gl_FragCoord.xy - uViewportPx.xy) / uViewportPx.zw - 0.5) / ${OVERSCAN.toFixed(3)} + 0.5;
+  float down = max(-T.y, 0.05);
+  float d = depth;
+  vec2 uvR = suv; vec3 S = vP;
+  bool ok = false;
+  for (int i = 0; i < 3; i++) {
+    vec4 q = uVP * vec4(vP + T * (d / down), 1.0);
+    vec2 u = q.xy / q.w * 0.5 + 0.5;
+    vec3 s = sceneAt(u);
+    if (s.y < vP.y + 0.03) { uvR = u; S = s; ok = true; d = clamp(vP.y - s.y, 0.0, 60.0); }
+  }
+  if (!ok) { S = sceneAt(suv); }
+  float path = ok ? max(length(S - vP), 0.0) : min(length(S - vP), depth * 1.5 + 0.3);
+  vec3 bed = textureLod(uRefr, eyeUv(uvR), 0.0).rgb;
+
+  vec3 sT = uAbs + uScat;
+  vec3 tr = exp(-sT * path);
+  float muS = max(sqrt(1.0 - (1.0 - uSunDir.y * uSunDir.y) * 0.5625), 0.3);
+  vec3 E = uSunColor * max(uSunDir.y, 0.0) * 0.95 * mix(1.0, sunVis, 0.35) + uAmbient * 3.0;
+  vec3 inS = uScat / max(sT + sT / muS * down, vec3(1e-4)) * (1.0 - exp(-(sT + sT * down / muS) * path)) * E * 0.085;
+  // Light that has scattered more than once, which gives milky water its glow.
+  inS *= 1.0 + 1.6 * uScat / max(sT, vec3(1e-4));
+  vec3 body = bed * tr + inS;
+
+  // ---- Foam: streaks drawn out along the current.
+  float foam = 0.0;
+  if (uFoam > 0.0 && dist < 260.0) {
+    vec2 q0 = (vP.xz - flow * (p0 - 0.5) * TT), q1 = (vP.xz - flow * (p1 - 0.5) * TT);
+    float n0 = texture2D(uNoise2, q0 / 2.3).b, n1 = texture2D(uNoise2, q1 / 2.3 + 0.4).b;
+    float m0 = texture2D(uNoise2, q0 / 0.61).a, m1 = texture2D(uNoise2, q1 / 0.61 + 0.7).a;
+    float n = mix(n0 * 0.6 + m0 * 0.4, n1 * 0.6 + m1 * 0.4, mixw);
+    float want = uFoam * smoothstep(0.35, 1.1, froude) * smoothstep(0.0, 0.05, depth);
+    want += uFoam * 0.18 * smoothstep(0.35, 0.8, lanes) * smoothstep(0.15, 0.5, speed);
+    foam = smoothstep(1.0 - want * 0.62, 1.12 - want * 0.35, n);
+  }
+
+  float edge = smoothstep(0.0, 0.025, depth);
+  vec3 col = mix(body, refl, F * edge);
+  vec3 foamCol = (uSunColor * max(uSunDir.y, 0.0) + uAmbient * 3.14) * 0.24;
+  col = mix(col, foamCol, foam * 0.85);
+  col = aerial(col, vP, cameraPosition);
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/** One rendered eye, or the desktop view. */
+interface View { camera: THREE.PerspectiveCamera; rect: THREE.Vector4 }
+
+function frozenCamera() {
+  const c = new THREE.PerspectiveCamera();
+  c.matrixAutoUpdate = false;
+  c.matrixWorldAutoUpdate = false;
+  return c;
+}
+
+export class Water {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  readonly waves: Waves;
+  readonly ripples: Ripples;
+  rain = 0;
+  private refr: THREE.WebGLRenderTarget;
+  private planar: THREE.WebGLRenderTarget;
+  private planarCam = frozenCamera();
+  private views: View[] = [0, 1].map(() => ({ camera: frozenCamera(), rect: new THREE.Vector4(0, 0, 1, 1) }));
+  private size = new THREE.Vector2();
+
+  constructor(private renderer: THREE.WebGLRenderer, private q: Quality, noise: THREE.Texture) {
+    this.waves = new Waves(renderer, q);
+    this.ripples = new Ripples(renderer, q.rippleSize);
+    const opts = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: true } as const;
+    this.refr = new THREE.WebGLRenderTarget(16, 16, { ...opts, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType) });
+    this.planar = new THREE.WebGLRenderTarget(16, 16, {
+      ...opts, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType),
+    });
+    const material = new THREE.ShaderMaterial({
+      vertexShader: VERT, fragmentShader: FRAG,
+      uniforms: {
+        ...ATMOSPHERE_UNIFORMS, uTime: G.uTime, uAmbient: G.uAmbient, uWind: G.uWind,
+        uWaveA: { value: this.waves.large.target.texture }, uWaveB: { value: this.waves.small.target.texture },
+        uField: { value: null }, uFieldSize: { value: 1 }, uNoise2: { value: noise },
+        uRipple: { value: null }, uRippleCenter: { value: this.ripples.center },
+        uRefr: { value: this.refr.texture }, uRefrDepth: { value: this.refr.depthTexture },
+        uPlanar: { value: this.planar.texture }, uPlanarDepth: { value: this.planar.depthTexture },
+        uVP: { value: new THREE.Matrix4() }, uInvVP: { value: new THREE.Matrix4() },
+        uPlanarVP: { value: new THREE.Matrix4() }, uPlanarInv: { value: new THREE.Matrix4() },
+        uEye: { value: new THREE.Vector4(0, 0, 1, 1) }, uViewportPx: { value: new THREE.Vector4() },
+        uAbs: { value: new THREE.Vector3() }, uScat: { value: new THREE.Vector3() }, uFoam: { value: 0 }, uRain: { value: 0 },
+        uDisplace: { value: 1 },
+      },
+    });
+    this.mesh = new THREE.Mesh(polarGrid(q.name === 'low' ? 96 : 200, q.name === 'low' ? 70 : 150, 9000), material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 900;
+    this.mesh.onBeforeRender = (_r, _s, camera) => this.bind(camera as THREE.PerspectiveCamera);
+  }
+
+  private params!: WaterParams;
+  configure(p: WaterParams, field: Field) {
+    this.params = p;
+    const u = this.mesh.material.uniforms;
+    u.uAbs.value.fromArray(p.absorption); u.uScat.value.fromArray(p.scattering); u.uFoam.value = p.foam;
+    u.uField.value = field.texture; u.uFieldSize.value = field.extent;
+    G.uWaterSigma.value.fromArray(p.absorption).add(new THREE.Vector3().fromArray(p.scattering));
+  }
+
+  update(dt: number, focus: THREE.Vector3, viewer: THREE.Vector3) {
+    this.waves.update(this.params);
+    this.ripples.update(dt, focus.x, focus.z);
+    const u = this.mesh.material.uniforms;
+    u.uRipple.value = this.ripples.texture;
+    u.uRain.value = this.rain;
+    this.mesh.position.set(viewer.x, 0, viewer.z);
+  }
+
+  /** The buffers that the surface needs. Call this once per frame, before the main render. */
+  prepare(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    const r = this.renderer, xr = r.xr.isPresenting;
+    const full = r.getDrawingBufferSize(this.size);
+    let eyes: THREE.PerspectiveCamera[] = [camera];
+    if (xr) {
+      r.xr.updateCamera(camera);
+      eyes = r.xr.getCamera().cameras as unknown as THREE.PerspectiveCamera[];
+      let w = 1, h = 1;
+      for (const e of eyes) { const v = (e as unknown as { viewport: THREE.Vector4 }).viewport; w = Math.max(w, v.x + v.z); h = Math.max(h, v.y + v.w); }
+      full.set(w, h);
+    }
+    const oldTarget = r.getRenderTarget(), oldXr = r.xr.enabled, oldShadow = r.shadowMap.needsUpdate;
+    const oldTone = r.toneMapping;
+    r.xr.enabled = false; r.shadowMap.needsUpdate = false; r.toneMapping = THREE.NoToneMapping;
+    this.mesh.visible = false;
+
+    const rw = Math.max(16, Math.round(full.x * this.q.refractionScale)), rh = Math.max(16, Math.round(full.y * this.q.refractionScale));
+    if (this.refr.width !== rw || this.refr.height !== rh) this.refr.setSize(rw, rh);
+    r.setRenderTarget(this.refr);
+    this.refr.viewport.set(0, 0, rw, rh); this.refr.scissorTest = false;
+    r.setRenderTarget(this.refr);
+    const oldAuto = r.autoClear, oldColor = r.getClearColor(new THREE.Color()), oldAlpha = r.getClearAlpha();
+    r.setClearColor(0, 0); r.clear(); r.autoClear = false;
+    eyes.forEach((eye, i) => {
+      const v = this.views[i];
+      const vp = (eye as unknown as { viewport?: THREE.Vector4 }).viewport;
+      if (xr && vp) v.rect.set(vp.x / full.x, vp.y / full.y, vp.z / full.x, vp.w / full.y); else v.rect.set(0, 0, 1, 1);
+      this.follow(v.camera, eye);
+      v.camera.projectionMatrix.premultiply(new THREE.Matrix4().makeScale(1 / OVERSCAN, 1 / OVERSCAN, 1));
+      v.camera.projectionMatrixInverse.copy(v.camera.projectionMatrix).invert();
+      v.camera.layers.set(LAYER_REFRACT);
+      this.refr.viewport.set(v.rect.x * rw, v.rect.y * rh, v.rect.z * rw, v.rect.w * rh);
+      r.setRenderTarget(this.refr);
+      r.render(scene, v.camera);
+    });
+
+    this.renderPlanar(scene, camera, eyes, xr);
+    r.autoClear = oldAuto; r.setClearColor(oldColor, oldAlpha);
+    this.mesh.visible = true;
+    r.setRenderTarget(oldTarget); r.xr.enabled = oldXr; r.shadowMap.needsUpdate = oldShadow; r.toneMapping = oldTone;
+  }
+
+  private follow(c: THREE.PerspectiveCamera, eye: THREE.PerspectiveCamera) {
+    c.matrixWorld.copy(eye.matrixWorld);
+    c.matrixWorldInverse.copy(eye.matrixWorldInverse);
+    c.projectionMatrix.copy(eye.projectionMatrix);
+    c.projectionMatrixInverse.copy(eye.projectionMatrixInverse);
+  }
+
+  private renderPlanar(scene: THREE.Scene, camera: THREE.PerspectiveCamera, eyes: THREE.PerspectiveCamera[], xr: boolean) {
+    const r = this.renderer, c = this.planarCam;
+    // Head position and direction, with a field of view that covers both eyes plus some room for waves.
+    const pos = new THREE.Vector3(), tmp = new THREE.Vector3();
+    eyes.forEach((e) => pos.add(tmp.setFromMatrixPosition(e.matrixWorld)));
+    pos.multiplyScalar(1 / eyes.length);
+    const quat = camera.getWorldQuaternion(new THREE.Quaternion());
+    const tanV = xr ? 1.45 : Math.tan((camera.fov * Math.PI) / 360) * 1.12, tanH = xr ? 1.7 : (tanV * camera.aspect);
+    const h = Math.round(Math.min(this.size.y, 1500) * this.q.reflectionScale), w = Math.round((h * tanH) / tanV);
+    if (this.planar.width !== w || this.planar.height !== h) this.planar.setSize(w, h);
+    const world = new THREE.Matrix4().compose(pos, quat, new THREE.Vector3(1, 1, 1));
+    // Mirror in the water plane, and flip x again to keep triangles facing the right way.
+    const mirror = new THREE.Matrix4().makeScale(1, -1, 1), flip = new THREE.Matrix4().makeScale(1, -1, 1);
+    c.matrixWorld.copy(mirror).multiply(world).multiply(flip);
+    c.matrixWorldInverse.copy(c.matrixWorld).invert();
+    const near = 0.2, far = 20000;
+    c.projectionMatrix.makePerspective(-near * tanH, near * tanH, near * tanV, -near * tanV, near, far);
+    // Oblique near plane at the surface (Lengyel), so that nothing under water is mirrored.
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.02).applyMatrix4(c.matrixWorldInverse);
+    const cp = new THREE.Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+    const e = c.projectionMatrix.elements;
+    const qv = new THREE.Vector4((Math.sign(cp.x) + e[8]) / e[0], (Math.sign(cp.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+    cp.multiplyScalar(2 / cp.dot(qv));
+    e[2] = cp.x; e[6] = cp.y; e[10] = cp.z + 1; e[14] = cp.w;
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    c.layers.set(LAYER_REFLECT);
+    const u = this.mesh.material.uniforms;
+    u.uPlanarVP.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+    u.uPlanarInv.value.copy(u.uPlanarVP.value).invert();
+    r.setRenderTarget(this.planar);
+    r.clear();
+    r.render(scene, c);
+  }
+
+  private bind(camera: THREE.PerspectiveCamera) {
+    const u = this.mesh.material.uniforms, r = this.renderer;
+    const vp = (camera as unknown as { viewport?: THREE.Vector4 }).viewport;
+    const right = r.xr.isPresenting && !!vp && vp.x > 0;
+    const view = this.views[right ? 1 : 0];
+    u.uEye.value.copy(view.rect);
+    if (r.xr.isPresenting && vp) u.uViewportPx.value.copy(vp);
+    else {
+      const t = r.getRenderTarget();
+      if (t) u.uViewportPx.value.set(0, 0, t.width, t.height);
+      else { r.getDrawingBufferSize(this.size); u.uViewportPx.value.set(0, 0, this.size.x, this.size.y); }
+    }
+    u.uVP.value.multiplyMatrices(view.camera.projectionMatrix, view.camera.matrixWorldInverse);
+    u.uInvVP.value.copy(u.uVP.value).invert();
+    this.mesh.material.uniformsNeedUpdate = true;
+  }
+}
+
+/** Disc of rings whose spacing grows with distance, so near waves are detailed and the horizon is cheap. */
+function polarGrid(sectors: number, rings: number, radius: number) {
+  const pos: number[] = [0, 0, 0], idx: number[] = [];
+  for (let i = 1; i <= rings; i++) {
+    const t = i / rings, r = 14 * t + (radius - 14) * Math.pow(t, 6);
+    for (let s = 0; s < sectors; s++) {
+      const a = ((s + (i % 2) * 0.5) / sectors) * Math.PI * 2;
+      pos.push(Math.cos(a) * r, 0, Math.sin(a) * r);
+    }
+  }
+  const id = (i: number, s: number) => (i === 0 ? 0 : 1 + (i - 1) * sectors + (s % sectors));
+  for (let s = 0; s < sectors; s++) idx.push(0, id(1, s + 1), id(1, s));
+  for (let i = 1; i < rings; i++) for (let s = 0; s < sectors; s++) {
+    const a = id(i, s), b = id(i, s + 1), c = id(i + 1, s), d = id(i + 1, s + 1);
+    if (i % 2) idx.push(a, d, c, a, b, d); else idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}

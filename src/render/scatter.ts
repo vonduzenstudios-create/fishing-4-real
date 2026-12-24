@@ -1,0 +1,236 @@
+import * as THREE from 'three';
+import type { ScatterDef } from '../content/types';
+import type { Quality } from '../core/quality';
+import { rng } from '../core/math';
+import { loadModel } from './assets';
+import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, G, LAYER_REFLECT, LAYER_REFRACT } from './globals';
+import { surface } from './surface';
+
+const VIEWS = 8;
+const CELL = 256;
+
+interface Part { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }
+
+const CROWN_NORMAL = 'objectNormal = normalize(vec3(position.x, 0.45 * length(position.xz) + 0.15, position.z) + objectNormal * 0.35);';
+
+function parts(model: THREE.Group, def: ScatterDef): Part[] {
+  const out: Part[] = [];
+  model.updateMatrixWorld(true);
+  model.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    // Files are quantised to integers. Transforms need floats.
+    const geometry = m.geometry.clone();
+    for (const [name, at] of Object.entries(geometry.attributes)) {
+      const f = new Float32Array(at.count * at.itemSize);
+      for (let i = 0; i < at.count; i++) for (let c = 0; c < at.itemSize; c++) f[i * at.itemSize + c] = at.getComponent(i, c);
+      geometry.setAttribute(name, new THREE.BufferAttribute(f, at.itemSize));
+    }
+    geometry.applyMatrix4(m.matrixWorld);
+    const src = m.material as THREE.MeshStandardMaterial;
+    const material = src.clone();
+    const cut = src.alphaTest > 0 || src.transparent, leafy = cut || src.vertexColors;
+    if (cut) {
+      material.transparent = false; material.alphaTest = 0.4; material.side = THREE.DoubleSide; material.alphaToCoverage = true;
+      material.depthWrite = true;
+    }
+    material.envMapIntensity = def.kind === 'stone' ? 1 : 0.85;
+    if (leafy && def.kind === 'tree') material.color.setRGB(1.5, 1.45, 1.2);
+    if (material.map) material.map.anisotropy = 8;
+    surface(material, {
+      wind: def.kind === 'stone' ? undefined : def.kind === 'tree' ? { stiffness: 18, amount: 0.9 } : src.vertexColors ? { stiffness: 0.4, amount: 0.3 } : { stiffness: 1.4, amount: 0.3 },
+      translucency: leafy ? 0.6 : 0,
+      // Leaves are flat cards. Shading them like one round crown looks like a tree, shading each card does not.
+      normal: leafy ? (src.vertexColors ? 'objectNormal = normal;' : def.kind === 'tree' ? CROWN_NORMAL : 'objectNormal = normalize(objectNormal * 0.25 + vec3(0.0, 1.0, 0.0));') : undefined,
+      key: def.kind + (leafy ? 'L' : '') + (src.vertexColors ? 'G' : ''),
+    });
+    out.push({ geometry, material });
+  });
+  return out;
+}
+
+/** Pictures of a tree from eight sides (colour and normal), for drawing it at a distance. */
+class Impostor {
+  readonly color: THREE.WebGLRenderTarget;
+  readonly normal: THREE.WebGLRenderTarget;
+  readonly width: number;
+  readonly height: number;
+  constructor(renderer: THREE.WebGLRenderer, model: THREE.Group) {
+    const box = new THREE.Box3().setFromObject(model);
+    this.height = box.max.y;
+    this.width = 2 * Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z);
+    const opts = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 } as const;
+    this.color = new THREE.WebGLRenderTarget(CELL * VIEWS, CELL * 2, opts);
+    this.normal = new THREE.WebGLRenderTarget(CELL * VIEWS, CELL * 2, opts);
+    const scene = new THREE.Scene(), copy = model.clone(true);
+    scene.add(copy);
+    const cam = new THREE.OrthographicCamera(-this.width / 2, this.width / 2, this.height, 0, 0.1, this.width * 4);
+    const swap = (frag: string) => copy.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const src = (m.userData.src ??= m.material) as THREE.MeshStandardMaterial;
+      m.material = new THREE.ShaderMaterial({
+        uniforms: { map: { value: src.map }, tint: { value: src.alphaTest > 0 || src.transparent ? new THREE.Color(1.5, 1.45, 1.2) : src.color }, useMap: { value: src.map ? 1 : 0 }, leaf: { value: src.alphaTest > 0 || src.transparent ? 1 : 0 }, cut: { value: src.alphaTest > 0 || src.transparent ? 0.35 : 0 } },
+        vertexShader: 'uniform float leaf; varying vec2 vUv; varying vec3 vN; void main() { vUv = uv; vec3 p = (modelMatrix * vec4(position, 1.0)).xyz; vN = normalize(mat3(modelMatrix) * normal); if (leaf > 0.5) vN = normalize(vec3(p.x, 0.45 * length(p.xz) + 0.15, p.z) + vN * 0.35); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform float useMap, cut; varying vec2 vUv; varying vec3 vN;
+          void main() { vec4 c = mix(vec4(1.0), texture2D(map, vUv), useMap); if (c.a < cut) discard; vec3 col = c.rgb * tint; ${frag} }`,
+        side: THREE.DoubleSide, toneMapped: false,
+      });
+    });
+    const old = renderer.getRenderTarget(), oldC = renderer.getClearColor(new THREE.Color()), oldA = renderer.getClearAlpha(), auto = renderer.autoClear;
+    const shoot = (rt: THREE.WebGLRenderTarget) => {
+      renderer.setRenderTarget(rt); renderer.clear(); renderer.autoClear = false;
+      rt.scissorTest = true;
+      for (let i = 0; i < VIEWS; i++) {
+        const a = (i / VIEWS) * Math.PI * 2;
+        cam.position.set(Math.sin(a) * this.width * 2, 0, Math.cos(a) * this.width * 2);
+        cam.lookAt(0, 0, 0);
+        rt.viewport.set(i * CELL, 0, CELL, CELL * 2); rt.scissor.set(i * CELL, 0, CELL, CELL * 2);
+        renderer.setRenderTarget(rt);
+        renderer.render(scene, cam);
+      }
+      rt.scissorTest = false;
+    };
+    // The clear colour bleeds into the mip chain at the edges, so use the tone of dark foliage.
+    renderer.setClearColor(new THREE.Color(0.18, 0.21, 0.14), 0);
+    swap('gl_FragColor = vec4(sqrt(col), 1.0);'); shoot(this.color);
+    renderer.autoClear = auto;
+    renderer.setClearColor(new THREE.Color(0.5, 0.75, 0.5), 0);
+    swap('vec3 n = normalize(vN); if (n.y < -0.2) n = -n; gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);'); shoot(this.normal);
+    renderer.autoClear = auto; renderer.setRenderTarget(old); renderer.setClearColor(oldC, oldA);
+  }
+
+  mesh(items: THREE.Matrix4[], fadeStart: { value: number }) {
+    const plane = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+    const material = new THREE.ShaderMaterial({
+      uniforms: { ...ATMOSPHERE_UNIFORMS, uC: { value: this.color.texture }, uN: { value: this.normal.texture }, uSize: { value: new THREE.Vector2(this.width, this.height) }, uFrom: fadeStart, uAmbient: G.uAmbient, uFocus: { value: viewer } },
+      vertexShader: /* glsl */ `
+        uniform vec2 uSize; uniform float uFrom; uniform vec3 uFocus;
+        varying vec2 vUv; varying vec3 vWP; varying float vA, vBlend, vTone; varying vec2 vCell;
+        void main() {
+          vec3 base = instanceMatrix[3].xyz;
+          float s = length(instanceMatrix[1].xyz);
+          vec3 to = cameraPosition - base; to.y = 0.0;
+          float dist = length(uFocus.xz - base.xz);
+          vec3 f = normalize(to), r = vec3(f.z, 0.0, -f.x);
+          float spin = atan(instanceMatrix[0].z, instanceMatrix[0].x);
+          float a = (atan(f.x, f.z) + spin) / 6.2831853 * ${VIEWS.toFixed(1)};
+          vA = spin; vBlend = fract(a);
+          vCell = mod(vec2(floor(a), floor(a) + 1.0), ${VIEWS.toFixed(1)});
+          vUv = uv;
+          vTone = 0.82 + 0.36 * fract(sin(dot(base.xz, vec2(12.9, 78.2))) * 4375.5);
+          vWP = base + (r * position.x * uSize.x + vec3(0.0, position.y * uSize.y, 0.0)) * s;
+          gl_Position = projectionMatrix * viewMatrix * vec4(vWP, 1.0);
+          if (dist < uFrom) gl_Position = vec4(2.0, 2.0, 2.0, 0.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        ${ATMOSPHERE_GLSL}
+        uniform sampler2D uC, uN; uniform vec3 uAmbient;
+        varying vec2 vUv; varying vec3 vWP; varying float vA, vBlend, vTone; varying vec2 vCell;
+        void main() {
+          vec2 st = vec2(clamp(vUv.x, 0.004, 0.996), vUv.y);
+          vec2 u0 = vec2((st.x + vCell.x) / ${VIEWS.toFixed(1)}, st.y), u1 = vec2((st.x + vCell.y) / ${VIEWS.toFixed(1)}, st.y);
+          float b = smoothstep(0.35, 0.65, vBlend);
+          vec4 c = mix(texture2D(uC, u0), texture2D(uC, u1), b);
+          float cut = clamp((c.a - 0.38) / max(fwidth(c.a), 1e-3) + 0.5, 0.0, 1.0);
+          if (cut < 0.02) discard;
+          vec3 n = mix(texture2D(uN, u0), texture2D(uN, u1), b).xyz * 2.0 - 1.0;
+          float ca = cos(vA), sa = sin(vA);
+          n = normalize(vec3(ca * n.x - sa * n.z, n.y, sa * n.x + ca * n.z));
+          vec3 albedo = c.rgb * c.rgb * vTone;
+          float nl = clamp(dot(n, uSunDir) * 0.75 + 0.25, 0.0, 1.0);
+          float low = smoothstep(0.0, 0.75, vUv.y);
+          vec3 view = normalize(vWP - cameraPosition);
+          float back = pow(max(dot(view, uSunDir), 0.0), 4.0) * 0.35;
+          vec3 col = albedo * (uSunColor * (nl * nl * mix(0.35, 0.95, low) + back * low) / 3.14159 + uAmbient * mix(0.3, 0.85, low) * (0.65 + 0.35 * n.y));
+          col = aerial(col, vWP, cameraPosition);
+          gl_FragColor = vec4(col, cut);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      alphaToCoverage: true, side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.InstancedMesh(plane, material, items.length);
+    items.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.frustumCulled = false;
+    mesh.layers.enable(LAYER_REFLECT);
+    return mesh;
+  }
+}
+
+/** Where the player stands. Levels of detail must agree between the eyes, the mirror and the shadow pass. */
+const viewer = new THREE.Vector3();
+
+interface Group { def: ScatterDef; items: THREE.Matrix4[]; pos: Float32Array; meshes: THREE.InstancedMesh[]; range: number }
+
+export class Scatter {
+  readonly group = new THREE.Group();
+  private groups: Group[] = [];
+  private last = new THREE.Vector3(1e9, 0, 0);
+
+  constructor(private renderer: THREE.WebGLRenderer, private q: Quality, private ground: (x: number, z: number) => number) {}
+
+  async add(def: ScatterDef, seed: number) {
+    const model = await loadModel(def.model), r = rng(seed), items: THREE.Matrix4[] = [];
+    // Trees shape the view, so weak hardware loses few of them. Small plants thin out first.
+    const spacing = def.spacing / Math.sqrt(def.kind === 'tree' ? Math.max(this.q.density, 0.6) : this.q.density);
+    const [r0, r1] = def.radius, n = Math.ceil(r1 / spacing);
+    const up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+      const x = (i + r() * 0.95) * spacing, z = (j + r() * 0.95) * spacing, pick = r(), spin = r() * 6.283, size = r();
+      const d = Math.hypot(x, z);
+      if (d < r0 || d > r1) continue;
+      const h = this.ground(x, z);
+      if (pick >= def.density(x, z, h)) continue;
+      nrm.set(this.ground(x - 0.4, z) - this.ground(x + 0.4, z), 0.8, this.ground(x, z - 0.4) - this.ground(x, z + 0.4)).normalize();
+      qa.setFromUnitVectors(up, nrm.lerp(up, 1 - (def.align ?? 0)).normalize());
+      qb.setFromAxisAngle(up, spin);
+      const s = def.scale[0] + (def.scale[1] - def.scale[0]) * size * size;
+      items.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h - (def.sink ?? 0) * s, z), qa.multiply(qb), new THREE.Vector3(s, s, s)));
+    }
+    if (!items.length) return;
+    const range = def.kind === 'tree' ? this.q.treeMeshDistance : (def.far ?? 60) * (this.q.name === 'low' ? 0.6 : 1);
+    if (def.kind === 'tree') this.group.add(new Impostor(this.renderer, model).mesh(items, { value: range }));
+    const pos = new Float32Array(items.length * 3);
+    items.forEach((m, i) => { pos[i * 3] = m.elements[12]; pos[i * 3 + 1] = m.elements[13]; pos[i * 3 + 2] = m.elements[14]; });
+    let most = 0;
+    for (let i = 0; i < items.length; i += 7) {
+      let c = 0;
+      for (let k = 0; k < items.length; k++) if (Math.hypot(pos[k * 3] - pos[i * 3], pos[k * 3 + 2] - pos[i * 3 + 2]) < range) c++;
+      most = Math.max(most, c);
+      if (i > 900) break;
+    }
+    const cap = Math.min(items.length, Math.ceil(most * 1.5) + 40);
+    const meshes = parts(model, def).map((p) => {
+      const mesh = new THREE.InstancedMesh(p.geometry, p.material, cap);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.castShadow = def.castShadow ?? def.kind !== 'plant';
+      mesh.receiveShadow = true;
+      if (def.kind !== 'tree') mesh.layers.enable(LAYER_REFRACT);
+      if (def.kind !== 'plant') mesh.layers.enable(LAYER_REFLECT);
+      this.group.add(mesh);
+      return mesh;
+    });
+    this.groups.push({ def, items, pos, meshes, range });
+    this.last.x = 1e9;
+  }
+
+  /** Refill the detailed instances when the player has moved. */
+  update(p: THREE.Vector3) {
+    if (p.distanceTo(this.last) < 2) return;
+    this.last.copy(p);
+    viewer.copy(p);
+    for (const g of this.groups) {
+      let n = 0;
+      const cap = g.meshes[0].instanceMatrix.count;
+      for (let i = 0; i < g.items.length && n < cap; i++) {
+        const dx = g.pos[i * 3] - p.x, dz = g.pos[i * 3 + 2] - p.z;
+        if (dx * dx + dz * dz >= g.range * g.range) continue;
+        for (const m of g.meshes) m.setMatrixAt(n, g.items[i]);
+        n++;
+      }
+      for (const m of g.meshes) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    }
+  }
+}

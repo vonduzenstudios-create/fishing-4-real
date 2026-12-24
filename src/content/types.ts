@@ -1,0 +1,143 @@
+import type * as THREE from 'three';
+import type { WaterParams } from '../render/water';
+import type { Rng } from '../core/math';
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Contracts between the engine and the content. Content lives in one file (or folder) per item and is found on its own:
+// nothing has to be registered, so several people can add content at the same time without touching the same file.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Names of ground texture sets in public/assets/textures. */
+export interface GroundDef {
+  /** Up to five texture sets, metres per repeat, and a tint. The first one is the base. */
+  layers: { set: string; scale: number; tint?: [number, number, number]; roughness?: number }[];
+  /** Weights of layers 1..4 at a point. The base takes what is left. */
+  weights(x: number, z: number, height: number, slope: number): [number, number, number, number];
+}
+
+export interface ScatterDef {
+  /** Model file in public/assets/models, without the extension. */
+  model: string;
+  /** Average metres between two neighbours. */
+  spacing: number;
+  /** Area to cover, metres from the origin. */
+  radius: [min: number, max: number];
+  /** 0 = nothing grows here, 1 = full density. */
+  density(x: number, z: number, height: number): number;
+  scale: [min: number, max: number];
+  /** Trees get impostors in the distance. Plants sway but keep one mesh. Stones do neither. */
+  kind: 'tree' | 'plant' | 'stone';
+  /** Push into the ground, metres. */
+  sink?: number;
+  /** Tilt with the slope, 0..1. */
+  align?: number;
+  /** Drawn no further than this, metres. */
+  far?: number;
+  castShadow?: boolean;
+}
+
+export interface LocationDef {
+  id: string;
+  name: string;
+  region: string;
+  blurb: string;
+  /** Position in the menu. */
+  order: number;
+  lat: number;
+  lon: number;
+  /** Metres above sea level of the water. */
+  altitude: number;
+  dayOfYear: number;
+  /** Solar hour when the player arrives. */
+  startHour: number;
+  /** Player level that opens this location. */
+  unlockLevel: number;
+  spawn: { x: number; z: number; /** Compass heading in degrees, 0 = north. */ heading: number };
+  /** Ground height in metres. The water surface is y = 0. +x is east, -z is north. */
+  height(x: number, z: number): number;
+  /** Distance over which the authored ground turns into real elevation data. Leave out for no backdrop. */
+  backdrop?: { blend: [number, number]; minHeight: number };
+  /** Water velocity in m/s. */
+  flow(x: number, z: number): [number, number];
+  water: WaterParams;
+  /** Celsius, for fish activity. */
+  waterTemp: number;
+  ground: GroundDef;
+  scatter: ScatterDef[];
+  fish: { species: string; /** Number of fish present. */ count: number; /** Multiplies the size. */ size?: number }[];
+  /** Chance of each weather id. */
+  weather: Record<string, number>;
+  ambience: { birds: number; insects: number; river: number; wind: number };
+  /** Anything that the data above cannot say: buildings, ice sheets, animals. */
+  build?(ctx: BuildContext): void | Promise<void>;
+}
+
+export interface BuildContext {
+  scene: THREE.Scene;
+  rng: Rng;
+  ground(x: number, z: number): number;
+  loadModel(name: string): Promise<THREE.Group>;
+  /** Called every frame. */
+  onUpdate(fn: (dt: number, time: number) => void): void;
+}
+
+export interface SpeciesDef {
+  id: string;
+  name: string;
+  latin: string;
+  /** Typical and record weight in kg. */
+  weight: { common: number; trophy: number; record: number };
+  /** Length in metres = lengthK * weight^(1/3). */
+  lengthK: number;
+  /** Body for the procedural model. All are fractions of the length unless noted. */
+  look: FishLook;
+  /** Preferred depth in metres, and how close to the bed: 0 = surface, 1 = bed. */
+  depth: { min: number; max: number; column: number };
+  /** Comfortable water temperature, Celsius. */
+  temp: { min: number; max: number };
+  /** Activity by hour of the day: dawn, day, dusk, night. 0..1. */
+  activity: { dawn: number; day: number; dusk: number; night: number };
+  /** Liking for each kind of bait or lure, 0..1. Missing means never. */
+  diet: Partial<Record<BaitKind, number>>;
+  /** Retrieve speed it likes, m/s, and how strictly. */
+  retrieve: { speed: number; tolerance: number };
+  /** How easily it is scared off, 0..1. */
+  wariness: number;
+  fight: { /** Pull in newtons per kg^(2/3). */ power: number; stamina: number; /** m/s */ speed: number; jumps: number; headshake: number };
+  /** Price per kg and experience per kg. */
+  value: { credits: number; xp: number };
+}
+
+export interface FishLook {
+  depth: number; // body height / length
+  width: number;
+  snout: number; // 0 blunt .. 1 pointed
+  tailFork: number; // 0 square .. 1 deep fork
+  back: string; flank: string; belly: string; // colours
+  spots?: { color: string; density: number; size: number; halo?: string };
+  stripe?: { color: string; width: number; strength: number };
+  finColor: string;
+  leadingEdge?: string; // white leading edge of a char's fins
+  shine: number; // 0..1
+  adipose: boolean;
+}
+
+export type BaitKind = 'spinner' | 'spoon' | 'crankbait' | 'jig' | 'fly' | 'worm' | 'eggs' | 'insect' | 'baitfish' | 'dough' | 'cutbait' | 'crustacean';
+
+export type TackleDef = RodDef | ReelDef | LineDef | LureDef | FloatRigDef;
+interface TackleBase { id: string; name: string; price: number; unlockLevel: number; blurb: string }
+export interface RodDef extends TackleBase { type: 'rod'; length: number; /** Newtons per metre at the tip. */ stiffness: number; /** Newtons before it breaks. */ maxLoad: number; castWeight: [number, number]; /** 1 = bends all along, 4 = only at the tip. */ action: number; color: string }
+export interface ReelDef extends TackleBase { type: 'reel'; /** Metres of line per turn of the handle. */ retrieve: number; /** Maximum drag in newtons. */ maxDrag: number; capacity: number }
+export interface LineDef extends TackleBase { type: 'line'; /** Breaking load in newtons. */ strength: number; /** Millimetres. */ diameter: number; stretch: number; visibility: number; color: string }
+export interface LureDef extends TackleBase { type: 'lure'; kind: BaitKind; /** kg */ mass: number; /** Sink rate in m/s, negative floats. */ sink: number; /** Depth it dives to when pulled, metres. */ dive: number; size: number; flash: number; hook: number; look: 'spinner' | 'spoon' | 'crankbait' | 'jig'; color: string }
+export interface FloatRigDef extends TackleBase { type: 'floatRig'; kind: BaitKind; mass: number; leader: number; size: number; hook: number; color: string }
+
+export interface WeatherDef {
+  id: string;
+  name: string;
+  cloudCover: number; cloudDensity: number; cirrus: number; haze: number;
+  /** m/s */ wind: number; gust: number;
+  /** 0..1 */ rain: number;
+  /** Air pressure trend, -1 falling .. 1 rising. Fish feed before a front. */ pressure: number;
+  /** Multiplies the appetite of all fish. */ bite: number;
+}

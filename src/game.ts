@@ -1,0 +1,290 @@
+import * as THREE from 'three';
+import { EventBus } from './core/events';
+import { Environment } from './core/environment';
+import { clamp, damp, rng } from './core/math';
+import type { Quality } from './core/quality';
+import { locations, species } from './content/registry';
+import type { LocationDef } from './content/types';
+import { DesktopControls, Player, XRControls } from './input/controls';
+import { GameAudio } from './audio/audio';
+import { Progression } from './progression/save';
+import { Session, type AnglerInput } from './sim/session';
+import type { Loadout } from './sim/types';
+import { loadModel } from './render/assets';
+import { Field } from './render/field';
+import { FishModel } from './render/fishModel';
+import { G } from './render/globals';
+import { FIST, Hand, RELAXED } from './render/hands';
+import { bakeNoise2D } from './render/noise';
+import { Post } from './render/post';
+import { Scatter } from './render/scatter';
+import { Sky } from './render/sky';
+import { SplashDrops } from './render/splash';
+import { setSharedNoise } from './render/surface';
+import { LineModel, LureModel, RodModel } from './render/tackleModel';
+import { Backdrop, buildTerrain, groundFunction, SPLAT_EXTENT } from './render/terrain';
+import { installToneMapping } from './render/tonemap';
+import { Water } from './render/water';
+import { XRPanel } from './ui/xrPanel';
+
+/** Puts the parts together and runs the frame. Rules live in sim/, looks in render/, data in content/. */
+export class Game {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.06, 26000);
+  readonly bus = new EventBus();
+  readonly progress = new Progression(this.bus);
+  readonly audio = new GameAudio(this.bus);
+  readonly sky: Sky;
+  readonly water: Water;
+  readonly player: Player;
+  readonly desktop: DesktopControls;
+  readonly xr: XRControls;
+  location!: LocationDef;
+  env!: Environment;
+  session!: Session;
+  playing = false;
+  time = 0;
+  onHelp: () => void = () => {};
+  private post: Post;
+  private field!: Field;
+  private ground: (x: number, z: number) => number = () => 0;
+  private scatter: Scatter | null = null;
+  private updaters: ((dt: number, time: number) => void)[] = [];
+  private rod!: RodModel; private lure!: LureModel; private line!: LineModel;
+  private hand: Hand | null = null; private offHand: Hand | null = null;
+  private fishModels = new Map<number, { model: FishModel; id: string }>();
+  private drops: SplashDrops;
+  private turns = 0;
+  private input: AnglerInput = { rodBase: new THREE.Vector3(), rodAxis: new THREE.Vector3(0, 1, 0), reel: 0, release: null, action: null, angler: new THREE.Vector3() };
+  private panel: XRPanel;
+  private last = 0;
+  private wade = new THREE.Vector3();
+  private rise = 3;
+  private first = true;
+
+  constructor(canvas: HTMLCanvasElement, readonly q: Quality) {
+    installToneMapping();
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !q.post, powerPreference: 'high-performance' });
+    const r = this.renderer;
+    r.setPixelRatio(q.pixelRatio);
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false;
+    r.toneMapping = THREE.CustomToneMapping;
+    r.xr.enabled = true;
+    r.xr.setReferenceSpaceType('local-floor');
+    r.xr.setFramebufferScaleFactor(q.name === 'low' ? 1 : 1.2);
+    const noise = bakeNoise2D(r);
+    setSharedNoise(noise);
+    this.sky = new Sky(r, q);
+    this.water = new Water(r, q, noise);
+    this.post = new Post(r, q);
+    this.player = new Player(this.camera, (x, z) => this.ground(x, z));
+    this.desktop = new DesktopControls(this.player, canvas, () => this.onHelp());
+    this.xr = new XRControls(r, this.player);
+    this.drops = new SplashDrops((x, z, s) => this.water.ripples.add(x, z, 0.05, -s * 0.6));
+    this.panel = new XRPanel(this);
+    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.drops.mesh, this.panel.group);
+    this.scene.matrixWorldAutoUpdate = true;
+    const { bus } = this;
+    bus.on('splash', (e) => { this.water.ripples.add(e.x, e.z, 0.1 + e.strength * 0.1, -0.03 - e.strength * 0.05); this.drops.burst(e.x, e.z, e.strength * 0.4); });
+    bus.on('jump', (e) => { this.water.ripples.add(e.x, e.z, 0.35, -0.14); this.drops.burst(e.x, e.z, clamp(0.4 + e.weight * 0.15)); });
+    bus.on('hooked', () => { const p = this.session.hook; this.water.ripples.add(p.x, p.z, 0.3, -0.08); this.xr.pulse(1, 160); });
+    bus.on('strike', () => { const p = this.session.hook; if (p.y > -0.6) { this.water.ripples.add(p.x, p.z, 0.25, 0.07); this.drops.burst(p.x, p.z, 0.25); } this.xr.pulse(0.8, 90); });
+    bus.on('nibble', () => { const p = this.session.tether.pos; if (this.session.terminal.type === 'floatRig') this.water.ripples.add(p.x, p.z, 0.06, -0.02); this.xr.pulse(0.45, 45); });
+    bus.on('reelClick', ({ slip }) => this.xr.pulse(slip ? 0.35 : 0.12, 12, slip ? this.xr.rodHand : 'left'));
+    addEventListener('resize', () => this.resize());
+    this.resize();
+  }
+
+  resize() {
+    if (this.renderer.xr.isPresenting) return;
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.post.resize(Math.floor(w * this.q.pixelRatio), Math.floor(h * this.q.pixelRatio));
+  }
+
+  async load(id: string, report: (part: string, done: number) => void) {
+    const def = (this.location = locations.get(id) ?? [...locations.values()][0]);
+    report('Reading the land', 0.05);
+    const backdrop = def.backdrop ? await Backdrop.load(def) : null;
+    this.ground = groundFunction(def, backdrop);
+    this.field = new Field(SPLAT_EXTENT, this.ground, def.flow);
+    // Walking and casting need the same ground that is drawn, so both read the exact function near the player.
+    this.env = new Environment(def, this.sky, this.water);
+    this.water.configure(def.water, this.field);
+    report('Laying stones', 0.25);
+    this.scene.add(await buildTerrain(def, this.ground, backdrop, this.q));
+    this.env.apply();
+    report('Drawing the sky', 0.4);
+    this.sky.bakeNow();
+    this.scene.environment = this.sky.environment.value;
+    this.scatter = new Scatter(this.renderer, this.q, this.ground);
+    for (const [i, s] of def.scatter.entries()) { report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
+    this.scene.add(this.scatter.group);
+    await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f) });
+    report('Rigging the rod', 0.9);
+    [this.hand, this.offHand] = await Promise.all([Hand.load('right'), Hand.load('left')]);
+    this.hand.pose(FIST); this.offHand.pose(RELAXED);
+    this.scene.add(this.hand.group, this.offHand.group);
+    this.player.place(def.spawn.x, def.spawn.z, def.spawn.heading);
+    this.progress.profile.lastLocation = def.id;
+    this.session = new Session({ ground: (x, z) => this.ground(x, z), flow: (x, z, o) => this.field.flow(x, z, o) }, def, species, this.bus, this.progress.profile.loadout, Date.now() & 0xffff);
+    this.buildTackle();
+    this.desktop.update(0.016, this.session, this.input);
+    this.session.tether.base.copy(this.input.rodBase); this.session.tether.axis.copy(this.input.rodAxis); this.session.tether.reset(0.75);
+    report('Ready', 1);
+  }
+
+  private buildTackle() {
+    for (const o of [this.rod?.group, this.lure?.group, this.lure?.bait, this.line?.mesh]) if (o) this.scene.remove(o);
+    const t = this.session.tether;
+    this.rod = new RodModel(t.rod, t.reel); this.lure = new LureModel(this.session.terminal); this.line = new LineModel(t.line.color);
+    this.scene.add(this.rod.group, this.lure.group, this.lure.bait, this.line.mesh);
+    this.panel.attach(this.rod);
+  }
+  equip(l: Loadout) {
+    if (!this.session.equip(l)) return false;
+    this.progress.profile.loadout = { ...l }; this.progress.save(); this.buildTackle();
+    return true;
+  }
+
+  start() { this.renderer.setAnimationLoop((t) => this.frame(t)); }
+
+  frame(now: number) {
+    const dt = Math.min(Math.max((now - this.last) / 1000, 0.001), 0.05);
+    this.last = now;
+    this.step(dt); this.draw();
+  }
+
+  step(dt: number) {
+    const { renderer, session: s, input } = this, xr = renderer.xr.isPresenting;
+    this.time += dt; G.uTime.value = this.time;
+    this.env.update(dt);
+    s.conditions = this.env.conditions();
+    if (xr) { renderer.xr.updateCamera(this.camera); this.xr.update(dt, s, input); } else this.desktop.update(dt, s, input);
+    if (!this.playing) { input.reel = 0; input.release = null; input.action = null; }
+    s.update(dt, input);
+    this.turns += input.reel * dt;
+    this.pose(dt, xr);
+    for (const f of this.updaters) f(dt, this.time);
+    this.scatter?.update(this.player.rig.position);
+    this.sky.update(dt, this.player.rig.position);
+    this.scene.environment = this.sky.environment.value;
+    const t = s.tether, p = this.player.rig.position;
+    // Wading makes rings.
+    if (this.ground(p.x, p.z) < -0.03 && p.distanceTo(this.wade) > 0.22) { this.wade.copy(p); this.water.ripples.add(p.x, p.z, 0.16, -0.018); }
+    if (s.phase === 'fishing' && t.inWater && t.pos.y > -0.12 && t.reeling > 0) this.water.ripples.add(t.pos.x, t.pos.z, 0.07, 0.006);
+    if (s.hooked && t.pos.y > -0.3 && t.pos.y < 0.05) this.water.ripples.add(t.pos.x, t.pos.z, 0.14, 0.02 * s.hooked.effort);
+    this.rise -= dt;
+    if (this.rise < 0) {
+      this.rise = 4 + Math.random() * 9;
+      const f = s.fish[Math.floor(Math.random() * s.fish.length)];
+      if (f && f.state === 'hold' && f.species.depth.column < 0.7) this.water.ripples.add(f.pos.x, f.pos.z, 0.12, 0.05);
+    }
+    this.drops.update(dt);
+    const focus = s.phase === 'ready' ? p : t.pos;
+    this.water.update(dt, focus, this.camera.getWorldPosition(new THREE.Vector3()));
+    this.audio.update(dt, input.angler, this.camera.getWorldDirection(new THREE.Vector3()), this.env.wind, this.env.rain, this.env.daylight);
+    this.panel.update(dt, xr);
+  }
+
+  private pose(dt: number, xr: boolean) {
+    const s = this.session, t = s.tether, cam = this.camera;
+    const down = new THREE.Vector3(0, -1, 0);
+    if (xr) { const g = this.xr.grip(this.xr.rodHand); if (g) down.set(0, -1, 0).applyQuaternion(g.getWorldQuaternion(new THREE.Quaternion())); }
+    else if (Math.abs(t.axis.y) > 0.6) down.addScaledVector(new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.player.yaw), t.axis.y > 0 ? 1.2 : 0);
+    down.normalize();
+    this.rod.update(t, down, this.turns);
+    const light = new THREE.Color().copy(G.uAmbient.value).multiplyScalar(0.7).add(new THREE.Color().copy(G.uSunColor.value).multiplyScalar(0.16));
+    const float = s.terminal.type === 'floatRig';
+    const landed = s.phase === 'landed';
+    this.line.update(this.rod, t.tip, t.pos, t.slack, float && !s.hooked ? s.hook : null, (x, z) => this.ground(x, z), light);
+    this.lure.update(t.pos, s.hook, new THREE.Vector3().subVectors(t.tip, t.pos).normalize(), t.vel.length(), t.inWater, dt, this.time);
+    this.lure.group.visible = !landed;
+
+    if (this.hand) {
+      const h = this.hand.group;
+      h.visible = true;
+      h.position.copy(HAND_POS).applyQuaternion(this.rod.seat.quaternion).add(this.rod.seat.position);
+      h.quaternion.copy(this.rod.seat.quaternion).multiply(HAND_ROT);
+      h.updateMatrixWorld();
+      this.hand.aim(this.elbow(1));
+    }
+    if (this.offHand) {
+      const g = xr ? this.xr.grip(this.xr.rodHand === 'right' ? 'left' : 'right') : null, h = this.offHand.group;
+      h.visible = !!g;
+      if (g) { g.getWorldPosition(h.position); g.getWorldQuaternion(h.quaternion); h.updateMatrixWorld(); this.offHand.aim(this.elbow(-1)); }
+    }
+
+    // Fish: only the nearest ones need a model.
+    const eye = cam.getWorldPosition(new THREE.Vector3());
+    s.fish.forEach((f, i) => {
+      const show = f === s.hooked || f.pos.distanceToSquared(eye) < 26 * 26;
+      let e = this.fishModels.get(i);
+      if (e && e.id !== f.species.id) { this.scene.remove(e.model.group); this.fishModels.delete(i); e = undefined; }
+      if (!e && show) { e = { model: new FishModel(f.species), id: f.species.id }; this.fishModels.set(i, e); this.scene.add(e.model.group); }
+      if (!e) return;
+      const g = e.model.group;
+      g.visible = show;
+      if (!show) return;
+      g.scale.setScalar(f.length);
+      if (landed && f === s.hooked) {
+        // Hold the catch up in front of the angler.
+        const side = new THREE.Vector3(-0.1, -0.2, -0.62 - f.length * 0.35).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.player.yaw + cam.rotation.y * (xr ? 1 : 0)).add(eye);
+        g.position.lerp(side, damp(7, dt));
+        const look = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12 * Math.sin(this.time * 1.3), this.player.yaw + 0.12, 0.05 + 0.04 * Math.sin(this.time * 2.1)));
+        g.quaternion.slerp(look, damp(6, dt));
+        f.beat += dt * 5; e.model.pose(f.beat, 0.25 + 0.4 * Math.max(0, Math.sin(this.time * 0.9)) ** 6);
+        return;
+      }
+      g.position.copy(f.pos);
+      const yaw = Math.atan2(-f.dir.z, f.dir.x), pitch = Math.asin(clamp(f.dir.y, -0.9, 0.9));
+      g.rotation.set(0, yaw, pitch, 'YZX');
+      e.model.pose(f.beat, f.effort);
+    });
+  }
+
+  /** Rough place of an elbow: below and beside the head. */
+  private elbow(side: number) {
+    const cam = this.camera, d = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+    return cam.getWorldPosition(new THREE.Vector3()).addScaledVector(d, -0.02).add(new THREE.Vector3(-d.z * 0.27 * side, -0.52, d.x * 0.27 * side));
+  }
+
+  draw() {
+    const { renderer: r, scene, camera } = this, xr = r.xr.isPresenting;
+    r.toneMappingExposure = this.sky.exposure;
+    scene.updateMatrixWorld();
+    if (this.first) { this.first = false; r.shadowMap.needsUpdate = true; this.water.mesh.visible = false; r.setRenderTarget(this.post.target); r.render(scene, camera); r.setRenderTarget(null); this.water.mesh.visible = true; } // the other passes need a shadow map
+    this.water.prepare(scene, camera);
+    r.shadowMap.needsUpdate = true;
+    if (xr || !this.q.post) { r.setRenderTarget(xr ? r.getRenderTarget() : null); r.render(scene, camera); return; }
+    r.setRenderTarget(this.post.target);
+    r.render(scene, camera);
+    r.setRenderTarget(null);
+    this.post.render(this.sky.exposure, this.time);
+  }
+
+  /** A few points on the water around a position, where the sound of the river comes from. */
+  riverPoints(x: number, z: number) {
+    const out: THREE.Vector3[] = [];
+    for (let a = 0; a < 8 && out.length < 4; a++) for (let d = 4; d < 40; d += 2) {
+      const px = x + Math.cos(a * 0.785) * d, pz = z + Math.sin(a * 0.785) * d;
+      if (this.ground(px, pz) < -0.3) { out.push(new THREE.Vector3(px, 0, pz)); break; }
+    }
+    return out;
+  }
+
+  async enterVR() {
+    const s = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'layers'] });
+    s.addEventListener('end', () => { this.camera.position.set(0, 1.66, 0); this.resize(); });
+    await this.renderer.xr.setSession(s);
+    this.renderer.xr.setFoveation(0.4);
+    this.playing = true;
+  }
+}
+
+// The hand model lives in WebXR grip space: a held stick runs along z, with the thumb at -z and the wrist at +y.
+// On the rod the thumb points to the tip, the palm lies on top, and the reel hangs between the fingers.
+const HAND_ROT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)));
+const HAND_POS = new THREE.Vector3(0.005, 0.008, -0.02);
