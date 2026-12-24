@@ -114,6 +114,34 @@ export interface SpeciesDef {
   fight: { /** Pull in newtons per kg^(2/3). */ power: number; stamina: number; /** m/s */ speed: number; jumps: number; headshake: number };
   /** Price per kg and experience per kg. */
   value: { credits: number; xp: number };
+  /** How it bites, moves and fights. What is left out is worked out from the numbers above. */
+  behaviour?: FishBehaviour;
+}
+
+/** How a lure can be moved. Fish judge what they see, so these are recognised from its path through the water. */
+export type RetrieveStyle = 'steady' | 'stopGo' | 'twitch' | 'liftDrop' | 'crawl' | 'still';
+/**
+ * slam: hits hard and turns. inhale: sucks it in quietly. peck: taps several times first.
+ * run: picks the bait up and swims off with it, so give it time. lift: picks it up from the bed, and the float rises.
+ */
+export type BiteStyle = 'slam' | 'inhale' | 'peck' | 'run' | 'lift';
+/** bulldog: heavy thumps near the bed. charge: swims at the angler, so the line goes slack. */
+export type FightMove = 'run' | 'dive' | 'bulldog' | 'shake' | 'jump' | 'roll' | 'circle' | 'charge';
+
+export interface FishBehaviour {
+  bite?: BiteStyle;
+  /** Liking for each retrieve. 1 = neutral, 1.4 = favourite, 0.3 = ignores it. */
+  retrieves?: Partial<Record<RetrieveStyle, number>>;
+  /** How often it uses each move in a fight. 0 = never, 1 = its main weapon. */
+  moves?: Partial<Record<FightMove, number>>;
+  /** 0 = soft, the hook tears out under hard pressure. 1 = bony, a weak strike does not go in. */
+  mouth?: number;
+  /** 0 = loner, 1 = tight schools that feed and flee together. */
+  schooling?: number;
+  /** Comes to look at a splash instead of fleeing, 0..1. */
+  curiosity?: number;
+  /** Speed at which it patrols instead of holding one place, m/s. For lakes and the sea. */
+  cruise?: number;
 }
 
 export interface FishLook {
