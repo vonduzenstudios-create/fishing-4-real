@@ -120,6 +120,10 @@ export interface BuildContext {
   lamp(x: number, y: number, z: number): void;
   /** Play a sound from src/audio/calls at a place in the world. Silent until the player has started the game. */
   sound(id: string, x: number, y: number, z: number, gain?: number): void;
+  /** Where the player stands. It keeps up with them, so read it again in `onUpdate`. */
+  viewer: THREE.Vector3;
+  /** Share of small plants and the like to place, 0..1. Weak hardware gets fewer. */
+  density: number;
 }
 
 export type { FishLook };

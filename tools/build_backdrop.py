@@ -22,7 +22,7 @@ from pyproj import Transformer
 from rasterio.enums import Resampling
 from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
-from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
 S2 = "https://sentinel-cogs.s3.us-west-2.amazonaws.com"
 DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
@@ -42,8 +42,8 @@ def grid(lat, lon, extent, n):
     return crs, la, lo
 
 
-def elevation(lat, lon, extent, n):
-    z = 12 if extent > 8000 else 14
+def elevation(lat, lon, extent, n, zoom=None):
+    z = zoom or (12 if extent > 8000 else 14)
     _, la, lo = grid(lat, lon, extent, n)
     k = 2**z * 256
     px = (lo + 180) / 360 * k
@@ -62,6 +62,12 @@ def elevation(lat, lon, extent, n):
     with ThreadPoolExecutor(8) as ex:
         list(ex.map(tile, [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]))
     return map_coordinates(mosaic, [py - y0 * 256 - 0.5, px - x0 * 256 - 0.5], order=1, mode="nearest")
+
+
+def sea_bed(h, cell, level=0.6):
+    """The tiles are flat at sea level. Give the sea a bed that falls away from the shore, so that it lies under the water."""
+    out = distance_transform_edt(h <= level) * cell
+    return np.where(h <= level, -np.minimum(1.5 + 0.22 * out, 60), h)
 
 
 def scenes(tile, month):
@@ -156,6 +162,37 @@ def snow_imagery(lat, lon, extent, n, month, h):
     return (np.sqrt(out) * 255).round().astype(np.uint8), [name]
 
 
+def lift_shadows(img, h, extent, floor):
+    """Steep slopes that the sun did not reach are black or deep blue in the true-colour picture, and the game would light
+    them a second time. Fill them with the colour of the lit ground around them, and make shaded snow white again."""
+    n = img.shape[0]
+    im = img.astype(np.float32)
+    k = (np.arange(n) + 0.5) / n * h.shape[0] - 0.5
+    h = map_coordinates(h.astype(np.float32), np.meshgrid(k, k, indexing="ij"), order=1, mode="nearest")
+    gy, gx = np.gradient(gaussian_filter(h, 1), extent / n)
+    slope = np.hypot(gx, gy)
+    lum = im.mean(-1)
+    # Lakes are dark too, but they are flat.
+    steep = np.clip((h - floor - 4) / 6, 0, 1) * np.clip((gaussian_filter(slope, 2) - 0.18) / 0.12, 0, 1)
+    blue = np.clip((im[..., 2] - im[..., 0]) / (im[..., 2] + 6) / 0.22, 0, 1)
+    dark = np.clip((34 - lum) / 14, 0, 1) * (im[..., 2] >= im[..., 0] - 2)
+    shade = np.clip(gaussian_filter(np.maximum(blue, dark) * steep, 1.2) * 1.5, 0, 1)
+    lit = (1 - shade) * (h > floor + 3) * (lum > 25) * (lum < 170)
+
+    def around(s):
+        w = gaussian_filter(lit, s) + 1e-5
+        return np.stack([gaussian_filter(im[..., i] * lit, s) / w for i in range(3)], -1), w
+
+    (close, w), (wide, _) = around(10), around(45)
+    t = np.clip(w / 0.15, 0, 1)[..., None]
+    grain = gaussian_filter(np.random.default_rng(3).standard_normal((n, n)), 1.3)
+    ground = (close * t + wide * (1 - t)) * (1 + 0.12 * grain / grain.std())[..., None] * 0.85
+    snow = np.clip((lum - 70) / 60, 0, 1)[..., None]
+    fill = ground * (1 - snow) + np.clip(lum * 1.35, 0, 235)[..., None] * np.array([0.97, 1.0, 1.03]) * snow
+    m = shade[..., None]
+    return np.clip(im * (1 - m) + fill * m, 0, 255).astype(np.uint8)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("id"); p.add_argument("lat", type=float); p.add_argument("lon", type=float)
@@ -163,13 +200,18 @@ def main():
     p.add_argument("--extent", type=float, default=24000, help="side of the square, metres")
     p.add_argument("--height-size", type=int, default=768)
     p.add_argument("--image-size", type=int, default=2048)
+    p.add_argument("--zoom", type=int, help="tile zoom of the elevation: 14 is sharper than the default 12 where the source is good (Norway, Alps, USA)")
+    p.add_argument("--sea", action="store_true", help="the water is the sea: y = 0 is sea level, and the sea gets a bed")
+    p.add_argument("--lift-shadows", action="store_true", help="take black mountain shadows out of the picture")
     p.add_argument("--snow", action="store_true", help="winter picture, stored as reflectance without shadows")
     p.add_argument("--snow-peaks", action="store_true", help="like --snow for the white peaks, but keep the true colours of the forest below them")
     a = p.parse_args()
     out = Path(__file__).parent.parent / "public/assets/locations" / a.id
     out.mkdir(parents=True, exist_ok=True)
 
-    h = elevation(a.lat, a.lon, a.extent, a.height_size)
+    h = elevation(a.lat, a.lon, a.extent, a.height_size, a.zoom)
+    if a.sea:
+        h = sea_bed(h, a.extent / a.height_size)
     near = elevation(a.lat, a.lon, 200, 32)
     lo, hi = float(h.min()), float(h.max())
     scale = max(hi - lo, 1) / 65535
@@ -181,9 +223,11 @@ def main():
         bright = (img / 255.0) ** 2
         k = np.clip((bright.mean(-1, keepdims=True) - 0.22) / 0.25, 0, 1)
         img = (np.sqrt(land * (1 - k) + bright * k) * 255).round().astype(np.uint8)
+    if a.lift_shadows:
+        img = lift_shadows(img, h, a.extent, 0.0 if a.sea else float(np.percentile(near, 10)))
     Image.fromarray(img).save(out / "satellite.webp", quality=82, method=6)
     meta = dict(lat=a.lat, lon=a.lon, extent=a.extent, heightSize=a.height_size, scale=scale, offset=lo,
-                waterElevation=float(np.percentile(near, 10)), scenes=used,
+                waterElevation=0.0 if a.sea else float(np.percentile(near, 10)), scenes=used,
                 credit=f"Contains modified Copernicus Sentinel data {a.month[:4]}. Elevation: Tilezen terrain tiles.", **(dict(reflectance=True) if snowy else {}))
     (out / "backdrop.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(json.dumps(meta, indent=2))

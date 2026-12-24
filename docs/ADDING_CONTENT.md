@@ -6,6 +6,9 @@
    `pip install rasterio mgrs pyproj scipy pillow numpy`
    `python3 tools/build_backdrop.py nile-aswan 24.0600 32.8750 --month 2023-03`
    Skip this for open sea, and leave out `backdrop`.
+   By the sea, add `--sea`: y = 0 is sea level, and the sea gets a bed. Set `backdrop.minHeight` to -60 to match. Where the
+   elevation data is good (Norway, the Alps, the USA), `--zoom 14 --extent 14000 --height-size 1536` gives much sharper peaks.
+   Steep mountains leave black shadows in the satellite picture: `--lift-shadows` fills them.
    For a wide river with islands, `tools/build_nile.py` also reads the real shorelines, plants and current from the satellite.
    With snow only on the peaks, add `--snow-peaks`: the snow stays white and the forest below keeps its colours.
 2. **Ground and models.** Browse https://polyhaven.com (CC0), then
@@ -22,6 +25,8 @@
      scattering. Silty rivers scatter about `[0.5, 0.35, 0.15]`. Sea water absorbs about `[0.35, 0.05, 0.03]`.
      `windExposure` is 0.3 for a sheltered river and 1 for open sea.
    - `build(ctx)`: anything special, such as an ice sheet, a boat, ruins or animals. Use `surface()` for its materials.
+     `ctx.viewer` and `ctx.density` say where the player stands and how much weak hardware can take. Lofoten shows how to build
+     houses, jetties and boats from planks (`lofoten/kit.ts`) and how to place kelp.
      `ctx.lamp(x, y, z)` places the one lantern that lights up at night. `chelatna-ice/camp.ts` is an example.
    - `ice`, optional: a frozen lake. See below.
 4. **Look at it.** Take pictures at dawn, noon, dusk and in rain, along the water, down into it, and back at the shore:

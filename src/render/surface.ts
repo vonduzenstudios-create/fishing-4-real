@@ -97,6 +97,7 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
           #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
             sh = clamp(length(reflectedLight.directDiffuse) / max(length(uSunColor * diffuseColor.rgb * 0.25), 1e-4), 0.15, 1.0);
           #endif
+          if (vWP.y < 0.0) sh *= clamp(uSunDir.y * 1.5, 0.0, 1.0);
           // A leaf is lit as part of its crown. Where that direction points away from the eye, it would mirror the sky at a grazing angle and turn grey.
           outgoingLight -= reflectedLight.indirectSpecular * (1.0 - smoothstep(0.0, 0.6, dot(normal, normalize(vViewPosition))));
           outgoingLight += diffuseColor.rgb * uSunColor * thru * sh * ${(o.translucency * 0.22).toFixed(4)};
@@ -113,6 +114,9 @@ export function surface<T extends THREE.MeshStandardMaterial>(m: T, o: SurfaceOp
           float focusAmt = smoothstep(0.0, 0.35, down) * exp(-down * 0.22);
           float c = causticLayer(cp * 1.15, uTime * 0.9) * 0.6 + causticLayer(cp * 0.72 + 3.3, -uTime * 0.7) * 0.6;
           float directPart = length(reflectedLight.directDiffuse) / max(length(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse), 1e-4);
+          // A low sun glances off the water: no side of a thing below gets more light than what enters the surface.
+          float facing = dot(normal, (viewMatrix * vec4(uSunDir, 0.0)).xyz);
+          outgoingLight *= 1.0 - directPart * (1.0 - clamp(uSunDir.y * 1.5 / max(facing, 0.01), 0.0, 1.0));
           outgoingLight *= att * uIce.y * (1.0 + (c - 0.62) * uCaustics * (1.0 - uIce.x) * focusAmt * directPart);
         }` : ''}
         ${o.final ?? ''}
