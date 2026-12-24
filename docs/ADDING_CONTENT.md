@@ -54,6 +54,17 @@ Its character follows from those numbers: how it bites, which retrieves it likes
 
 Add a file in `src/content/tackle/` or `src/content/weather/`. Forces are in newtons (1 kg of drag is 9.81 N), masses in kg.
 
+The shop, the menu in the headset, the jobs and the advice for each place all read the same lists, so new tackle and new
+locations show up in them on their own. Some rules:
+
+- `price: 0` means that everyone has it and that it never runs out. Give everything else a price. Lures, floats, hooks and
+  leaders are lost when the line breaks, a bait is gone after a bite, and rods and reels wear down.
+- `unlockLevel` belongs to tackle. A location's `unlockLevel` is only a hint in the menu: every place stays open.
+- `src/sim/rig.ts` combines the parts on the rod. Hook sizes: 10 is small, 1 is medium, -4 stands for 4/0.
+- A rod or lure with `ice: true` is only offered where people fish through the ice.
+- Give a species with sharp teeth `teeth` (0..1). It bites through every leader that is not wire. (`look.teeth` only draws them.)
+- `value.credits: 0` protects a species: it cannot be kept.
+
 ## Animal sounds
 
 Each animal voice is a file in `src/audio/calls/`, built sample by sample with the tools in `src/audio/synth.ts`. Copy one,

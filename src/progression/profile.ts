@@ -1,0 +1,79 @@
+import type { CatchRecord, Loadout } from '../sim/types';
+import { tackle } from '../content/registry';
+import type { BaitKind, TackleDef } from '../content/types';
+
+export interface JournalEntry { caught: number; released: number; /** Catches per kind of bait or lure. */ on: Partial<Record<BaitKind, number>>; places: string[] }
+export interface NetFish { speciesId: string; weight: number; credits: number }
+
+export interface Profile {
+  version: 2;
+  xp: number;
+  credits: number;
+  /** Rods, reels and nets. Everything else is in `stock`. */
+  owned: string[];
+  /** Pieces of tackle that get used up or lost. For a line: metres left on the spool. */
+  stock: Record<string, number>;
+  /** 0 new .. 1 worn out, for rods and reels. */
+  wear: Record<string, number>;
+  /** Rods that snapped and wait for a repair. */
+  broken: string[];
+  loadout: Loadout;
+  /** Tackle for fishing through the ice, remembered on its own. */
+  iceLoadout?: Loadout;
+  /** Rods that stand ready on the bank. `rig` is the one in the hand. */
+  rigs: (Loadout | null)[];
+  rig: number;
+  net: string;
+  /** Fish in the net, not sold yet. */
+  catch: NetFish[];
+  day: number;
+  /** Best catch per species. */
+  records: Record<string, CatchRecord>;
+  journal: Record<string, JournalEntry>;
+  /** Progress of today's jobs. */
+  jobs: Record<string, number>;
+  goals: string[];
+  stats: { released: number; kept: number; trophies: number; uniques: number; lost: number; earned: number; jobs: number; lightLine: number };
+  caught: number;
+  visited: string[];
+  lastLocation: string;
+}
+
+export const RIGS = 4;
+/** Rods, reels and nets are bought once. Everything else runs out. */
+export const isDurable = (t: TackleDef) => t.type === 'rod' || t.type === 'reel' || t.type === 'net';
+/** What one purchase adds: pieces in a pack, or metres on a spool. */
+export const packOf = (t: TackleDef) => (t.type === 'line' ? t.metres ?? 200 : 'count' in t ? t.count : 1);
+
+export const STARTER: Loadout = { rod: 'rod-creek-210', reel: 'reel-2500', line: 'line-mono-3', terminal: 'lure-spinner-7' };
+
+export const ICE_STARTER: Loadout = { rod: 'rod-ice-70', reel: 'reel-2500', line: 'line-mono-3', terminal: 'lure-ice-spoon-7' };
+
+export const fresh = (): Profile => ({
+  version: 2, xp: 0, credits: 250, owned: [], stock: {}, wear: {}, broken: [], loadout: { ...STARTER }, rigs: Array(RIGS).fill(null), rig: 0, net: 'net-basket', catch: [], day: 1,
+  records: {}, journal: {}, jobs: {}, goals: [], stats: { released: 0, kept: 0, trophies: 0, uniques: 0, lost: 0, earned: 0, jobs: 0, lightLine: 0 }, caught: 0, visited: [], lastLocation: 'bow-river',
+});
+
+interface ProfileV1 { version: 1; xp: number; credits: number; owned: string[]; loadout: Loadout; iceLoadout?: Loadout; records: Record<string, CatchRecord>; caught: number; lastLocation: string }
+
+/** Bring any saved game up to date. Things that no longer exist are dropped, and money and records are kept. */
+export function restore(saved: unknown): Profile {
+  const base = fresh(), s = saved as Profile | ProfileV1 | null;
+  if (!s || typeof s !== 'object' || (s.version !== 1 && s.version !== 2)) return base;
+  let p: Profile;
+  if (s.version === 1) {
+    p = { ...base, ...s, version: 2, owned: [], stock: {} };
+    for (const id of s.owned ?? []) {
+      if (id === 'float-eggs') { p.stock['bait-eggs'] = 20; continue; }
+      const t = tackle.get(id);
+      if (!t || t.price === 0) continue;
+      if (isDurable(t)) p.owned.push(id); else p.stock[id] = t.type === 'line' ? packOf(t) : 3;
+    }
+    if (p.loadout.terminal === 'float-eggs') p.loadout = { ...p.loadout, terminal: 'float-worm', bait: 'bait-eggs' };
+    for (const r of Object.values(p.records)) p.journal[r.speciesId] = { caught: 1, released: 0, on: {}, places: [r.locationId] };
+  } else p = { ...base, ...s, stats: { ...base.stats, ...s.stats } };
+  p.owned = p.owned.filter((id) => tackle.has(id));
+  p.broken = p.broken.filter((id) => tackle.has(id));
+  if (tackle.get(p.net)?.type !== 'net') p.net = base.net;
+  return p;
+}

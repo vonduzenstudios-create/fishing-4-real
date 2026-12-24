@@ -1,69 +1,243 @@
-import type { CatchRecord, Loadout } from '../sim/types';
+import type { Loadout } from '../sim/types';
 import type { EventBus } from '../core/events';
-import { tackle } from '../content/registry';
-
-export interface Profile {
-  version: 1;
-  xp: number;
-  credits: number;
-  owned: string[];
-  loadout: Loadout;
-  /** Tackle for fishing through the ice, remembered on its own. */
-  iceLoadout?: Loadout;
-  /** Best catch per species. */
-  records: Record<string, CatchRecord>;
-  caught: number;
-  lastLocation: string;
-}
+import { locations, species, tackle } from '../content/registry';
+import type { BaitKind, LocationDef, TackleDef } from '../content/types';
+import { clamp } from '../core/math';
+import { terminalOf } from '../sim/rig';
+import { GOALS } from './goals';
+import { jobsFor, type Job } from './jobs';
+import { ICE_STARTER, STARTER, isDurable, packOf, restore, RIGS, type Profile } from './profile';
 
 const KEY = 'f4r.profile';
 export const LEVELS = Array.from({ length: 50 }, (_, i) => Math.round(120 * Math.pow(i, 1.65)));
 export const levelOf = (xp: number) => { let l = 0; while (l < LEVELS.length && xp >= LEVELS[l]) l++; return l; };
 
-const fresh = (): Profile => ({
-  version: 1, xp: 0, credits: 250, caught: 0, records: {}, lastLocation: 'bow-river',
-  owned: [...tackle.values()].filter((t) => t.price === 0).map((t) => t.id),
-  loadout: { rod: 'rod-creek-210', reel: 'reel-2500', line: 'line-mono-3', terminal: 'lure-spinner-7' },
-});
+const hasIce = (location: object) => !!(location as { ice?: unknown }).ice;
 
-/** Experience, money, tackle and records, kept in the browser. */
+/** Experience, money, tackle, jobs and records, kept in the browser. It only listens to what happens on the water. */
 export class Progression {
   profile: Profile;
   constructor(private bus: EventBus, private store: Pick<Storage, 'getItem' | 'setItem'> = localStorage) {
-    let p: Profile | null = null;
-    try { p = JSON.parse(store.getItem(KEY) ?? 'null'); } catch { /* A damaged save starts over. */ }
-    this.profile = p?.version === 1 ? { ...fresh(), ...p, owned: [...new Set([...fresh().owned, ...p.owned])].filter((id) => tackle.has(id)) } : fresh();
-    for (const id of Object.values(this.profile.loadout)) if (!tackle.has(id)) this.profile.loadout = fresh().loadout;
+    let saved: unknown = null;
+    try { saved = JSON.parse(store.getItem(KEY) ?? 'null'); } catch { /* A damaged save starts over. */ }
+    this.profile = restore(saved);
+    this.tidy();
+    bus.on('strike', () => this.useBait());
     bus.on('landed', (r) => {
-      const before = this.level, best = this.profile.records[r.speciesId];
-      this.profile.xp += r.xp; this.profile.caught++;
-      if (!best || r.weight > best.weight) this.profile.records[r.speciesId] = r;
-      this.save();
-      if (this.level > before) bus.emit('message', { text: `Level ${this.level}. New tackle in the shop.` });
+      const p = this.profile, before = this.level, best = p.records[r.speciesId], kind = this.kind();
+      const j = (p.journal[r.speciesId] ??= { caught: 0, released: 0, on: {}, places: [] });
+      j.caught++; j.on[kind] = (j.on[kind] ?? 0) + 1; if (!j.places.includes(r.locationId)) j.places.push(r.locationId);
+      p.caught++;
+      if (r.tier === 'trophy') p.stats.trophies++;
+      if (r.tier === 'unique') p.stats.uniques++;
+      const line = tackle.get(this.loadout.line);
+      if (line?.type === 'line' && r.weight * 9.81 > line.strength) p.stats.lightLine++;
+      p.xp += r.xp;
+      if (!best) { p.xp += 40; bus.emit('message', { text: `New species: ${species.get(r.speciesId)?.name ?? ''}. +40 XP` }); }
+      else if (r.weight > best.weight) bus.emit('message', { text: 'Your personal best' });
+      if (!best || r.weight > best.weight) p.records[r.speciesId] = { ...r };
+      this.wearDown(r.speciesId, r.weight);
+      this.advance('landed', r, kind);
+      this.levelUp(before); this.save();
     });
-    bus.on('kept', (r) => { this.profile.credits += r.credits; this.save(); });
-    bus.on('released', () => { this.profile.xp += 10; this.save(); });
+    bus.on('kept', (r) => {
+      const before = this.level, why = this.whyNotKeep(r);
+      if (why) { bus.emit('message', { text: `${why}. You let it go.` }); this.release(r); }
+      else {
+        this.profile.catch.push({ speciesId: r.speciesId, weight: r.weight, credits: r.credits }); this.profile.stats.kept++;
+        this.advance('kept', r, this.kind());
+      }
+      this.levelUp(before); this.save();
+    });
+    bus.on('released', (r) => { const before = this.level; this.release(r); this.levelUp(before); this.save(); });
+    bus.on('lost', ({ reason, lineOut, speciesId, weight }) => {
+      this.profile.stats.lost++;
+      if (speciesId && weight) this.wearDown(speciesId, weight);
+      if (reason === 'line' || reason === 'teeth') this.loseRig(reason === 'line' ? lineOut ?? 0 : 0);
+      if (reason === 'rod') this.breakRod();
+      this.tidy(); this.save();
+    });
   }
+
   get level() { return levelOf(this.profile.xp); }
-  owns(id: string) { return this.profile.owned.includes(id); }
+  get location(): LocationDef | undefined { return locations.get(this.profile.lastLocation); }
+  /** The tackle in the hand at the current location. */
+  get loadout() { return this.loadoutFor(this.location ?? {}); }
+  /** The current location is fished through the ice. */
+  get onIce() { return hasIce(this.location ?? {}); }
+  get net() { const t = tackle.get(this.profile.net); if (t?.type !== 'net') throw new Error('No net'); return t; }
+  get catchWeight() { return this.profile.catch.reduce((s, f) => s + f.weight, 0); }
+  get catchValue() { return this.profile.catch.reduce((s, f) => s + f.credits, 0); }
+
+  // --- What the player has -------------------------------------------------------------------------------------------
+
+  owns(id: string) {
+    const t = tackle.get(id);
+    return !!t && (t.price === 0 || (isDurable(t) ? this.profile.owned.includes(id) : (this.profile.stock[id] ?? 0) > 0));
+  }
+  /** Pieces or metres left. Infinity for what never runs out. */
+  left(id: string) { const t = tackle.get(id); return !t ? 0 : t.price === 0 ? Infinity : isDurable(t) ? (this.owns(id) ? 1 : 0) : this.profile.stock[id] ?? 0; }
+  /** Rods and reels are bought once. A spool of line can be replaced when some is gone. */
+  canBuy(t: TackleDef) { return t.price > 0 && !(isDurable(t) && this.owns(t.id)) && !(t.type === 'line' && this.left(t.id) >= packOf(t)); }
+  /** Returns why it did not work, or null. */
   buy(id: string): string | null {
     const t = tackle.get(id);
-    if (!t || this.owns(id)) return null;
+    if (!t || !this.canBuy(t)) return null;
     if (this.level < t.unlockLevel) return `Opens at level ${t.unlockLevel}`;
     if (this.profile.credits < t.price) return 'Not enough credits';
-    this.profile.credits -= t.price; this.profile.owned.push(id); this.save();
+    this.profile.credits -= t.price;
+    if (isDurable(t)) this.profile.owned.push(id);
+    else this.profile.stock[id] = t.type === 'line' ? packOf(t) : (this.profile.stock[id] ?? 0) + packOf(t);
+    this.tidy(); this.save();
     return null;
   }
+  repairCost(id: string) {
+    const t = tackle.get(id), wear = this.profile.wear[id] ?? 0;
+    if (!t || t.price === 0) return 0;
+    return Math.ceil(t.price * (this.profile.broken.includes(id) ? 0.4 : 0.3 * wear));
+  }
+  repair(id: string): string | null {
+    const cost = this.repairCost(id);
+    if (this.profile.credits < cost) return 'Not enough credits';
+    this.profile.credits -= cost; delete this.profile.wear[id]; this.profile.broken = this.profile.broken.filter((x) => x !== id);
+    this.tidy(); this.save();
+    return null;
+  }
+  useNet(id: string) { if (tackle.get(id)?.type === 'net' && this.owns(id)) { this.profile.net = id; this.save(); } }
+
+  // --- Tackle in the hand -------------------------------------------------------------------------------------------
+
   /** What the player last used at this kind of place. A location with `ice` set has its own tackle. */
-  loadoutFor(location: { ice?: unknown }): Loadout {
-    if (!location.ice) return this.profile.loadout;
-    const l = this.profile.iceLoadout ?? { rod: 'rod-ice-70', reel: 'reel-2500', line: 'line-mono-3', terminal: 'lure-ice-spoon-7' };
+  loadoutFor(location: object): Loadout {
+    if (!hasIce(location)) return this.profile.loadout;
+    const l = this.profile.iceLoadout ?? ICE_STARTER;
     return [l.rod, l.reel, l.line, l.terminal].every((id) => tackle.has(id)) ? l : this.profile.loadout;
   }
-  setLoadout(location: { ice?: unknown }, l: Loadout) {
-    this.profile[location.ice ? 'iceLoadout' : 'loadout'] = { ...l };
+  setLoadout(location: object, l: Loadout) {
+    this.profile[hasIce(location) ? 'iceLoadout' : 'loadout'] = this.fit(l, hasIce(location));
     this.save();
   }
+  /** The loadout with one part changed. Give it to `Game.equip`. */
+  with(change: Partial<Loadout>): Loadout { return this.fit({ ...this.loadout, ...change }, this.onIce); }
+  /** Take another of the rods that stand ready. The one in the hand is put back as it is. */
+  pickRig(n: number): Loadout {
+    const p = this.profile;
+    p.rigs[p.rig] = { ...p.loadout };
+    p.rig = clamp(n, 0, RIGS - 1);
+    return this.fit(p.rigs[p.rig] ?? p.loadout, false);
+  }
+
+  /** Replace what is broken or used up with what everyone has, and note the wear and the line that is left. */
+  private fit(l: Loadout, ice: boolean): Loadout {
+    const p = this.profile, start: Loadout = ice ? ICE_STARTER : STARTER, has = (id: string | undefined, ...types: TackleDef['type'][]) => !!id && types.includes(tackle.get(id)?.type as never) && this.owns(id) && !p.broken.includes(id);
+    const out: Loadout = {
+      rod: has(l.rod, 'rod') ? l.rod : start.rod, reel: has(l.reel, 'reel') ? l.reel : start.reel, line: has(l.line, 'line') ? l.line : start.line,
+      terminal: has(l.terminal, 'lure', 'floatRig') ? l.terminal : tackle.get(l.terminal)?.type === 'floatRig' && !ice ? 'float-worm' : start.terminal,
+    };
+    if (has(l.leader, 'leader')) out.leader = l.leader;
+    if (has(l.hook, 'hook')) out.hook = l.hook;
+    // Floats and sinkers come with a worm, unless their own bait is something else.
+    const own = tackle.get(out.terminal);
+    if (l.bait || (own?.type === 'floatRig' && own.kind === 'worm')) out.bait = has(l.bait, 'bait') ? l.bait : 'bait-worm';
+    if (l.depth) out.depth = l.depth;
+    const { wear } = p, metres = this.left(out.line);
+    if (wear[out.rod]) out.rodWear = wear[out.rod];
+    if (wear[out.reel]) out.reelWear = wear[out.reel];
+    if (Number.isFinite(metres)) out.metres = Math.round(metres);
+    return out;
+  }
+  private tidy() {
+    const p = this.profile, l = this.loadout, now = this.onIce ? 'iceLoadout' : 'loadout';
+    p.loadout = this.fit(p.loadout, false);
+    if (p.iceLoadout && tackle.has('rod-ice-70')) p.iceLoadout = this.fit(p.iceLoadout, true);
+    const after = p[now] ?? l;
+    if (after.terminal !== l.terminal || after.bait !== l.bait) this.bus.emit('message', { text: `That was your last one. Now on the line: ${terminalOf(after).name.toLowerCase()}` });
+  }
+
+  private kind(): BaitKind { return terminalOf(this.loadout).kind; }
+  private take(id: string | undefined) { if (id && tackle.get(id)?.price) this.profile.stock[id] = Math.max(0, (this.profile.stock[id] ?? 0) - 1); }
+  /** A bait is gone after every bite, whether the fish is hooked or not. */
+  private useBait() {
+    const l = this.loadout;
+    if (tackle.get(l.terminal)?.type !== 'floatRig' || !l.bait) return;
+    this.take(l.bait); this.tidy(); this.save();
+  }
+  private loseRig(lineOut: number) {
+    const l = this.loadout, t = tackle.get(l.terminal), line = tackle.get(l.line), leader = l.leader ? tackle.get(l.leader) : null;
+    this.take(l.terminal); this.take(l.leader);
+    if (t?.type === 'floatRig') this.take(l.hook);
+    // A leader that is weaker than the line breaks first, and saves it.
+    if (line?.type === 'line' && line.price && !(leader?.type === 'leader' && leader.strength < line.strength)) this.profile.stock[l.line] = Math.max(0, (this.profile.stock[l.line] ?? 0) - lineOut * 0.6);
+    if ((this.profile.stock[l.line] ?? Infinity) < 40 && line?.price) { this.profile.stock[l.line] = 0; this.bus.emit('message', { text: 'Too little line left on the spool. You change to the basic one.' }); }
+  }
+  private breakRod() {
+    const { rod } = this.loadout;
+    this.take(this.loadout.terminal);
+    if (tackle.get(rod)?.price) this.profile.broken.push(rod);
+  }
+  /** Rods and reels suffer from strong fish, and hardly from small ones. The basic ones last forever. */
+  private wearDown(speciesId: string, weight: number) {
+    const s = species.get(speciesId), { rod, reel } = this.loadout, r = tackle.get(rod), e = tackle.get(reel);
+    if (!s) return;
+    const pull = s.fight.power * Math.pow(weight, 2 / 3), add = (id: string, limit: number) => { this.profile.wear[id] = clamp((this.profile.wear[id] ?? 0) + 0.003 + 0.03 * clamp(pull / limit) ** 2); };
+    if (r?.type === 'rod' && r.price) add(rod, r.maxLoad);
+    if (e?.type === 'reel' && e.price) add(reel, e.maxDrag);
+    this.tidy();
+  }
+
+  /** Why a fish cannot go into the net, or an empty text. */
+  whyNotKeep(r: { credits: number; weight: number }) {
+    const { net } = this;
+    return !r.credits ? 'This species is protected' : r.weight > net.maxFish ? `Your net takes fish up to ${net.maxFish} kg` : this.catchWeight + r.weight > net.capacity ? 'Your net is full. End the day to sell the catch' : '';
+  }
+
+  // --- Rewards ------------------------------------------------------------------------------------------------------
+
+  private release(r: Parameters<Progression['advance']>[1]) {
+    const p = this.profile, j = p.journal[r.speciesId];
+    p.xp += 10 + Math.round(r.xp * 0.25); p.stats.released++; if (j) j.released++;
+    this.advance('released', r, this.kind());
+  }
+  /** Today's jobs at the current location, with how far they are. */
+  jobs(): (Job & { done: number })[] {
+    const loc = this.location;
+    return loc ? jobsFor(loc, this.profile.day, this.jobLevel).map((j) => ({ ...j, done: Math.min(this.profile.jobs[j.id] ?? 0, j.target) })) : [];
+  }
+  /** Jobs keep the level that they were made for, so that they do not change under way. */
+  private get jobLevel() { return (this.profile.jobs['level'] ??= this.level); }
+  private advance(event: 'landed' | 'kept' | 'released', r: Parameters<Job['count']>[1], kind: BaitKind) {
+    const p = this.profile;
+    for (const j of this.jobs()) {
+      const n = j.count(event, r, kind);
+      if (!n || j.done >= j.target) continue;
+      p.jobs[j.id] = j.done + n;
+      if (p.jobs[j.id] < j.target - 1e-6) continue;
+      p.jobs[j.id] = j.target; p.credits += j.credits; p.xp += j.xp; p.stats.jobs++;
+      this.bus.emit('message', { text: `Job done. +${j.credits} credits, +${j.xp} XP` });
+    }
+    this.checkGoals();
+  }
+  private checkGoals() {
+    const p = this.profile;
+    for (const g of GOALS) if (!p.goals.includes(g.id) && g.value(p) >= g.target) {
+      p.goals.push(g.id); p.credits += g.credits; p.xp += g.xp;
+      this.bus.emit('message', { text: `Goal reached: ${g.name}. +${g.credits} credits` });
+    }
+  }
+  private levelUp(before: number) {
+    const now = this.level;
+    if (now <= before) return;
+    const found = [...tackle.values()].filter((t) => t.price && t.unlockLevel > before && t.unlockLevel <= now).map((t) => t.name);
+    this.bus.emit('message', { text: `Level ${now}.${found.length ? ` New in the shop: ${found.slice(0, 2).join(', ')}${found.length > 2 ? ' and more' : ''}` : ''}` });
+  }
+  /** Sell the catch and start a new day with new jobs. */
+  endDay() {
+    const p = this.profile, before = this.level, fish = p.catch.length, credits = this.catchValue;
+    p.credits += credits; p.stats.earned += credits; p.catch = []; p.day++; p.jobs = {};
+    this.checkGoals(); this.levelUp(before); this.save();
+    return { fish, credits };
+  }
+
   save() {
     try { this.store.setItem(KEY, JSON.stringify(this.profile)); } catch { /* Private mode: play on without saving. */ }
     this.bus.emit('progress', {});
