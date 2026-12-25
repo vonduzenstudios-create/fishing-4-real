@@ -20,6 +20,7 @@ game.load(params.get('at') ?? game.progress.profile.lastLocation, ui.progress).t
   if (params.has('still')) return; // tools/shot.mjs steps the frames by itself
   game.start();
   setInterval(() => ui.update(), 100);
+  setInterval(() => ui.drawDepth(), 40);
 }).catch((e: unknown) => {
   console.error(e);
   ui.fail('This place could not be loaded. Reload the page to try again.');

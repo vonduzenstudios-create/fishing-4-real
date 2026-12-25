@@ -1,4 +1,4 @@
-/** How a player likes to play in a headset. Kept in the browser, because it belongs to the person and not to the saved game. */
+/** How a player likes to play, mostly in a headset. Kept in the browser, because it belongs to the person and not to the saved game. */
 export interface ComfortSettings {
   /** The hand that holds the rod. */
   rodHand: 'left' | 'right';
@@ -8,10 +8,12 @@ export interface ComfortSettings {
   vignette: boolean;
   /** Raise the view to standing height for someone in a chair. */
   seated: boolean;
+  /** Show the depth of the bait, on the flat screen too. */
+  gauge: boolean;
 }
 
 const KEY = 'f4r.comfort';
-const DEFAULTS: ComfortSettings = { rodHand: 'right', smoothTurn: false, vignette: true, seated: false };
+const DEFAULTS: ComfortSettings = { rodHand: 'right', smoothTurn: false, vignette: true, seated: false, gauge: true };
 
 /** What was stored, with anything missing or broken replaced by the default. */
 export function readComfort(text: string | null): ComfortSettings {
@@ -21,7 +23,7 @@ export function readComfort(text: string | null): ComfortSettings {
   if (!raw || typeof raw !== 'object') return out;
   const r = raw as Partial<Record<keyof ComfortSettings, unknown>>;
   if (r.rodHand === 'left' || r.rodHand === 'right') out.rodHand = r.rodHand;
-  for (const k of ['smoothTurn', 'vignette', 'seated'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
+  for (const k of ['smoothTurn', 'vignette', 'seated', 'gauge'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
   return out;
 }
 

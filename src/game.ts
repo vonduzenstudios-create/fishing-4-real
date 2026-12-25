@@ -10,6 +10,7 @@ import { DesktopControls, Player, XRControls } from './input/controls';
 import { GameAudio } from './audio/audio';
 import { Progression } from './progression/save';
 import type { Fish } from './sim/fish';
+import { DepthGauge } from './sim/gauge';
 import { Session, type AnglerInput } from './sim/session';
 import type { Loadout } from './sim/types';
 import { loadModel } from './render/assets';
@@ -51,6 +52,8 @@ export class Game {
   readonly bus = new EventBus();
   readonly progress = new Progression(this.bus);
   readonly audio = new GameAudio(this.bus);
+  /** How deep the bait is and what lies below it, for the screen and the headset. */
+  readonly gauge = new DepthGauge(this.bus);
   readonly sky: Sky;
   readonly water: Water;
   readonly player: Player;
@@ -297,7 +300,7 @@ export class Game {
     if (!this.playing) { input.reel = 0; input.release = null; input.action = null; }
     // Lowered into the water, it swims off.
     if (this.hold && this.hold.dipped > 0.45 && s.phase === 'landed') input.action = 'release';
-    if (!away) s.update(dt, input);
+    if (!away) { s.update(dt, input); this.gauge.update(dt, s); }
     const { handle } = this.xr;
     // A hand on the handle turns it by itself.
     this.turns += xr && handle !== null ? THREE.MathUtils.euclideanModulo(handle - this.turns + 0.5, 1) - 0.5 : input.reel * dt;

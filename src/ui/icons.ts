@@ -22,6 +22,9 @@ const SHAPE: Record<string, { fill?: string; line?: string }> = {
 };
 const nameOf = (t: TackleDef) => (t.type === 'lure' || t.type === 'bait' ? t.look : t.type === 'floatRig' ? t.rig ?? 'float' : t.type === 'leader' && t.wire ? 'wire' : t.type);
 
+/** The outlines of a piece of tackle, for drawing it on a canvas. `other` is the shape to use when there is none. */
+export function shapeOf(t: TackleDef | undefined, other = 'worm') { return { ...(SHAPE[t ? nameOf(t) : other] ?? SHAPE[other]), color: t && 'color' in t ? t.color : '#8d4a3f' }; }
+
 export function icon(t: TackleDef) {
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), s = SHAPE[nameOf(t)] ?? {};
   svg.setAttribute('viewBox', '0 0 64 36'); svg.setAttribute('aria-hidden', 'true'); svg.classList.add('icon');

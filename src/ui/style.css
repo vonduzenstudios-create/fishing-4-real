@@ -63,6 +63,7 @@ input[type='range'] { accent-color: var(--brass); width: 100%; min-height: 32px;
 .hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65); }
 .hud .where { position: absolute; left: 24px; top: 20px; font-variant-numeric: tabular-nums; }
 .hud .tackle { position: absolute; right: 24px; bottom: 22px; width: 250px; font-variant-numeric: tabular-nums; }
+.hud .gauge { display: block; width: 220px; aspect-ratio: 220 / 200; margin: 0 0 14px auto; }
 .hud .line { display: flex; justify-content: space-between; }
 .hud .meter { height: 6px; background: rgba(0, 0, 0, 0.45); margin: 3px 0 8px; position: relative; } .hud .meter i { display: block; height: 100%; width: 0; background: var(--leaf); } .hud .meter u { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--ink); }
 .hud .power { position: absolute; left: 50%; bottom: 22%; width: 220px; margin-left: -110px; } .hud .power .meter { height: 8px; } .hud .power i { background: var(--brass); }
@@ -77,5 +78,5 @@ input[type='range'] { accent-color: var(--brass); width: 100%; min-height: 32px;
 .hud.landed .tackle, .hud.landed .hint, .hud.landed .dot { visibility: hidden; }
 [hidden] { display: none !important; }
 @media (max-width: 860px) { .menu[data-tab='tackle'] { overflow-y: auto; } .tackle-tab { grid-template-columns: 1fr; } .setup, .items { overflow: visible; } }
-@media (max-width: 560px) { .toast, .menu:not([hidden]) ~ .toast { font-size: 19px; top: 10px; width: max-content; padding: 6px 14px; } .menu { padding: 26px 20px; } .foot { margin: 0 -20px -28px; padding: 12px 20px 16px; } .purse { flex-wrap: wrap; } .menu nav { gap: 16px; } .item { grid-template-columns: 1fr auto; } .item .icon { display: none; } .hud .tackle { width: 190px; } .catch { right: 6vw; top: 56px; } }
+@media (max-width: 560px) { .toast, .menu:not([hidden]) ~ .toast { font-size: 19px; top: 10px; width: max-content; padding: 6px 14px; } .menu { padding: 26px 20px; } .foot { margin: 0 -20px -28px; padding: 12px 20px 16px; } .purse { flex-wrap: wrap; } .menu nav { gap: 16px; } .item { grid-template-columns: 1fr auto; } .item .icon { display: none; } .hud .tackle { width: 190px; } .hud .gauge { width: 170px; } .hud .hint, .hud .hint.low { bottom: 300px; } .catch { right: 6vw; top: 56px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
