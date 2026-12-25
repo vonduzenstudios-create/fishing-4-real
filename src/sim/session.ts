@@ -72,7 +72,7 @@ export class Session {
   private rubbed = false;
   private wire = false;
 
-  constructor(private world: World, private location: LocationDef, private species: Map<string, SpeciesDef>, private bus: EventBus, loadout: Loadout, seed = 7) {
+  constructor(readonly world: World, private location: LocationDef, private species: Map<string, SpeciesDef>, private bus: EventBus, loadout: Loadout, seed = 7) {
     this.r = rng(seed);
     this.loadout = loadout;
     const rig = rigOf(loadout);

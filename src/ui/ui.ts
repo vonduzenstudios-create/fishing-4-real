@@ -3,6 +3,7 @@ import { species } from '../content/registry';
 import { terminalOf } from '../sim/rig';
 import type { CatchRecord } from '../sim/types';
 import { bar, el } from './dom';
+import { drawGauge, GAUGE_H, GAUGE_W } from './gauge';
 import { catchLines, drilling, kg, LOST } from './format';
 import { Menu } from './menu';
 import { equip, takeRig } from './tackleList';
@@ -12,6 +13,7 @@ export class UI {
   private menu: Menu; private hud = el('div', { class: 'hud', hidden: true }); private card = el('section', { class: 'catch', hidden: true });
   private toastEl = el('div', { class: 'toast', role: 'status' }); private queue: string[] = []; private toastTimer = 0;
   private f = { where: el('div', { class: 'where' }), out: el('span'), drag: el('span'), load: el('i'), dragMark: el('u'), speed: el('span'), lure: el('div'), hint: el('div', { class: 'hint' }), power: el('div', { class: 'power', hidden: true }), charge: el('i') };
+  private gauge = el('canvas', { class: 'gauge', hidden: true, role: 'img', 'aria-label': 'Depth of the bait and the bottom' });
   vr = false;
   private loaded = false;
 
@@ -21,7 +23,7 @@ export class UI {
     this.menu = new Menu(game, { play: (vr) => void this.play(vr), toast: (t) => this.toast(t), vr: () => this.vr });
     f.power.append(el('div', { class: 'meter' }, f.charge));
     this.hud.append(f.where, el('div', { class: 'dot' }), f.power, f.hint,
-      el('div', { class: 'tackle' }, f.lure, el('div', { class: 'line' }, f.out, f.speed), el('div', { class: 'meter' }, f.load, f.dragMark), f.drag));
+      el('div', { class: 'tackle' }, this.gauge, f.lure, el('div', { class: 'line' }, f.out, f.speed), el('div', { class: 'meter' }, f.load, f.dragMark), f.drag));
     root.append(this.hud, this.card, this.menu.root, this.toastEl, this.loading);
     const { bus } = game;
     bus.on('message', ({ text }) => this.toast(text));
@@ -61,6 +63,7 @@ export class UI {
     const { game } = this, digit = /^Digit([1-4])$/.exec(e.code);
     if (!game.desktop.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
     if (digit && !e.repeat) { const n = Number(digit[1]) - 1; if (n !== game.progress.profile.rig || game.progress.onIce) this.toast(takeRig(game, n) ?? `Rod ${n + 1}: ${game.session.terminal.name}`, true); }
+    if (e.code === 'KeyB' && !e.repeat) { const { comfort } = game.xr, on = !comfort.settings.gauge; comfort.set({ gauge: on }); this.toast(on ? 'Depth picture on' : 'Depth picture off', true); }
     if (e.code !== 'BracketLeft' && e.code !== 'BracketRight') return;
     const t = terminalOf(game.progress.loadout);
     if (t.type !== 'floatRig' || t.rig === 'bottom') return this.toast('Only a float has a depth to set', true);
@@ -88,6 +91,17 @@ export class UI {
       el('dl', { class: 'keys' }, el('dt', {}, 'E'), el('dd', {}, why ? `${why}.` : `Keep it. ${r.credits} credits when you sell it.`), el('dt', {}, 'Q'), el('dd', {}, `Release it. +${10 + Math.round(r.xp * 0.25)} XP.`)),
       ...(why ? [] : [bar((p.catchWeight + r.weight) / p.net.capacity), el('small', {}, `Net ${kg(p.catchWeight)} of ${p.net.capacity} kg`)]));
     this.card.hidden = false;
+  }
+
+  /** The depth picture. A float moves quickly, so this runs more often than the text. */
+  drawDepth() {
+    const { game, gauge: c } = this, on = !this.hud.hidden && !this.root.hidden && game.gauge.shown && game.xr.comfort.settings.gauge;
+    c.hidden = !on;
+    if (!on) return;
+    const k = Math.min(devicePixelRatio, 2) * (c.clientWidth / GAUGE_W), w = Math.round(GAUGE_W * k), h = Math.round(GAUGE_H * k), g = c.getContext('2d')!;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, GAUGE_W, GAUGE_H);
+    drawGauge(g, game.gauge, game.session);
   }
 
   /** Text on the screen while fishing. */

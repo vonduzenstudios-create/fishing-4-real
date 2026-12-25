@@ -15,7 +15,7 @@ import { actionsFor, current, equip, facts, GROUPS, isBaited, itemsFor, likedHer
 const KEYS: [string, string][] = [
   ['W A S D', 'Walk and wade. Shift goes faster.'], ['Hold left button', 'Load the cast, let go to throw. Afterwards: reel in.'], ['Wheel', 'Reel speed'],
   ['Right button', 'Lift the rod. Do it when a fish bites, to set the hook.'], ['R / F', 'More or less drag'], ['Space', 'Land a tired fish'], ['E / Q', 'Keep or release'],
-  ['1 to 4', 'Take another of your rods'], ['[ and ]', 'Set the bait shallower or deeper below the float'], ['L', 'Headlamp on or off'], ['Tab', 'Menu'],
+  ['1 to 4', 'Take another of your rods'], ['[ and ]', 'Set the bait shallower or deeper below the float'], ['B', 'Depth picture on or off'], ['L', 'Headlamp on or off'], ['Tab', 'Menu'],
 ];
 const VR_KEYS: [string, string][] = [
   ['Rod hand trigger', 'Hold, swing the rod, and let go to cast.'], ['Free hand grip', 'Squeeze beside the reel and turn your hand to wind. The trigger winds for you.'],

@@ -27,7 +27,7 @@ for (let i = 0; i < shots.length; i++) {
     new Function('g', js)(g);
     if (/env|sky/.test(js)) { g.env.apply(); g.sky.bakeNow(); }
     window.steps(+frames); g.draw(); g.draw();
-    window.ui.update();
+    window.ui.update(); window.ui.drawDepth();
   }, [shots[i], opt.frames]);
   const path = shots.length > 1 ? out.replace(/(\.\w+)$/, `-${i}$1`) : out;
   await p.screenshot({ path, type: 'jpeg', quality: 90, timeout: 120000 });

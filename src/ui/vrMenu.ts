@@ -171,8 +171,9 @@ export class VRMenu {
       row(1, 'Turn', 'Steps are easier on the stomach.', [['In steps', !c.smoothTurn, { smoothTurn: false }], ['Smoothly', c.smoothTurn, { smoothTurn: true }]]);
       row(2, 'While the stick moves you', 'A darker edge helps against feeling sick.', [['Dark edge', c.vignette, { vignette: true }], ['Full view', !c.vignette, { vignette: false }]]);
       row(3, 'You are', 'Seated raises you to standing height.', [['Standing', !c.seated, { seated: false }], ['Seated', c.seated, { seated: true }]]);
-      button('Put me back in the middle', 40, 700, 420, 70, () => { game.xr.arrive(); return 'You are back at your place.'; });
-      text(`${Math.round(game.fps)} frames a second. ${game.pacing}`, 40, 830, 25, DIM);
+      row(4, 'Depth picture', 'Shows your bait and the bottom, above the rod.', [['On the rod', c.gauge, { gauge: true }], ['Hidden', !c.gauge, { gauge: false }]]);
+      button('Put me back in the middle', 40, 808, 420, 70, () => { game.xr.arrive(); return 'You are back at your place.'; });
+      text(`${Math.round(game.fps)} frames a second. ${game.pacing}`, 40, 928, 25, DIM);
     }
     if (this.page === 'day') {
       const n = p.profile.catch.length;

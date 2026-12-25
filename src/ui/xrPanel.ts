@@ -3,17 +3,21 @@ import type { Game } from '../game';
 import type { RodModel } from '../render/tackleModel';
 import { species } from '../content/registry';
 import { catchLines, drilling, LOST } from './format';
+import { drawGauge, GAUGE_H, GAUGE_W } from './gauge';
 import { VRMenu } from './vrMenu';
 
 /** In a headset there is no flat screen on top of the world: a small tag on the rod shows the state, and a card shows the catch. */
 export class XRPanel {
   readonly group = new THREE.Group();
-  private tag: ReturnType<typeof card>; private catchCard: ReturnType<typeof card>;
+  private tag: ReturnType<typeof card>; private catchCard: ReturnType<typeof card>; private depth: ReturnType<typeof card>;
   readonly menu: VRMenu;
-  private notes: string[] = []; private noteTime = 0; private tick = 0;
+  private notes: string[] = []; private noteTime = 0; private tick = 0; private depthTick = 0;
   private tried = '';
   constructor(private game: Game) {
     this.tag = card(512, 160, 0.11); this.catchCard = card(768, 512, 0.42);
+    this.depth = card(GAUGE_W * 2, GAUGE_H * 2, 0.11, false);
+    // The depth picture stands on top of the tag and turns with it.
+    this.depth.mesh.position.y = 0.072; this.tag.mesh.add(this.depth.mesh);
     this.group.add(this.tag.mesh, this.catchCard.mesh);
     this.tag.mesh.visible = this.catchCard.mesh.visible = false;
     this.menu = new VRMenu(game); this.group.add(this.menu.group);
@@ -72,6 +76,8 @@ export class XRPanel {
       if (this.catchCard.mesh.position.distanceTo(p) > 0.7) this.catchCard.mesh.position.copy(p);
       this.catchCard.mesh.lookAt(eye);
     }
+    this.depth.mesh.visible = this.game.gauge.shown && this.game.xr.comfort.settings.gauge;
+    if (this.depth.mesh.visible && (this.depthTick -= dt) <= 0) { this.depthTick = 1 / 15; this.depth.draw((g) => { g.save(); g.scale(2, 2); drawGauge(g, this.game.gauge, s); g.restore(); }); }
     if (this.tick > 0) return;
     this.tick = 0.15;
     const load = Math.min(t.tension / t.line.strength, 1);
@@ -84,7 +90,7 @@ export class XRPanel {
   }
 }
 
-function card(w: number, h: number, width: number) {
+function card(w: number, h: number, width: number, board = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, (width * h) / w), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthTest: false }));
@@ -93,7 +99,8 @@ function card(w: number, h: number, width: number) {
     mesh,
     draw(fn: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
       const g = c.getContext('2d')!;
-      g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(18,24,22,0.78)'; g.beginPath(); g.roundRect(0, 0, w, h, 22); g.fill();
+      g.clearRect(0, 0, w, h);
+      if (board) { g.fillStyle = 'rgba(18,24,22,0.78)'; g.beginPath(); g.roundRect(0, 0, w, h, 22); g.fill(); }
       fn(g, w, h); tex.needsUpdate = true;
     },
   };

@@ -72,6 +72,12 @@ wants it. Interest builds from there: `hold`, `follow`, `peck` (bait only), `str
 turned away is harder to fool with the same kind of lure for some minutes. `Session` only asks: does it take, how does it pull,
 how good was the strike. After the strike a `Fight` picks the moves, spends the stamina and decides if the hook holds.
 
+## The depth picture
+
+`sim/gauge.ts` watches the end of the line: how deep the bait, the lure or the hooked fish is, where the bed is below it, how far the
+float is pulled under, and the way of the last 12 seconds. `drawGauge()` in `ui/gauge.ts` draws that on a canvas. The flat screen shows it
+above the tackle, and the headset on the rod. B or the Comfort page hides it. It never shows a fish that is not hooked.
+
 ## Holding a fish
 
 `sim/hold.ts` decides how a fish is held, from its species, length and weight: in the `palm`, in `one` hand, in `two` hands, or on the
