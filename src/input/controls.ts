@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Session, AnglerInput } from '../sim/session';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { freesRod, holdKind, type HoldKind } from '../sim/hold';
+import { castDirection, castPower, LEAST, SWEET } from './cast';
 import { Comfort } from './comfort';
 import { IceStance } from './iceStance';
 import { MouseLook } from './look';
@@ -99,10 +100,18 @@ export class DesktopControls implements Controls {
   private left = false; private right = false;
   private rod = { pitch: 0.75, yaw: -0.12, x: 0 };
   private swing = -1; private power = 0;
+  /** Seconds that the cast has been loading. */
+  private loading = 0;
+  /** While the right button is down the mouse moves the rod: radians to the right, and up. */
+  private side = 0; private tilt = 0; private leaning = false;
+  /** A jolt of the view, 0..1, for a strike or a line that parts. */
+  private jolt = 0; private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private lag = new THREE.Vector2();
   private pending: AnglerInput['action'] = null;
   onMenu: () => void = () => {};
   onLamp: () => void = () => {};
+  /** The knob of the drag moved by one click. */
+  onDrag: () => void = () => {};
 
   constructor(private player: Player, private canvas: HTMLCanvasElement, private toggleHelp: () => void) {
     addEventListener('keydown', (e) => {
@@ -131,7 +140,10 @@ export class DesktopControls implements Controls {
     addEventListener('mousemove', (e) => {
       if (!this.enabled || (document.pointerLockElement !== canvas && !(e.buttons & 4))) return;
       const k = 0.0021 * this.mouse * (this.player.camera.fov / 65);
-      if (!this.look.move(e.movementX, e.movementY, k)) return;
+      // The rod goes where the hand pulls, and the eyes follow it a little.
+      const eyes = this.leaning ? 0.3 : 1;
+      if (!this.look.move(e.movementX * eyes, e.movementY * eyes, k)) return;
+      if (this.leaning) { this.side = clamp(this.side + e.movementX * k * 1.7, -1.25, 1.25); this.tilt = clamp(this.tilt - e.movementY * k * 1.7, -0.9, 0.2); return; }
       this.lag.x = clamp(this.lag.x + e.movementX * 0.0005, -0.16, 0.16);
       this.lag.y = clamp(this.lag.y + e.movementY * 0.0004, -0.12, 0.12);
     });
@@ -144,7 +156,11 @@ export class DesktopControls implements Controls {
   }
   /** Look straight at something, without easing. */
   setPitch(p: number) { this.look.set(this.player.yaw, p); }
-  reset() { this.left = this.right = this.peer = false; this.charge = null; this.swing = -1; this.keys.clear(); }
+  reset() { this.left = this.right = this.peer = false; this.charge = null; this.swing = -1; this.loading = 0; this.keys.clear(); }
+  /** Shake the view, as a jerk on the rod does. */
+  kick(strength: number) { if (!this.calm) this.jolt = Math.max(this.jolt, strength); }
+  /** Where the cast goes that is being loaded, or null. */
+  get aim() { return (this.charge ?? 0) < LEAST ? null : { direction: castDirection(this.look.pitch, this.player.yaw), power: this.charge!, clean: this.charge! >= SWEET }; }
 
   /** Hold Z to look closely at the float, the lure or the fish. The eyes follow it. */
   private peek(dt: number, s: Session) {
@@ -154,7 +170,8 @@ export class DesktopControls implements Controls {
       const to = s.tether.pos.clone().setY(Math.max(s.tether.pos.y, 0)).sub(cam.getWorldPosition(new THREE.Vector3())), flat = Math.hypot(to.x, to.z);
       if (flat > 1.5) look.aim(Math.atan2(-to.x, -to.z), Math.atan2(to.y, flat), damp(7, dt));
     }
-    const fov = lerp(VIEW, VIEW * 0.3, smoothstep(0, 1, this.zoom));
+    this.jolt *= Math.exp(-6 * dt); if (this.jolt < 0.004) this.jolt = 0;
+    const fov = lerp(VIEW, VIEW * 0.3, smoothstep(0, 1, this.zoom)) - this.jolt * 5;
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   }
 
@@ -179,14 +196,16 @@ export class DesktopControls implements Controls {
     const stand = ice ? this.stance.eye : 1.66;
     cam.position.set(0, lerp(stand, Math.min(stand, 0.98), smoothstep(0, 1, this.crouch)) + bob, 0);
     if (ice) cam.position.add(this.stance.lean);
-    cam.rotation.set(look.pitch, 0, 0, 'YXZ');
-    if (keys.has('KeyR')) s.tether.drag = clamp(s.tether.drag + dt * 0.35, 0.03, 1);
-    if (keys.has('KeyF')) s.tether.drag = clamp(s.tether.drag - dt * 0.35, 0.03, 1);
+    cam.rotation.set(look.pitch + this.jolt * 0.035 * Math.cos(this.jolt * 14), 0, this.jolt * 0.02 * Math.sin(this.jolt * 23), 'YXZ');
+    const drag = s.tether.drag, dial = (keys.has('KeyR') ? 1 : 0) - (keys.has('KeyF') ? 1 : 0);
+    if (dial) { s.tether.drag = clamp(drag + dial * dt * 0.35, 0.03, 1); if (Math.floor(drag * 25) !== Math.floor(s.tether.drag * 25)) this.onDrag(); }
     this.lag.multiplyScalar(1 - damp(5, dt));
 
     // Where the rod points, as pitch and yaw against the view.
     let pitch = 0.62, yaw = -0.05, rate = 7;
-    out.release = null; out.pay = false; out.drill = null;
+    out.release = null; out.pay = false; out.drill = null; out.brake = this.right && s.phase === 'flying';
+    this.leaning = this.right && !ice && (s.phase === 'fishing' || s.phase === 'fight');
+    if (!this.leaning) { const k = damp(9, dt); this.side -= this.side * k; this.tilt -= this.tilt * k; }
     if (!this.left) this.spent = false;
     if (ice) {
       if (s.phase === 'ready') {
@@ -202,17 +221,16 @@ export class DesktopControls implements Controls {
         const t = this.swing / 0.2;
         pitch = lerp(2.35, 0.5, Math.min(t, 1)); rate = 40;
         if (t >= 1) {
-          const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(clamp(look.pitch, -0.4, 0.5) + 0.42, player.yaw, 0, 'YXZ'));
-          out.release = { direction: dir, power: this.power };
+          out.release = { direction: castDirection(look.pitch, player.yaw), power: this.power, clean: this.power >= SWEET };
           this.swing = -1;
         }
-      } else if (this.left) { this.charge = Math.min(1, (this.charge ?? 0) + dt / 1.25); pitch = 0.95 + 1.35 * this.charge; yaw = -0.12; }
-      else if (this.charge !== null) { this.power = this.charge; this.charge = null; if (this.power > 0.08) this.swing = 0; }
+      } else if (this.left) { this.charge = castPower((this.loading += dt)); pitch = 0.95 + 1.35 * this.charge; yaw = -0.12; }
+      else if (this.charge !== null) { this.power = this.charge; this.charge = null; this.loading = 0; if (this.power > LEAST) this.swing = 0; }
     } else {
       this.charge = null;
       if (s.phase === 'flying') { pitch = 0.42; yaw = 0; }
       if (s.phase === 'fight') pitch = 0.85;
-      if (this.right) { pitch = 1.42; rate = 11; }
+      if (this.right) { pitch = 1.42 - Math.abs(this.side) * 0.85 + this.tilt; yaw = -this.side; rate = 11; }
       if (s.phase === 'landed') { pitch = 1.1; yaw = -0.55; }
     }
     const k = damp(rate, dt);
