@@ -15,11 +15,11 @@ import { actionsFor, current, equip, facts, GROUPS, isBaited, itemsFor, likedHer
 const KEYS: [string, string][] = [
   ['W A S D', 'Walk and wade. Shift goes faster.'], ['Hold left button', 'Load the cast, and let go when the ring lies where you want it. The gold end of the bar is a clean cast. Afterwards: reel in.'], ['Wheel', 'Reel speed'],
   ['Right button', 'Lift the rod. Do it when a fish bites, to set the hook. Keep it down and move the mouse to pull to a side, against the fish. While the lure flies, it brakes it.'], ['R / F', 'More or less drag'], ['Space', 'Land a tired fish'], ['E / Q', 'Keep or release'],
-  ['1 to 4', 'Take another of your rods'], ['[ and ]', 'Set the bait shallower or deeper below the float, also while it is out'], ['Z', 'Hold to look closely at your float, lure or fish. The middle button does the same.'], ['T', 'Fishing guide on or off'], ['B', 'Depth picture on or off'], ['L', 'Headlamp on or off'], ['Tab', 'Menu'],
+  ['1 to 4', 'Take another of your rods'], ['N', 'Put a rod with a float or bottom rig on its stand and take the next one. Near a stand: take that rod. An alarm calls you when a fish bites.'], ['V', 'Throw groundbait to your bait, or to where you look'], ['[ and ]', 'Set the bait shallower or deeper below the float, also while it is out'], ['Z', 'Hold to look closely at your float, lure or fish. The middle button does the same.'], ['T', 'Fishing guide on or off'], ['B', 'Depth picture on or off'], ['L', 'Headlamp on or off'], ['Tab', 'Menu'],
 ];
 const VR_KEYS: [string, string][] = [
   ['Rod hand trigger', 'Hold, swing the rod, and let go to cast.'], ['Free hand grip', 'Squeeze beside the reel and turn your hand to wind. The trigger winds for you.'],
-  ['Lift the rod', 'Sets the hook'], ['A / B', 'Land and keep, or release'], ['X / Y', 'Less or more drag'], ['Sticks', 'Walk and turn. Press the left stick for the menu, and the right one for the headlamp.'],
+  ['Lift the rod', 'Sets the hook'], ['A / B', 'Land and keep, or release'], ['X / Y', 'Less or more drag'], ['A / B with no fish on', 'Put the rod on its stand or take it, and throw groundbait'], ['Sticks', 'Walk and turn. Press the left stick for the menu, and the right one for the headlamp.'],
 ];
 const ICE_KEYS: [string, string][] = [
   ['Left button', 'Drop the lure down the hole. Afterwards: reel in.'], ['Right button', 'Tap to jig. Hold it to strike.'], ['X', 'Give line'], ['G, hold', 'Drill a hole'], ['C', 'Kneel and look into the hole'],

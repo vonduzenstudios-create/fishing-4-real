@@ -1,10 +1,12 @@
 import { Vector3 } from 'three';
-import type { FloatRigDef, LocationDef, LureDef, SpeciesDef } from '../content/types';
+import type { FloatRigDef, GroundbaitDef, LocationDef, LureDef, SpeciesDef } from '../content/types';
 import { clamp, damp, rng, type Rng } from '../core/math';
 import type { EventBus } from '../core/events';
-import { lengthOf, rollWeight, tierOf, type Conditions, type Presentation } from './appeal';
+import { activityAt, comfort, lengthOf, rollWeight, tierOf, type Conditions, type Presentation } from './appeal';
+import { eagerness, FEED_FAR, FEEDS, feedTaste, type Feed } from './feed';
 import { Fish } from './fish';
 import type { IceSheet } from './ice';
+import { Rest, STANDS } from './rest';
 import { biteOff, hookHold, rigOf, safeDrag } from './rig';
 import { Technique } from './technique';
 import { Tether, castSpeed, type EndBody, type World } from './tether';
@@ -31,6 +33,8 @@ export interface AnglerInput {
   drill?: Vector3 | null;
 }
 
+/** How readily each kind of lure catches on the bottom. */
+const GRIPS: Record<LureDef['look'], number> = { spinner: 1, spoon: 1, crankbait: 0.8, jig: 0.6, soft: 0.25, popper: 0, frog: 0 };
 export const LEADER = 0.75;
 /** Line below the tip of a short ice rod while it is not in use. */
 const ICE_LEADER = 0.4;
@@ -50,7 +54,18 @@ const PATIENCE = 25, VISITS = 12;
 export class Session {
   phase: Phase = 'ready';
   readonly fish: Fish[] = [];
-  readonly tether: Tether;
+  tether: Tether;
+  /** Rods that fish by themselves on the bank. */
+  readonly rests: Rest[] = [];
+  /** Groundbait in the water. */
+  readonly feeds: Feed[] = [];
+  /** Where the lure hangs on the bottom, or null. */
+  snag: Vector3 | null = null;
+  /** How readily this place holds a lure, 1 = gravel and stones. */
+  snags = 1;
+  private worry = 0; private strain = 0;
+  /** Seconds until the next fish comes to the groundbait. */
+  private lure = 5;
   terminal: LureDef | FloatRigDef;
   loadout: Loadout;
   hooked: Fish | null = null;
@@ -80,6 +95,8 @@ export class Session {
   private prevAxis = new Vector3(0, 1, 0);
   /** Seconds that the bait has been in the water without a bite. */
   private quiet = 0;
+  /** Where the last cast came down. */
+  private fell = new Vector3();
   private overload = 0;
   private clicks = 0;
   private nibble = 0;
@@ -105,15 +122,116 @@ export class Session {
   equip(l: Loadout) {
     if (this.phase !== 'ready') return false;
     if (l.line !== this.loadout.line) this.wear = 0;
-    const rig = rigOf(l), old = this.loadout;
-    this.loadout = { ...l };
-    this.terminal = rig.terminal; this.wire = rig.wire;
+    const old = this.loadout, rig = this.take(l);
     Object.assign(this.tether, { rod: rig.rod, reel: rig.reel, line: rig.line });
     if (l.rod !== old.rod || l.reel !== old.reel || l.line !== old.line || l.leader !== old.leader) this.tether.drag = safeDrag(rig);
     this.tether.body = this.lureBody();
     this.tether.reset(this.leader);
     return true;
   }
+
+  private take(l: Loadout) {
+    const rig = rigOf(l);
+    this.loadout = { ...l }; this.terminal = rig.terminal; this.wire = rig.wire;
+    return rig;
+  }
+
+  // --- Rods on stands -----------------------------------------------------------------------------------------------
+
+  /** Why the rod in the hand cannot go on a stand, or null. */
+  whyNotRest(): string | null {
+    if (this.world.ice) return 'One rod is enough on the ice';
+    if (this.rests.length >= STANDS) return `You have ${STANDS} stands, and both hold a rod`;
+    if (this.terminal.type !== 'floatRig') return 'A lure needs your hand. Only a float or a bottom rig can fish by itself';
+    if (this.phase !== 'fishing' || this.world.ground(this.tether.pos.x, this.tether.pos.z) > -0.1) return 'Cast out first. Then the rod can go on its stand';
+    return this.biter ? 'A fish has the bait. Strike!' : null;
+  }
+  /** Put the rod down at a place and take another one. `rig` is the number of the rod that is put down. */
+  rest(rig: number, at: Vector3, next: Loadout): Rest | null {
+    if (this.whyNotRest() || this.terminal.type !== 'floatRig') return null;
+    const down = this.down(rig, at), t = this.tether;
+    const r = this.take(next);
+    this.tether = new Tether(r.rod, r.reel, r.line);
+    this.tether.base.copy(t.base); this.tether.axis.copy(this.prevAxis);
+    this.tether.drag = safeDrag(r); this.tether.body = this.lureBody(); this.tether.reset(this.leader);
+    this.wear = 0; this.phase = 'ready';
+    return down;
+  }
+  private down(rig: number, at: Vector3) {
+    const r = new Rest(rig, this.tether, this.terminal as FloatRigDef, this.loadout, this.wire, this.wear, at.clone(), this.world, this.r, this.bus);
+    this.rests.push(r);
+    return r;
+  }
+  /**
+   * Take a rod from its stand. A bait that is still out changes places with it: `rig` is the number of the rod in the hand. Returns the rod
+   * that went on the stand, if any, or why it does not work.
+   */
+  pickUp(r: Rest, rig: number): { down: Rest | null } | string {
+    const busy = this.phase !== 'ready', swap = this.phase === 'fishing' && this.terminal.type === 'floatRig' && !this.biter;
+    if (busy && !swap) return this.phase === 'fight' ? 'Land this fish first' : 'Reel in first';
+    this.rests.splice(this.rests.indexOf(r), 1);
+    const hand = this.tether, down = swap ? this.down(rig, r.at) : null, t = (this.tether = r.tether);
+    // Into the hand with it, before the physics can see how far that was.
+    t.base.copy(hand.base); t.axis.copy(this.prevAxis); t.tip.copy(t.base).addScaledVector(t.axis, t.rod.length); t.tipVel.set(0, 0, 0); t.lineOut = Math.max(t.lineOut, t.reach + (r.fish ? 0 : 0.05));
+    this.loadout = r.loadout; this.terminal = r.terminal; this.wire = r.wire; this.wear = r.wear;
+    this.hook.copy(r.hook); this.hooked = r.hooked; this.biter = r.biter; this.quiet = 0; this.loose = false;
+    this.feat = { dots: 0, name: '', strike: r.hooked?.hookQuality ?? 0 };
+    if (this.biter) this.strikeTime = this.strikeSpan = Math.max(r.left, 1.8);
+    if (this.hooked) t.body.force = this.force.clone();
+    this.phase = this.hooked ? 'fight' : 'fishing';
+    if (this.hooked) this.bus.emit('hooked', { speciesId: this.hooked.species.id, quality: this.hooked.hookQuality });
+    return { down };
+  }
+
+  // --- Groundbait ---------------------------------------------------------------------------------------------------
+
+  /** Why groundbait cannot be thrown to a place, or null. */
+  whyNotFeed(x: number, z: number) {
+    return this.world.ice ? 'Groundbait does not go through the ice' : this.world.ground(x, z) > -0.2 ? 'Throw it where the water is deeper' : this.feeds.length >= FEEDS ? 'Enough for now. Let them eat first' : null;
+  }
+  feed(def: GroundbaitDef, x: number, z: number) {
+    this.feeds.push({ def, x, z, left: def.seconds }); this.lure = Math.min(this.lure, 3);
+    this.bus.emit('fed', { x, z, id: def.id });
+  }
+  /** Fish that like the feed come to it, one after the other. */
+  private feast(dt: number) {
+    for (let i = this.feeds.length - 1; i >= 0; i--) if ((this.feeds[i].left -= dt) <= 0) this.feeds.splice(i, 1);
+    for (const f of this.fish) f.fed = this.feeds.length ? eagerness(this.feeds, f.species, f.pos.x, f.pos.z) : 1;
+    if (!this.feeds.length || (this.lure -= dt) > 0) return;
+    this.lure = 5 + this.r() * 5;
+    const at = this.feeds[Math.floor(this.r() * this.feeds.length)], far = (f: Fish) => Math.hypot(f.pos.x - at.x, f.pos.z - at.z);
+    const able = this.fish.filter((f) => f.state === 'hold' && far(f) > 4 && far(f) < FEED_FAR && this.r() < feedTaste(at.def, f.species) * (0.5 + at.def.power)).sort((a, b) => far(a) - far(b)).slice(0, 5);
+    if (able.length) this.call(able, at.x, at.z, 0.5, 3);
+  }
+  private call(able: Fish[], x: number, z: number, near: number, spread: number) {
+    for (let k = 0; k < 12; k++) {
+      const a = this.r() * 6.283, d = near + this.r() * spread;
+      if (able[Math.floor(this.r() * able.length)].visit(this.world, x + Math.cos(a) * d, z + Math.sin(a) * d)) return;
+    }
+  }
+
+  // --- The bottom ---------------------------------------------------------------------------------------------------
+
+  /** A lure that is dragged over the bed can get stuck. Short pulls free it. Too much force breaks the line. */
+  private dredge(dt: number, turn: number) {
+    const t = this.tether;
+    if (this.snag) {
+      if (this.phase !== 'fishing' || this.biter) return this.free();
+      t.pos.copy(this.snag); t.vel.set(0, 0, 0);
+      this.worry -= dt;
+      if ((turn > 1.2 || t.tipVel.length() > 2.6) && this.worry <= 0) { this.worry = 0.35; if (this.r() < 0.4) return this.free(); }
+      // A steady pull with a strong line bends the hook open, or rips the weed out.
+      const load = t.tension / (t.line.strength * (1 - this.wear * 0.7));
+      if (load > 0.45 && this.r() < 0.25 * load * dt) return this.free();
+      this.strain = load > 1 ? this.strain + dt * load * load : Math.max(0, this.strain - dt);
+      if (this.strain > 0.35) { this.snag = null; this.lose('line'); }
+      return;
+    }
+    if (this.terminal.type !== 'lure' || this.world.ice || this.phase !== 'fishing' || this.biter || !t.inWater) return;
+    const pace = Math.hypot(t.vel.x, t.vel.z), low = t.pos.y - this.world.ground(t.pos.x, t.pos.z) < 0.09;
+    if (low && pace > 0.2 && t.reeling > 0.05 && this.r() < pace * dt * 0.012 * this.snags * GRIPS[this.terminal.look]) { this.snag = t.pos.clone(); this.worry = 0.3; this.strain = 0; this.bus.emit('snag', { on: true }); }
+  }
+  private free() { this.snag = null; this.tether.vel.set(0, 0.6, 0); this.bus.emit('snag', { on: false }); }
 
   private lureBody(): EndBody {
     const t = this.terminal;
@@ -198,10 +316,13 @@ export class Session {
     // While a float drifts back, the angler takes in the loose line without being told. Otherwise a strike would only move the loops.
     if (this.phase === 'fishing' && !t.bail && !ice && this.terminal.type === 'floatRig' && t.slack > 0.5) t.lineOut -= Math.min(t.slack - 0.5, 1.2 * dt);
     t.update(dt, this.world);
+    this.dredge(dt, turn);
+    for (const r of this.rests) r.update(dt);
+    this.feast(dt);
     if (held) { t.pos.copy(held); t.vel.set(0, 0, 0); t.tension = 0; t.impact = 0; }
     if (t.impact > 0.5 && !wasWet) this.bus.emit(this.hooked ? 'jump' : 'splash', this.hooked ? { x: t.pos.x, z: t.pos.z, weight: this.hooked.weight } : { x: t.pos.x, z: t.pos.z, strength: clamp(t.impact / 18) } as never);
     if (this.phase === 'flying' && (t.inWater || t.onGround)) {
-      this.phase = 'fishing';
+      this.phase = 'fishing'; this.fell.copy(t.pos);
       this.sinking = !!ice && !(this.terminal.type === 'floatRig' && this.terminal.rig !== 'bottom');
       if (!this.sinking) { t.bail = false; t.lineOut = t.reach * 1.01 + 0.1; }
     }
@@ -313,9 +434,10 @@ export class Session {
     const p = active ? this.presentation() : null;
     if (active && (this.quiet += dt) > PATIENCE) { this.quiet -= VISITS; this.invite(); }
     for (const f of this.fish) {
-      if (f === this.hooked || f === this.biter || f.state === 'landed') continue;
+      if (f === this.hooked || f === this.biter || f.state === 'landed' || f.state === 'hooked') continue;
       const near = this.phase === 'fishing' && f.pos.distanceToSquared(this.hook) < 121;
-      if (f.think(dt, this.world, near && active ? this.hook : null, p, this.conditions, bang, this.fish) && !this.biter) {
+      if (this.rests.length && this.nose(dt, f, near && active ? f.pos.distanceToSquared(this.hook) : Infinity, bang)) continue;
+      if (f.think(dt, this.world, near && active && !this.snag ? this.hook : null, p, this.conditions, bang, this.fish) && !this.biter) {
         this.biter = f; this.quiet = 0;
         this.strikeTime = this.strikeSpan = f.keepTime(this.terminal.type === 'floatRig');
         this.nibble = 0; this.loose = false;
@@ -343,14 +465,26 @@ export class Session {
     if (this.strikeTime <= 0) this.letGo(b, this.loose ? 'Your line was slack, so the strike did not reach it. Wind in the loose line first.' : 'It let go. Strike sooner next time.');
   }
 
+  /** A fish that is nearer to the bait of a rod on a stand looks at that one. Returns false when it is not. */
+  private nose(dt: number, f: Fish, mine: number, bang: Vector3 | null) {
+    let best: Rest | null = null, d = Math.min(mine, 121);
+    for (const r of this.rests) { if (f === r.biter) return true; const k = f.pos.distanceToSquared(r.hook); if (k < d && !r.fish) { d = k; best = r; } }
+    const p = best?.offer;
+    if (!best || !p) return false;
+    if (f.think(dt, this.world, best.hook, p, this.conditions, bang, this.fish)) best.bite(f);
+    if (f.nudge > 0) { best.tether.vel.y -= Math.min(0.7, (f.nudge * 0.05) / best.tether.body.mass); this.bus.emit('alarm', { rig: best.rig, state: 'touch' }); }
+    return true;
+  }
+
   /** Fish move about, so no spot stays empty for good. One that likes the bait, from further off, comes to live near it. */
   private invite() {
-    const { hook, terminal, world } = this, near = (f: Fish) => Math.hypot(f.pos.x - hook.x, f.pos.z - hook.z);
-    const able = this.fish.filter((f) => f.state === 'hold' && f.wary < 8 && (f.species.diet[terminal.kind] ?? 0) > 0.3 && near(f) > 7 && near(f) < 60).sort((a, b) => near(a) - near(b)).slice(0, 6);
-    for (let k = 0; k < 12 && able.length; k++) {
-      const a = this.r() * 6.283, d = 2 + this.r() * 3;
-      if (able[Math.floor(this.r() * able.length)].visit(world, hook.x + Math.cos(a) * d, hook.z + Math.sin(a) * d)) return;
-    }
+    const { hook, terminal } = this, near = (f: Fish) => Math.hypot(f.pos.x - hook.x, f.pos.z - hook.z);
+    // The hungry ones come from further off than those that hardly care for it.
+    const keen = (f: Fish) => (f.species.diet[terminal.kind] ?? 0) * activityAt(f.species, this.conditions.hour) * comfort(f.species, this.conditions.waterTemp), rank = (f: Fish) => near(f) / (0.05 + keen(f) ** 2);
+    const able = this.fish.filter((f) => f.state === 'hold' && f.wary < 8 && (f.species.diet[terminal.kind] ?? 0) > 0.3 && near(f) > 7 && near(f) < 60).sort((a, b) => rank(a) - rank(b)).slice(0, 6);
+    // A lure does not stay where it is, so they come to somewhere along the way that it takes.
+    const at = terminal.type === 'lure' && !this.world.ice ? hook.clone().lerp(this.fell, this.r()) : hook;
+    if (able.length) this.call(able, at.x, at.z, 1, 3);
   }
 
   private letGo(b: Fish, text: string) {

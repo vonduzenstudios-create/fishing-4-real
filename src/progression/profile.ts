@@ -24,6 +24,8 @@ export interface Profile {
   rigs: (Loadout | null)[];
   rig: number;
   net: string;
+  /** The groundbait that is thrown. */
+  feed?: string;
   /** Fish in the net, not sold yet. */
   catch: NetFish[];
   day: number;
@@ -61,8 +63,11 @@ const spare = (rigs: (Loadout | null)[] | null, rig = 0, inHand = STARTER.termin
   return out;
 };
 
+/** Everyone gets a pack of groundbait to try. */
+const GIFT = { 'feed-crumb': 5 };
+
 export const fresh = (): Profile => ({
-  version: 2, xp: 0, credits: 250, owned: [], stock: {}, wear: {}, broken: [], loadout: { ...STARTER }, rigs: spare(null), rig: 0, net: 'net-basket', catch: [], day: 1,
+  version: 2, xp: 0, credits: 250, owned: [], stock: { ...GIFT }, wear: {}, broken: [], loadout: { ...STARTER }, rigs: spare(null), rig: 0, net: 'net-basket', catch: [], day: 1,
   records: {}, journal: {}, jobs: {}, goals: [], stats: { released: 0, kept: 0, trophies: 0, uniques: 0, lost: 0, earned: 0, jobs: 0, lightLine: 0 }, caught: 0, boats: { owned: [], rented: [] }, visited: [], lastLocation: 'bow-river',
 });
 
@@ -84,6 +89,7 @@ export function restore(saved: unknown): Profile {
     if (p.loadout.terminal === 'float-eggs') p.loadout = { ...p.loadout, terminal: 'float-worm', bait: 'bait-eggs' };
     for (const r of Object.values(p.records)) p.journal[r.speciesId] = { caught: 1, released: 0, on: {}, places: [r.locationId] };
   } else p = { ...base, ...s, stats: { ...base.stats, ...s.stats } };
+  if (p.stock['feed-crumb'] === undefined) p.stock = { ...p.stock, ...GIFT };
   p.rigs = spare(p.rigs, p.rig, p.loadout.terminal);
   p.owned = p.owned.filter((id) => tackle.has(id));
   p.boats = { owned: (p.boats?.owned ?? []).filter((id) => boats.has(id)), rented: (p.boats?.rented ?? []).filter((r) => boats.has(r.id) && r.day === p.day) };
