@@ -122,7 +122,7 @@ export function buildKayak(def: BoatDef, s: Stock): BoatModel {
   }
   const paddle = buildPaddle(s, def.colors[1]); group.add(paddle); keep.push(paddle);
   // Nobody holds it: it lies across the seat, or in its clips along the side.
-  if (pedal) { paddle.position.set(wide + 0.035, top + 0.045, 0.35); paddle.rotation.set(0, Math.PI / 2, Math.PI / 2, 'XYZ'); } else { paddle.position.set(0, top + 0.03, sz - 0.4); paddle.rotation.set(0.5, 0.12, 0); }
+  if (pedal) { paddle.position.set(wide + 0.035, top + 0.045, 0.35); paddle.rotation.set(Math.PI / 2, Math.PI / 2, 0, 'YXZ'); } else { paddle.position.set(0, top + 0.03, sz - 0.4); paddle.rotation.set(0.5, 0.12, 0); }
   y.done(keep, true);
   group.add(lid(half, (k) => edge(k) * 0.97, (k) => rim(k) - 0.004, -0.93, 0.93));
 

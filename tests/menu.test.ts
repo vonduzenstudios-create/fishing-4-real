@@ -21,8 +21,9 @@ beforeEach(() => { vi.stubGlobal('localStorage', { getItem: () => null, setItem:
 
 describe('pictures', () => {
   const files = new Set(Object.keys(import.meta.glob('../public/assets/{shop,fish,places}/*.webp'))), missing = (dir: string, ids: Iterable<string>) => [...ids].filter((id) => !files.has(`../public/assets/${dir}/${id}.webp`));
-  it('has one of every item, fish and place (run "node tools/shop.mjs new" and "node tools/places.mjs <id>")', () => {
+  it('has one of every item, boat, fish and place (run "node tools/shop.mjs new" and "node tools/places.mjs <id>")', () => {
     expect(missing('shop', tackle.keys())).toEqual([]);
+    expect(missing('shop', boats.keys())).toEqual([]);
     expect(missing('fish', species.keys())).toEqual([]);
     expect(missing('places', locations.keys())).toEqual([]);
   });

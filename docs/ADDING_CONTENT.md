@@ -130,6 +130,7 @@ A boat is a file in `src/content/boats/`: name, size, weight, top speed, how it 
 and level. Name it in the `dock` of the places that should have it. The shop and the inventory show it on their own. Its deck is in
 `src/sim/deck.ts` and its model in `src/render/boats/`, one for each way of driving. Look at it with
 `node tools/boat.mjs shots/a.jpg <id>`, without a location, and run `tests/boat.test.ts`: it drives every boat.
+`node tools/shop.mjs new` takes its picture for the shop.
 
 ## Animal sounds
 
