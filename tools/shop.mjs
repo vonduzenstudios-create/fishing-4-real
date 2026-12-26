@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Photograph tackle and fish for the shop, the inventory, the map and the journal, in about a second each.
+ * Photograph tackle, boats and fish for the shop, the inventory, the map and the journal, in about a second each.
  *   node tools/shop.mjs lure-spoon-14,rainbow-trout     writes public/assets/shop/<id>.webp or public/assets/fish/<id>.webp
  *   node tools/shop.mjs new                             everything that has no picture yet
- *   node tools/shop.mjs tackle | fish                   all of them
+ *   node tools/shop.mjs tackle | boats | fish           all of them
  *   node tools/shop.mjs lure-spoon-14,reel-2500 --sheet shots/sheet.jpg   puts them side by side and writes nothing else
- * Start `npx vite` first. The models are in tools/studio/models.ts.
+ * Start `npx vite` first. The models of the tackle are in tools/studio/models.ts. Fish and boats are those of the game.
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -19,10 +19,10 @@ p.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) cons
 p.on('pageerror', (e) => { failed = true; console.log('pageerror', e.message); });
 await p.goto(`http://localhost:${opt.port}/tools/studio/studio.html`);
 await p.waitForFunction(() => window.done, null, { timeout: 60000 });
-const { tackle, fish } = await p.evaluate(() => ({ tackle: window.tackleIds, fish: window.fishIds }));
+const { tackle, boats, fish } = await p.evaluate(() => ({ tackle: window.tackleIds, boats: window.boatIds, fish: window.fishIds }));
 const root = new URL('../public/assets/', import.meta.url).pathname, file = (id) => `${root}${fish.includes(id) ? 'fish' : 'shop'}/${id}.webp`;
 for (const d of ['shop', 'fish']) mkdirSync(root + d, { recursive: true });
-const ids = what === 'tackle' ? tackle : what === 'fish' ? fish : what === 'new' ? [...tackle, ...fish].filter((id) => !existsSync(file(id))) : what.split(',');
+const ids = what === 'tackle' ? tackle : what === 'boats' ? boats : what === 'fish' ? fish : what === 'new' ? [...tackle, ...boats, ...fish].filter((id) => !existsSync(file(id))) : what.split(',');
 const tiles = [];
 for (const id of ids) {
   const png = Buffer.from((await p.evaluate((x) => window.shoot(x), id)).split(',')[1], 'base64');

@@ -26,7 +26,7 @@ let x = 0; const all = new THREE.Box3();
 for (const id of ids) {
   const def = boats.get(id); if (!def) throw new Error(`There is no boat called ${id}`);
   const m = buildBoat(def); m.move({ dt: 0.1, power: 0.2, lever: 0.3, rudder: num('rudder', 0), on: true });
-  if (m.paddle) { const s = deckOf(def).helm; m.paddle.position.set(0, s.seat! + 0.36, s.z - 0.42); m.paddle.rotation.set(0.2, 0.3, 0.35); }
+  if (m.paddle && def.drive === 'paddle') { const s = deckOf(def).helm; m.paddle.position.set(0, s.seat! + 0.36, s.z - 0.42); m.paddle.rotation.set(0.2, 0.3, 0.35); }
   if (m.screen) { const g = m.screen.canvas.getContext('2d')!; g.fillStyle = '#0b2b4a'; g.fillRect(0, 0, 384, 240); g.fillStyle = '#c98a3a'; g.fillRect(0, 170, 384, 70); m.screen.shown(1); }
   m.group.position.set(x + def.beam / 2, LIFT, 0); x += def.beam + 0.6; scene.add(m.group);
   all.expandByPoint(m.group.position.clone().add(new THREE.Vector3(-def.beam / 2, -def.draught, -def.length / 2))).expandByPoint(m.group.position.clone().add(new THREE.Vector3(def.beam / 2, 1, def.length / 2)));

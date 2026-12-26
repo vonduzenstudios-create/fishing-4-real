@@ -495,7 +495,7 @@ export class Harbour {
       }
       const { session: s } = this.game, big = s.phase === 'landed' && s.hooked && holdKind(s.hooked.species, s.hooked.length, s.hooked.weight) === 'ground';
       // Across the lap, or out of the way of a big fish.
-      if (big) { at.set(-0.4, 0.24, -0.1); turn.setFromEuler(new THREE.Euler(0, Math.PI / 2, Math.PI / 2)); } else { at.set(0, seat + 0.235, helm.z - 0.42); turn.setFromEuler(new THREE.Euler(0, 0.05, 0)); }
+      if (big) { at.set(-0.4, 0.24, -0.1); turn.setFromEuler(new THREE.Euler(Math.PI / 2, Math.PI / 2, 0, 'YXZ')); } else { at.set(0, seat + 0.235, helm.z - 0.42); turn.setFromEuler(new THREE.Euler(0, 0.05, 0)); }
       const k = smoothstep(0, 1, this.stowed) * Number(this.busy > -0.4 && !big), th = c.sim.stroke * 2 * Math.PI, go = Math.min(1, Math.max(Math.abs(c.sim.power), Math.abs(c.sim.rudder)) * 1.6), dir = c.sim.power < -0.1 ? -1 : 1;
       at.lerp(V(0, seat + 0.36, helm.z - 0.44), k); turn.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.25, dir * 0.7 * Math.cos(th) * go, -0.62 * Math.sin(th) * go, 'YXZ')), k);
     }
