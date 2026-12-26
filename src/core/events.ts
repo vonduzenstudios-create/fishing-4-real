@@ -29,6 +29,8 @@ export interface GameEvents {
   reelClick: { slip: boolean };
   /** A new level, and how many things it opened in the shop. */
   levelUp: { level: number };
+  /** A contest begins, the lead changes, the last minute runs, or it is over. */
+  contest: { state: 'start' | 'lead' | 'behind' | 'minute' | 'over' };
   message: { text: string };
   progress: Record<string, never>;
 }

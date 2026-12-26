@@ -23,7 +23,7 @@ export class Fish {
   readonly length: number;
   readonly temper: Temper;
   /** Seconds of full effort in this fish. Big ones last longer, and each one differs a little. */
-  readonly endurance: number;
+  endurance: number;
   /** Wariness of this fish. The old and heavy ones got that way by being careful. */
   readonly caution: number;
   state: FishState = 'hold';
@@ -41,6 +41,8 @@ export class Fish {
   nudge = 0;
   /** How much more eager groundbait makes it. 1 = none near. */
   fed = 1;
+  /** A legendary fish takes nothing else than these. Its size makes most lures look small, so it wants them more. */
+  only: readonly BaitKind[] | null = null; keen = 1;
   /** Strength in this water temperature, 0..1. */
   vigour = 1;
   private bout: Fight | null = null;
@@ -123,7 +125,7 @@ export class Fish {
     if (disturbance && this.state !== 'flee') this.hear(disturbance, others);
     let speed = 0.25 + this.temper.cruise, take = false;
 
-    if (lure && p && this.wary <= 0 && (this.state === 'hold' || this.state === 'follow')) {
+    if (lure && p && (!this.only || this.only.includes(p.kind)) && this.wary <= 0 && (this.state === 'hold' || this.state === 'follow')) {
       const d = this.pos.distanceTo(lure), see = (3 + 7 * c.clarity) * (0.6 + 0.4 * c.light);
       if (d < see) this.judge(dt, world, lure, p, c, d, others);
       else { this.watch.reset(); if (this.state === 'follow') { this.state = 'hold'; this.interest *= 0.5; } }
@@ -199,7 +201,7 @@ export class Fish {
     watch.look(dt, lure, world.flow(lure.x, lure.z, this.rel), bed);
     // Each fish has its own hours of hunger, and remembers what fooled it.
     const hunger = 0.65 + 0.75 * noise2(this.rhythm, c.hour * 1.3), lesson = 1 - 0.65 * (this.lessons.get(p.kind) ?? 0);
-    const want = clamp(appeal(s, this.length, { ...p, style: watch.mix() }, c, this.caution) * hunger * lesson * this.fed);
+    const want = clamp(appeal(s, this.length, { ...p, style: watch.mix() }, c, this.caution) * hunger * lesson * this.fed * this.keen);
     let rivals = 0;
     if (this.state === 'follow') for (const f of others) {
       if (f === this || !f.hunting || f.pos.distanceToSquared(lure) > 9) continue;

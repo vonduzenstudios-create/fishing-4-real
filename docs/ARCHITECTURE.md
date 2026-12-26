@@ -113,6 +113,18 @@ above the tackle, and the headset on the rod. B or the Comfort page hides it. It
   there. `Progression.feed` is the one that is thrown next, and `render/crumbs.ts` throws it.
 - `Session.snag` is set while a lure hangs on the bottom. `Session.snags` says how readily a place holds one.
 
+## Contests, legendary fish and the hour
+
+- `progression/contest.ts` draws three contests a day for each place (`contestsFor`) and runs one (`Contest`). What the rivals will catch is
+  drawn at the start from the fish of the place, so they never react to the player. The clock only runs while someone plays.
+  `Game.enterContest()` starts one, `Game.contest` is the one that runs, and `Progression.award()` pays. `ui/contest.ts` has the table on the
+  screen (`ContestPanel`), the page of the menu (`contestPage`), the bite of the day (`forecastStrip`) and the story card (`legendCard`).
+- `content/legends/<location>.ts` is the one big fish that people talk about. `Game.visitors()` lets it in during its hours
+  (`Session.callLegend`), once a day until it is caught. It takes nothing but its `baits` (`Fish.only`), and always goes back into the water.
+  `progression/legend.ts` says what the player has heard so far.
+- `sim/forecast.ts`: twice a day, at other hours each day, all fish of a place feed harder. `Environment.conditions()` and the forecast read
+  the same `peakAt`, so the forecast is never wrong, except for the weather. `Game.waitUntil(hour)` rests on the bank.
+
 ## Holding a fish
 
 `sim/hold.ts` decides how a fish is held, from its species, length and weight: in the `palm`, in `one` hand, in `two` hands, or on the

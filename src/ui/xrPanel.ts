@@ -31,8 +31,8 @@ export class XRPanel {
     game.bus.on('landed', (r) => {
       const s = species.get(r.speciesId)!, l = catchLines(r), why = game.progress.whyNotKeep(r), [a, b] = this.buttons;
       this.catchCard.draw((g, w) => {
-        g.fillStyle = '#f2efe6'; g.font = '600 74px "Barlow Condensed"'; g.fillText(s.name, 48, 110);
-        g.font = 'italic 34px Barlow'; g.fillStyle = '#b9b8a8'; g.fillText(s.latin, 48, 160);
+        g.fillStyle = '#f2efe6'; g.font = '600 74px "Barlow Condensed"'; g.fillText(r.legend ?? s.name, 48, 110);
+        g.font = 'italic 34px Barlow'; g.fillStyle = '#b9b8a8'; g.fillText(r.legend ? s.name : s.latin, 48, 160);
         g.fillStyle = '#f2efe6'; g.font = '600 96px "Barlow Condensed"'; g.fillText(l.weight, 48, 290); g.fillText(l.length, w / 2 + 10, 290);
         g.font = '36px Barlow'; g.fillStyle = '#d8b25a'; g.fillText(l.reward, 48, 360);
         g.fillStyle = '#cfcdbf'; g.fillText(why ? `${why}. ${b} or into the water: release` : `${a}: keep     ${b} or into the water: release`, 48, 455, w - 96);
@@ -50,6 +50,8 @@ export class XRPanel {
     if (s.phase === 'fight') { const call = fightCall(s, ways, t.base); if (guide || call.tone === 'bad' || s.canLand(t.base)) return call.text; }
     if (guide && s.phase === 'fishing' && coach.rows.length) return coach.fix || coach.say;
     if (s.ice && s.phase === 'ready' && !progress.caughtHere) return `Over a hole: trigger. Drill: hold ${this.buttons[1]}`;
+    const { contest: c } = this.game;
+    if (c && (s.phase === 'ready' || s.phase === 'flying')) return c.overtime ? 'Last fish' : `${c.clock} left    place ${c.place} of ${c.table.length}`;
     return `${t.lineOut.toFixed(0)} m${t.hole ? ' down' : ''}    drag ${(t.dragForce / 9.81).toFixed(1)} kg`;
   }
   /** A marker over the float in the world, at its real distance, so that both eyes see it there. */

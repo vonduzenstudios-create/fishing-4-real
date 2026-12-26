@@ -4,12 +4,13 @@ import { Environment } from './core/environment';
 import { clamp, damp, rng, smoothstep } from './core/math';
 import { Pace, STEPS } from './core/pace';
 import { AutoScale, type Quality } from './core/quality';
-import { locations, species } from './content/registry';
+import { legends, locations, species } from './content/registry';
 import type { LocationDef } from './content/types';
 import { landing } from './input/cast';
 import { DesktopControls, Player, VIEW, XRControls } from './input/controls';
 import { GameAudio } from './audio/audio';
 import { Coach, DESK, headset, loadOf } from './progression/coach';
+import { Contest, scoreText, type ContestDef } from './progression/contest';
 import { Progression } from './progression/save';
 import { feedTaste } from './sim/feed';
 import type { Fish } from './sim/fish';
@@ -66,6 +67,8 @@ export class Game {
   readonly gauge = new DepthGauge(this.bus);
   /** What works and what does not, in words. */
   readonly coach = new Coach();
+  /** The contest that the player is in, and the one that has just ended. */
+  contest: Contest | null = null; result: Contest | null = null;
   /** Runs after every frame on the flat screen. */
   onDrawn: (dt: number) => void = () => {};
   readonly sky: Sky;
@@ -165,6 +168,7 @@ export class Game {
     bus.on('snag', ({ on }) => { this.xr.pulse(on ? 0.9 : 0.4, on ? 120 : 40); bus.emit('message', { text: on ? 'Stuck on the bottom. Free it with short jerks of the rod' : 'It came free' }); });
     bus.on('turned', () => { this.xr.pulse(0.8, 70); this.desktop.kick(0.25); });
     bus.on('lost', () => this.desktop.kick(0.7));
+    bus.on('landed', (r) => { const c = this.contest; if (!c) return; const led = c.place === 1 && c.you.fish > 0; if (!c.add(r)) bus.emit('message', { text: 'This one does not count in the contest' }); else if (!led && c.place === 1) bus.emit('contest', { state: 'lead' }); });
     bus.on('strike', () => { const p = this.session.hook; if (p.y > -0.6) { this.water.ripples.add(p.x, p.z, 0.25, 0.07); this.drops.burst(p.x, p.z, 0.25); } this.xr.pulse(0.8, 90); });
     bus.on('nibble', () => { const p = this.session.tether.pos; if (this.session.terminal.type === 'floatRig') this.water.ripples.add(p.x, p.z, 0.06, -0.02); this.xr.pulse(0.45, 45); });
     bus.on('drilled', ({ x, z }) => { this.kit?.rebuild(); this.xr.pulse(0.9, 200); this.drops.burst(x, z, 0.35); });
@@ -189,7 +193,7 @@ export class Game {
     for (const o of [...this.scene.children]) if (!this.always.has(o)) { this.scene.remove(o); disposeTree(o); }
     this.terrain?.dispose(); this.scatter?.dispose(); this.field?.texture.dispose();
     this.terrain = null; this.scatter = null; this.inView = null; this.hold = null; this.fishModels.clear(); this.updaters = [];
-    this.stands.length = 0; this.crumbs.clear();
+    this.stands.length = 0; this.crumbs.clear(); this.contest = this.result = null; this.hungry = false;
     this.kit = null; this.auger = null; this.flasher = null; this.ice = null; this.lamp = false; this.adapted = 0;
     this.water.thaw(); this.veil.edge = 0;
     G.uLamp.value.set(0, -100, 0); G.uLampColor.value.setRGB(0, 0, 0); G.uCaustics.value = 1;
@@ -357,6 +361,58 @@ export class Game {
   }
   private throwing = 0;
 
+  // --- Contests, the legendary fish and the hour --------------------------------------------------------------------
+
+  /** Enter a contest. The clock runs while the player is on the water. Returns why it does not work, or null. */
+  enterContest(def: ContestDef): string | null {
+    const s = this.session, why = this.contest ? 'You are in a contest already' : s.phase !== 'ready' || s.rests.length ? 'Reel in first' : this.progress.enter(def);
+    if (why) return why;
+    this.contest = new Contest(def, this.location, Date.now() & 0xffffff); this.result = null; this.horn = false;
+    return null;
+  }
+  /** Leave a contest before it is over. */
+  quitContest() { this.contest = null; }
+  /** The horn for the start has sounded. */
+  private horn = false;
+  private compete(dt: number) {
+    const { contest: c, bus } = this;
+    if (!c || !this.playing) return;
+    if (!this.horn) { this.horn = true; bus.emit('contest', { state: 'start' }); bus.emit('message', { text: `${c.def.name}: ${c.def.minutes} minutes. Good luck!` }); }
+    const led = c.place === 1 && c.you.fish > 0, left = c.left;
+    c.update(dt, this.session.phase === 'fight');
+    if (led && c.place > 1) bus.emit('contest', { state: 'behind' });
+    if (left > 60 && c.left <= 60) { bus.emit('contest', { state: 'minute' }); bus.emit('message', { text: 'One minute to go' }); }
+    if (left > 0 && c.overtime) bus.emit('message', { text: 'Time is up, but this fish still counts' });
+    if (!c.over) return;
+    this.contest = null; this.result = c;
+    bus.emit('contest', { state: 'over' }); this.progress.award(c);
+    const { place, credits } = c.prize, best = c.table[0];
+    bus.emit('message', { text: !c.you.fish ? `The contest is over. ${best.name} wins` : place === 1 ? `You win with ${scoreText(c.def, c.you.score)}! +${credits} credits` : `You came in at place ${place}${credits ? `. +${credits} credits` : ''}` });
+  }
+
+  /** Why the player cannot rest until later, or null. */
+  get whyNotWait() { return this.contest ? 'Not during a contest' : this.session.phase !== 'ready' || this.session.rests.length ? 'Reel in first' : null; }
+  /** Rest on the bank until an hour of the day, tomorrow if it has passed today. Returns why it does not work, or null. */
+  waitUntil(hour: number) {
+    const why = this.whyNotWait;
+    if (!why) { this.env.waitUntil(hour); this.session.feeds.length = 0; this.visits = 0; }
+    return why;
+  }
+
+  private visits = 0; private hungry = false;
+  /** The legendary fish comes and goes with the hours, and the player can tell when the fish begin to feed. */
+  private visitors(dt: number) {
+    if (!this.playing || (this.visits -= dt) > 0) return;
+    this.visits = 1;
+    const { session: s, env, location: { id }, bus, progress: { profile: p } } = this, def = legends.get(id), hungry = env.peak > (this.hungry ? 1.12 : 1.2);
+    if (hungry && !this.hungry) bus.emit('message', { text: 'The fish begin to feed. This is the best time to be out' });
+    this.hungry = hungry;
+    if (!def) return;
+    const here = env.hour >= def.hours[0] && env.hour < def.hours[1] && p.legends[id]?.day !== p.day;
+    if (here && !s.legend && s.callLegend(def)) bus.emit('message', { text: (p.here[id] ?? 0) > 0 ? `Something very big rolls out there. ${def.name}?` : 'Something very big rolls out there' });
+    else if (!here && s.legend && s.dropLegend()) bus.emit('message', { text: 'It is quiet again. The big one has gone' });
+  }
+
   private buildTackle() {
     for (const o of [this.rod?.group, this.lure?.group, this.lure?.bait, this.line?.mesh]) if (o) this.scene.remove(o);
     const t = this.session.tether;
@@ -412,7 +468,7 @@ export class Game {
     if (!this.playing) { input.reel = 0; input.release = null; input.action = null; }
     // Lowered into the water, it swims off.
     if (this.hold && this.hold.dipped > 0.45 && s.phase === 'landed') input.action = 'release';
-    if (!away) { s.update(dt, input); this.gauge.update(dt, s); this.coach.update(dt, s, this.ways); }
+    if (!away) { this.compete(dt); this.visitors(dt); s.update(dt, input); this.gauge.update(dt, s); this.coach.update(dt, s, this.ways); }
     const { handle } = this.xr;
     // A hand on the handle turns it by itself.
     this.turns += xr && handle !== null ? THREE.MathUtils.euclideanModulo(handle - this.turns + 0.5, 1) - 0.5 : input.reel * dt;
@@ -452,8 +508,10 @@ export class Game {
   /** A fish that takes something from the surface leaves rings. They show the player where to cast. */
   private showRise(eye: THREE.Vector3, look: THREE.Vector3) {
     const s = this.session, seen = (f: Fish) => { const x = f.pos.x - eye.x, z = f.pos.z - eye.z, d = Math.hypot(x, z); return d > 4 && d < 32 && (x * look.x + z * look.z) / d > 0.5; };
-    const able = s.fish.filter((f) => f.state === 'hold' && f.species.depth.column < 0.85 && f.pos.distanceTo(s.hook) > 2 && seen(f)), f = able[Math.floor(Math.random() * able.length)];
+    const able = s.fish.filter((f) => f.state === 'hold' && f.species.depth.column < 0.85 && f.pos.distanceTo(s.hook) > 2 && seen(f)), big = s.legend?.fish, roll = !!big && big.state === 'hold' && seen(big) && Math.random() < 0.35, f = roll ? big : able[Math.floor(Math.random() * able.length)];
     if (!f) return;
+    // The big one shows its back, and the rings run far.
+    if (roll) { this.water.ripples.add(f.pos.x, f.pos.z, 0.7, 0.2); this.audio.splash(0.4, 380, { x: f.pos.x, y: 0, z: f.pos.z }); }
     const size = clamp(0.5 + f.length);
     this.water.ripples.add(f.pos.x, f.pos.z, 0.16 + 0.14 * size, 0.09 * size); this.drops.burst(f.pos.x, f.pos.z, 0.12 + 0.2 * size);
     this.audio.splash(0.05 + 0.08 * size, 900, { x: f.pos.x, y: 0, z: f.pos.z });

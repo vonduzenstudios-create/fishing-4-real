@@ -254,6 +254,18 @@ export interface HookDef extends TackleBase { type: 'hook'; hook: number; count:
 export interface LeaderDef extends TackleBase { type: 'leader'; strength: number; visibility: number; /** Stands up to teeth. */ wire: boolean; count: number }
 export interface NetDef extends TackleBase { type: 'net'; /** Total kg. */ capacity: number; /** Heaviest single fish in kg. */ maxFish: number }
 
+/** The one fish that everybody at a place talks about. The file is named after the location. */
+export interface LegendDef {
+  /** Id of the location. */ id: string;
+  name: string;
+  species: string;
+  /** kg */ weight: number;
+  /** It looks at nothing else. */ baits: BaitKind[];
+  /** Hours of the day when it is there, from and to. */ hours: [number, number];
+  /** For the first catch. */ credits: number;
+  /** Stories, from the vaguest to the most useful. The player hears them one after the other. */ clues: [string, string, string];
+}
+
 export interface WeatherDef {
   id: string;
   name: string;

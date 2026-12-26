@@ -21,6 +21,8 @@ export const GOALS: Goal[] = [
   ...steps('kinds', 'All-rounder', (n) => `Catch fish on ${n} kinds of bait and lure`, kinds, [[3, 120, 100], [7, 700, 600], [12, 3000, 2500]]),
   ...steps('specialist', 'Specialist', (n) => `Catch ${n} fish of one species`, deepest, [[10, 200, 150], [50, 1500, 1200]]),
   ...steps('light', 'Light touch', (n) => (n === 1 ? 'Land a fish that weighs more than your line can hold' : `Land ${n} fish that weigh more than your line can hold`), (p) => p.stats.lightLine, [[1, 250, 250], [10, 1500, 1500]]),
+  ...steps('legends', 'Teller of tales', (n) => (n === 1 ? 'Catch a legendary fish' : `Catch ${n} legendary fish`), (p) => Object.keys(p.legends).length, [[1, 1500, 1200], [4, 5000, 4000], [12, 20000, 15000]]),
+  ...steps('contests', 'Contender', (n) => (n === 1 ? 'Win a contest' : `Win ${n} contests`), (p) => p.medals[0], [[1, 300, 250], [5, 1500, 1200], [25, 8000, 6000]]),
   ...steps('jobs', 'Dependable', (n) => `Finish ${n} jobs`, (p) => p.stats.jobs, [[3, 150, 100], [20, 1000, 800], [100, 5000, 4000]]),
   ...steps('earned', 'Fishmonger', (n) => `Earn ${n} credits from fish`, (p) => p.stats.earned, [[1000, 200, 200], [20000, 2500, 2500]]),
 ];
