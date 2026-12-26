@@ -13,6 +13,8 @@ const LEAN = 0.24;
 /** Eyes of someone who stands, and of someone who kneels. */
 const STANDING = 1.62, KNEELING = 0.98;
 const UP = new THREE.Vector3(0, 1, 0);
+/** Field of view on the desktop, degrees from top to bottom. */
+export const VIEW = 62;
 
 /** The body of the player. The camera is a child of it, so a headset moves inside it. */
 export class Player {
@@ -88,6 +90,8 @@ export class DesktopControls implements Controls {
   private look = new MouseLook();
   readonly stance = new IceStance();
   private tuck = new Tuck();
+  /** Looking closely at the float, 0..1. */
+  zoom = 0; private peer = false;
   /** 1 when kneeling beside a big fish. */
   private crouch = 0;
   /** The left button must come up before it does the next thing: drop the lure, then reel. */
@@ -113,14 +117,15 @@ export class DesktopControls implements Controls {
       if (e.code === 'Tab' || e.code === 'KeyM') { e.preventDefault(); this.onMenu(); }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.left = this.right = false; });
+    addEventListener('blur', () => { this.keys.clear(); this.left = this.right = this.peer = false; });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
       if (document.pointerLockElement !== canvas) { void this.lock(); }
       if (e.button === 0) this.left = true;
       if (e.button === 2) this.right = true;
+      if (e.button === 1 && document.pointerLockElement === canvas) { this.peer = true; e.preventDefault(); }
     });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.left = false; if (e.button === 2) this.right = false; });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.left = false; if (e.button === 2) this.right = false; if (e.button === 1) this.peer = false; });
     document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) this.look.locked(); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
@@ -139,7 +144,19 @@ export class DesktopControls implements Controls {
   }
   /** Look straight at something, without easing. */
   setPitch(p: number) { this.look.set(this.player.yaw, p); }
-  reset() { this.left = this.right = false; this.charge = null; this.swing = -1; this.keys.clear(); }
+  reset() { this.left = this.right = this.peer = false; this.charge = null; this.swing = -1; this.keys.clear(); }
+
+  /** Hold Z to look closely at the float, the lure or the fish. The eyes follow it. */
+  private peek(dt: number, s: Session) {
+    const { player, look } = this, cam = player.camera, out = s.phase === 'flying' || s.phase === 'fishing' || s.phase === 'fight', on = (this.keys.has('KeyZ') || this.peer) && s.phase !== 'landed';
+    this.zoom += ((on ? 1 : 0) - this.zoom) * damp(9, dt);
+    if (on && out) {
+      const to = s.tether.pos.clone().setY(Math.max(s.tether.pos.y, 0)).sub(cam.getWorldPosition(new THREE.Vector3())), flat = Math.hypot(to.x, to.z);
+      if (flat > 1.5) look.aim(Math.atan2(-to.x, -to.z), Math.atan2(to.y, flat), damp(7, dt));
+    }
+    const fov = lerp(VIEW, VIEW * 0.3, smoothstep(0, 1, this.zoom));
+    if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  }
 
   update(dt: number, s: Session, out: AnglerInput) {
     const { player, keys, look } = this, cam = player.camera;
@@ -148,6 +165,7 @@ export class DesktopControls implements Controls {
     // Going down on the knees, one looks at the fish.
     if (!stay && this.crouch < 0.93) look.drift(-0.62, damp(4, dt));
     const yaw0 = player.yaw, from = player.rig.position.clone();
+    this.peek(dt, s);
     look.update(dt);
     player.yaw = look.yaw;
     const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0), r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);

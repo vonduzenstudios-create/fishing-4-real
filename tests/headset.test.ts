@@ -30,7 +30,7 @@ describe('a head that moves in the room', () => {
 });
 
 it('reads stored comfort settings, and survives broken ones', () => {
-  expect(readComfort('{"rodHand":"left","seated":true,"vignette":"no"}')).toEqual({ rodHand: 'left', smoothTurn: false, vignette: true, seated: true, gauge: true });
+  expect(readComfort('{"rodHand":"left","seated":true,"vignette":"no"}')).toEqual({ rodHand: 'left', smoothTurn: false, vignette: true, seated: true, gauge: true, guide: true, marker: true });
   expect(readComfort('nonsense').rodHand).toBe('right');
   expect(readComfort(null).vignette).toBe(true);
 });

@@ -4,7 +4,9 @@ import { terminalOf } from '../sim/rig';
 import type { CatchRecord } from '../sim/types';
 import { bar, el } from './dom';
 import { drawGauge, GAUGE_H, GAUGE_W } from './gauge';
-import { catchLines, drilling, kg, LOST } from './format';
+import { catchLines, drilling, kg, LOST, rank } from './format';
+import { FightPanel, GuidePanel } from './guide';
+import { Marker } from './marker';
 import { Menu } from './menu';
 import { equip, takeRig } from './tackleList';
 
@@ -12,8 +14,11 @@ export class UI {
   private loading = el('div', { class: 'load' }); private bar = el('i'); private part = el('p');
   private menu: Menu; private hud = el('div', { class: 'hud', hidden: true }); private card = el('section', { class: 'catch', hidden: true });
   private toastEl = el('div', { class: 'toast', role: 'status' }); private queue: string[] = []; private toastTimer = 0;
-  private f = { where: el('div', { class: 'where' }), out: el('span'), drag: el('span'), load: el('i'), dragMark: el('u'), speed: el('span'), lure: el('div'), hint: el('div', { class: 'hint' }), power: el('div', { class: 'power', hidden: true }), charge: el('i') };
+  private f = { where: el('span'), job: el('small'), out: el('span'), drag: el('span'), load: el('i'), dragMark: el('u'), speed: el('span'), lure: el('div'), hint: el('div', { class: 'hint' }), power: el('div', { class: 'power', hidden: true }), charge: el('i') };
   private gauge = el('canvas', { class: 'gauge', hidden: true, role: 'img', 'aria-label': 'Depth of the bait and the bottom' });
+  private marker: Marker; private guide: GuidePanel; private fight: FightPanel;
+  /** Heaviest catch of the species on the hook before this one. */
+  private before = 0;
   vr = false;
   private loaded = false;
 
@@ -22,20 +27,21 @@ export class UI {
     const f = this.f;
     this.menu = new Menu(game, { play: (vr) => void this.play(vr), toast: (t) => this.toast(t), vr: () => this.vr });
     f.power.append(el('div', { class: 'meter' }, f.charge));
-    this.hud.append(f.where, el('div', { class: 'dot' }), f.power, f.hint,
+    this.marker = new Marker(game); this.guide = new GuidePanel(game); this.fight = new FightPanel(game);
+    this.hud.append(el('div', { class: 'where' }, f.where, f.job), el('div', { class: 'dot' }), this.marker.root, f.power, f.hint, this.guide.root, this.fight.root,
       el('div', { class: 'tackle' }, this.gauge, f.lure, el('div', { class: 'line' }, f.out, f.speed), el('div', { class: 'meter' }, f.load, f.dragMark), f.drag));
     root.append(this.hud, this.card, this.menu.root, this.toastEl, this.loading);
     const { bus } = game;
     bus.on('message', ({ text }) => this.toast(text));
     // What the fish does cannot wait behind other news.
-    bus.on('strike', () => this.toast(game.session.terminal.type === 'floatRig' ? 'It has the bait!' : 'A fish has it!', true));
-    bus.on('hooked', ({ quality }) => this.toast(quality > 0.6 ? 'Fish on' : 'Fish on, but lightly hooked', true));
+    bus.on('hooked', ({ speciesId, quality }) => { this.before = game.progress.profile.records[speciesId]?.weight ?? 0; this.toast(quality > 0.6 ? 'Fish on!' : 'Fish on, but lightly hooked', true); });
     bus.on('lost', ({ reason }) => this.toast(LOST[reason], true));
     bus.on('landed', (r) => this.showCatch(r));
     const done = () => { this.card.hidden = true; };
     bus.on('kept', done); bus.on('released', done);
-    bus.on('progress', () => { if (!this.menu.root.hidden) this.menu.render(); });
+    bus.on('progress', () => { this.showJob(); if (!this.menu.root.hidden) this.menu.render(); });
     game.desktop.onMenu = () => this.open(this.menu.root.hidden === true);
+    game.onDrawn = () => { if (!this.hud.hidden) this.marker.update(); };
     game.onHelp = () => { this.menu.tab = 'help'; this.open(true); };
     game.renderer.xr.addEventListener('sessionstart', () => { this.root.hidden = true; });
     game.renderer.xr.addEventListener('sessionend', () => { this.root.hidden = false; this.open(true); });
@@ -56,7 +62,7 @@ export class UI {
     const { game } = this, sp = game.location.spawn;
     void game.audio.start(game.location, game.riverPoints(sp.x, sp.z));
     if (vr) { try { await game.enterVR(); return; } catch { this.toast('The headset did not start'); return; } }
-    this.open(false); void game.desktop.lock();
+    this.showJob(); this.open(false); void game.desktop.lock();
   }
   /** Change rods and the depth of the float without opening the menu. */
   private key(e: KeyboardEvent) {
@@ -64,6 +70,7 @@ export class UI {
     if (!game.desktop.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
     if (digit && !e.repeat) { const n = Number(digit[1]) - 1; if (n !== game.progress.profile.rig || game.progress.onIce) this.toast(takeRig(game, n) ?? `Rod ${n + 1}: ${game.session.terminal.name}`, true); }
     if (e.code === 'KeyB' && !e.repeat) { const { comfort } = game.xr, on = !comfort.settings.gauge; comfort.set({ gauge: on }); this.toast(on ? 'Depth picture on' : 'Depth picture off', true); }
+    if (e.code === 'KeyT' && !e.repeat) { const { comfort } = game.xr, on = !comfort.settings.guide; comfort.set({ guide: on }); this.toast(on ? 'Fishing guide on' : 'Fishing guide off', true); }
     if (e.code !== 'BracketLeft' && e.code !== 'BracketRight') return;
     const t = terminalOf(game.progress.loadout);
     if (t.type !== 'floatRig' || t.rig === 'bottom') return this.toast('Only a float has a depth to set', true);
@@ -86,15 +93,24 @@ export class UI {
 
   private showCatch(r: CatchRecord) {
     const s = species.get(r.speciesId)!, l = catchLines(r), p = this.game.progress, why = p.whyNotKeep(r);
-    this.card.replaceChildren(el('h2', {}, s.name), el('em', {}, s.latin), ...(l.tier ? [el('div', { class: 'tier' }, l.tier)] : []),
-      el('div', { class: 'size' }, el('span', {}, l.weight), el('span', {}, l.length)), el('p', {}, `+${r.xp} XP`),
+    const news = !this.before ? 'New species' : r.weight > this.before ? `Personal best, ${kg(r.weight - this.before)} more` : '', at = rank(s.weight, r.weight), trophy = rank(s.weight, s.weight.trophy), scale = el('div', { class: 'scale' }, el('i'), el('u'));
+    (scale.firstChild as HTMLElement).style.width = `${at * 100}%`; (scale.lastChild as HTMLElement).style.left = `${trophy * 100}%`;
+    this.card.replaceChildren(el('h2', {}, s.name), el('em', {}, s.latin), el('div', { class: 'tier' }, ...[l.tier, news].filter(Boolean).map((x) => el('span', {}, x))),
+      el('div', { class: 'size' }, el('span', {}, l.weight), el('span', {}, l.length)), scale, el('small', { class: 'to-trophy' }, r.weight >= s.weight.trophy ? `Record ${kg(s.weight.record)}` : `Trophy from ${kg(s.weight.trophy)}`), el('p', {}, `+${r.xp} XP`),
       el('dl', { class: 'keys' }, el('dt', {}, 'E'), el('dd', {}, why ? `${why}.` : `Keep it. ${r.credits} credits when you sell it.`), el('dt', {}, 'Q'), el('dd', {}, `Release it. +${10 + Math.round(r.xp * 0.25)} XP.`)),
       ...(why ? [] : [bar((p.catchWeight + r.weight) / p.net.capacity), el('small', {}, `Net ${kg(p.catchWeight)} of ${p.net.capacity} kg`)]));
     this.card.hidden = false;
   }
 
+  /** The next of today's jobs, so that there is always something to fish for. */
+  private showJob() {
+    const p = this.game.progress, j = this.game.location && p.jobs().find((x) => x.done < x.target);
+    this.f.job.textContent = j ? `Job: ${j.text}${j.target > 1 ? ` (${Number.isInteger(j.done) ? j.done : j.done.toFixed(1)} of ${j.target})` : ''}, ${j.credits} credits` : '';
+  }
+
   /** The depth picture. A float moves quickly, so this runs more often than the text. */
   drawDepth() {
+    if (!this.hud.hidden) this.fight.update();
     const { game, gauge: c } = this, on = !this.hud.hidden && !this.root.hidden && game.gauge.shown && game.xr.comfort.settings.gauge;
     c.hidden = !on;
     if (!on) return;
@@ -117,31 +133,30 @@ export class UI {
     f.load.style.width = `${load * 100}%`; f.load.style.background = load > 0.8 ? 'var(--alarm)' : load > 0.5 ? 'var(--brass)' : 'var(--leaf)';
     f.dragMark.style.left = `${Math.min(100, (t.dragForce / t.line.strength) * 100)}%`;
     const c = game.desktop.charge; f.power.hidden = c === null; f.charge.style.width = `${(c ?? 0) * 100}%`;
+    this.guide.update();
     f.hint.textContent = this.hint(c);
     f.hint.classList.toggle('low', !!s.ice); // On the ice, the hole is in the middle of the view.
   }
 
-  /** What to do next. The basics stop after a few fish, the calls that matter stay. */
+  /** What to do next. The basics stop after a few fish, the advice of the guide stays. In a fight the panel speaks. */
   private hint(charge: number | null) {
-    const { game } = this, s = game.session, t = s.tether, novice = game.progress.profile.caught < 3, float = s.terminal.type === 'floatRig';
+    const { game } = this, s = game.session, t = s.tether, { coach } = game, novice = game.progress.profile.caught < 5, float = s.terminal.type === 'floatRig', fix = game.xr.comfort.settings.guide ? coach.fix : '';
     if (s.ice && s.boring) return drilling(s.boring.depth, s.ice.def.thickness);
-    if (s.biter) return 'Hold the right button now to set the hook!';
-    if (s.phase === 'fight') {
-      if (s.canLand(game.camera.getWorldPosition(t.base.clone()))) return 'Press Space to land it';
-      if (t.tension > t.line.strength * 0.8) return 'Too much pull. Let go of the left button, or press F to loosen the drag';
-      if (s.ice && !game.progress.caughtHere) return 'Hold the left button to reel. Let it run when it pulls hard';
-      return novice ? (t.slip > 0.1 ? 'It is running. Let it take line' : 'Hold the left button to reel it in, and keep the right button down to hold the rod up') : '';
-    }
+    if (s.biter) return 'Press the right button now to set the hook!';
+    if (s.phase === 'fight') return '';
+    if (s.phase === 'fishing' && coach.stage === 'nibble') return 'Nibbles. Get ready, and strike when it pulls';
+    if (s.phase === 'fishing' && coach.stage === 'follow') return float ? 'A fish is coming for it. Leave it still' : 'A fish is following. Keep it moving the same way';
     if (s.ice) {
-      if (game.progress.caughtHere) return '';
+      if (game.progress.caughtHere) return fix;
       if (s.phase === 'ready') return game.desktop.stance.weight > 0.6 ? 'Click to drop the lure down the hole' : 'Walk up to a hole, or hold G to drill one';
-      if (s.phase === 'fishing') return t.bail ? 'Let it sink to the bottom' : float ? 'Wait, and watch the float' : 'Tap the right button to jig: lift, then let it flutter down';
+      if (s.phase === 'fishing') return t.bail ? 'Let it sink to the bottom' : fix ? fix : float ? 'Wait, and watch the float' : 'Tap the right button to jig: lift, then let it flutter down';
       return '';
     }
+    if (fix) return fix;
     if (!novice) return '';
-    if (s.phase === 'ready') return charge === null ? 'Look at the water, hold the left button to load a cast, then let go' : 'Let go to cast';
+    if (s.phase === 'ready') return charge === null ? 'Rings on the water are feeding fish. Aim at them, hold the left button, and let go to cast' : 'Hold longer to cast further. Let go to cast';
     if (s.phase === 'fishing' && !t.inWater) return 'That landed on the bank. Hold the left button to reel in, and try again';
-    if (s.phase === 'fishing') return float ? (s.terminal.type === 'floatRig' && s.terminal.rig === 'bottom' ? 'Let it lie still, and watch the tip of the rod' : 'Wait, and watch the float') : 'Hold the left button to reel in slowly. Fish follow a moving lure';
+    if (s.phase === 'fishing') return float ? (s.terminal.type === 'floatRig' && s.terminal.rig === 'bottom' ? 'Let it lie still, and watch the tip of the rod' : game.desktop.zoom > 0.5 ? 'Strike when the float goes under' : 'Watch the float. Hold Z to look closer') : 'Hold the left button to reel in slowly. Fish follow a moving lure';
     return '';
   }
 }

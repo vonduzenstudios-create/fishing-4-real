@@ -33,7 +33,7 @@ function novice(seed: number, terminal: string, place = 'bow-river', towards = 3
     if (s.phase === 'landed') input.action = 'keep';
     s.update(1 / 60, input);
   }
-  return { ...n, first: Math.round(first), why: why.join() };
+  return { strike: n.strike, hooked: n.hooked, first: Math.round(first), why: why.join() };
 }
 
 it.each([
@@ -53,4 +53,7 @@ it.each([
   const firsts = runs.map((r) => r.first || 9999).sort((a, b) => a - b);
   expect(firsts[1]).toBeLessThan(240);
   expect(firsts[2]).toBeLessThan(361);
+  // Someone who strikes in time gets nearly every fish that bites. A loose line must not spoil it.
+  const all = (k: 'strike' | 'hooked') => runs.reduce((n, r) => n + r[k], 0);
+  expect(all('hooked') / all('strike')).toBeGreaterThan(0.75);
 }, 60000);

@@ -3,7 +3,7 @@ import { tackle } from '../content/registry';
 import type { BaitDef, BaitKind, FloatRigDef, LureDef, ReelDef, RodDef } from '../content/types';
 import type { Tether } from '../sim/tether';
 import { baitModel, frogLure, popperLure, sinkerModel, softLure } from './baitModel';
-import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, LAYER_REFLECT, LAYER_REFRACT } from './globals';
+import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, G as LIGHT, LAYER_REFLECT, LAYER_REFRACT } from './globals';
 import { mergeStatic } from './merge';
 import { surface } from './surface';
 import { gape } from '../sim/rig';
@@ -174,7 +174,7 @@ export class LineModel {
       uniforms: { uColor: { value: new THREE.Color(color) }, uWidth: { value: 0.0005 }, uLight: { value: new THREE.Color(1, 1, 1) }, ...ATMOSPHERE_UNIFORMS },
       vertexShader: `attribute vec3 next; attribute float side; uniform float uWidth; varying float vA; varying vec3 vT, vW;
         void main() { vec3 t = normalize(next - position + vec3(1e-6)), v = position - cameraPosition; float d = length(v); vec3 s = normalize(cross(t, v));
-          float px = d * 0.00085; float w = max(uWidth, px); vA = clamp(uWidth / w, 0.16, 1.0); vT = t; vW = position;
+          float px = d * 0.00085; float w = max(uWidth, px); vA = clamp(uWidth / w, 0.28, 1.0); vT = t; vW = position;
           gl_Position = projectionMatrix * viewMatrix * vec4(position + s * side * w * 0.5, 1.0); }`,
       fragmentShader: `${ATMOSPHERE_GLSL} uniform vec3 uColor, uLight; varying float vA; varying vec3 vT, vW;
         void main() { vec3 v = normalize(cameraPosition - vW); float s = sqrt(max(1.0 - pow(dot(normalize(vT), v), 2.0), 0.0));
@@ -230,12 +230,19 @@ export class LineModel {
 
 const LOOKS: Partial<Record<BaitKind, BaitDef['look']>> = { worm: 'worm', eggs: 'eggs', insect: 'insect', fly: 'fly', baitfish: 'fish', cutbait: 'chunk', dough: 'dough', crustacean: 'shrimp' };
 
+/** Up to this distance a float has its real size, metres. */
+const FLOAT_NEAR = 4.5;
+
 /** Lures at real size. Nose towards +y, which is where the line is tied. */
 export class LureModel {
   readonly group = new THREE.Group();
   /** Part that hangs from a float. */
   readonly bait = new THREE.Group();
   private spin: THREE.Object3D | null = null;
+  /** Paint of a float that shines in daylight, and the part of it that glows by itself at night. */
+  private neon: THREE.MeshPhysicalMaterial[] = []; private tip: THREE.MeshPhysicalMaterial | null = null;
+  /** Scale of a float. 0 = a lure, which has its real size. */
+  private size = 0;
   private lead = false;
   constructor(def: LureDef | FloatRigDef) {
     const metal = std({ color: '#d4d7da', metalness: 1, roughness: 0.2 }), paintM = std({ color: def.color, roughness: 0.3, clearcoat: 1, metalness: def.type === 'lure' && def.flash > 0.8 ? 0.9 : 0 });
@@ -247,9 +254,12 @@ export class LureModel {
     if (def.type === 'floatRig') {
       if (def.rig === 'bottom') g.add(sinkerModel(def.mass, std));
       else {
-        const top = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 20, 14, 0, 6.3, 0, 1.6), paintM), low = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 20, 14, 0, 6.3, 1.5, 1.7), std({ color: '#f2efe6', roughness: 0.3, clearcoat: 1 }));
-        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.0013, 0.0013, 0.05, 8), paintM); stick.position.y = 0.014;
-        g.add(top, low, stick); g.scale.setScalar(1.5 * Math.cbrt(def.mass / 0.009));
+        // Fluorescent paint, as on real floats: it turns the blue of the sky into red, so it looks brighter than its surroundings.
+        const glow = (color: string) => { const m = std({ color, roughness: 0.4, emissive: color }); this.neon.push(m); return m; }, body = glow(def.color), tip = glow('#ff3d14'), band = std({ color: '#14181a', roughness: 0.4 }), white = std({ color: '#f2efe6', roughness: 0.3, clearcoat: 1 });
+        const top = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 20, 14, 0, 6.3, 0, 1.6), body), low = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 20, 14, 0, 6.3, 1.5, 1.7), white);
+        const stick = (r: number, from: number, to: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, to - from, 10), m); o.position.y = (from + to) / 2; g.add(o); };
+        stick(0.0021, 0.011, 0.034, white); stick(0.0022, 0.034, 0.042, band); stick(0.0025, 0.042, 0.072, tip); stick(0.0013, -0.024, -0.011, band);
+        g.add(top, low); this.size = 1.7 * Math.cbrt(def.mass / 0.009); this.tip = tip;
       }
       const b = [...tackle.values()].find((t): t is BaitDef => t.type === 'bait' && t.kind === def.kind && t.size === def.size);
       this.bait.add(baitModel(b?.look ?? LOOKS[def.kind] ?? 'worm', def.size, b?.color ?? '#8d4a3f', std));
@@ -281,8 +291,22 @@ export class LureModel {
     mergeStatic(this.group, this.spin ? [this.spin] : []); mergeStatic(this.bait);
   }
   private q = new THREE.Quaternion(); private y = new THREE.Vector3(0, 1, 0);
-  update(pos: THREE.Vector3, hook: THREE.Vector3, toTip: THREE.Vector3, speed: number, inWater: boolean, dt: number, time: number) {
+  /**
+   * Nobody could see a real float at 20 m on a screen, where it covers less than two pixels. So it grows with the distance from
+   * the eye. It grows in the world, not on the screen, so both eyes agree on where it is.
+   */
+  private grow(pos: THREE.Vector3, eye: THREE.Vector3, exposure: number) {
+    const k = clamp(pos.distanceTo(eye) / FLOAT_NEAR, 1, 7);
+    this.group.scale.setScalar(this.size * k);
+    if (pos.y < 0) this.group.position.y = pos.y * k; // a bite pulls all of it under
+    const dark = LIGHT.sun.value.y < -0.05, day = LIGHT.uAmbient.value.g * 0.9;
+    for (const m of this.neon) m.emissiveIntensity = day;
+    // After dark, a light stick on its tip.
+    if (dark && this.tip) { this.tip.emissive.set('#8dff4a'); this.tip.emissiveIntensity = 2.6 / exposure; } else this.tip?.emissive.copy(this.tip.color);
+  }
+  update(pos: THREE.Vector3, hook: THREE.Vector3, toTip: THREE.Vector3, speed: number, inWater: boolean, dt: number, time: number, eye: THREE.Vector3, exposure: number) {
     this.group.position.copy(pos);
+    if (this.size) this.grow(pos, eye, exposure);
     const floating = this.bait.children.length > 0;
     const dir = floating && inWater && !this.lead ? this.y.clone().addScaledVector(toTip.clone().setY(0), 0.25).normalize() : toTip.clone().addScaledVector(this.y, 0.15).normalize();
     this.q.setFromUnitVectors(this.y, dir);

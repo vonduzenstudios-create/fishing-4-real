@@ -33,8 +33,13 @@ export const LEADER = 0.75;
 const ICE_LEADER = 0.4;
 /** Metres of ice per second for a power auger. */
 const AUGER_SPEED = 0.17;
+/** Loose line that a strike takes up, metres: about as far as the tip of the rod moves back. */
+export const REACH_BACK = 2;
 /** How far the tip of the rod may be from the middle of a hole to drop a line into it. */
 export const HOLE_REACH = 0.6;
+
+/** After this many seconds without a bite, fish that like the bait begin to come by, one every few seconds. */
+const PATIENCE = 25, VISITS = 12;
 
 /** The rules of fishing. No rendering, no DOM: the whole core loop can run in a test. */
 export class Session {
@@ -55,12 +60,14 @@ export class Session {
   conditions: Conditions = { hour: 9, waterTemp: 10, pressure: 0, bite: 1, clarity: 0.8, light: 1 };
   private r: Rng;
   private force = new Vector3();
-  private strikeTime = 0;
+  private strikeTime = 0; private strikeSpan = 1;
   /** The player struck with a slack line. */
   private loose = false;
   private speed = 0;
   private speedVar = 0;
   private prevAxis = new Vector3(0, 1, 0);
+  /** Seconds that the bait has been in the water without a bite. */
+  private quiet = 0;
   private overload = 0;
   private clicks = 0;
   private nibble = 0;
@@ -173,6 +180,8 @@ export class Session {
     }
     const held = this.phase === 'landed' ? this.held : null;
     if (held) t.lineOut = t.tip.distanceTo(held) + 0.3;
+    // While a float drifts back, the angler takes in the loose line without being told. Otherwise a strike would only move the loops.
+    if (this.phase === 'fishing' && !t.bail && !ice && this.terminal.type === 'floatRig' && t.slack > 0.5) t.lineOut -= Math.min(t.slack - 0.5, 1.2 * dt);
     t.update(dt, this.world);
     if (held) { t.pos.copy(held); t.vel.set(0, 0, 0); t.tension = 0; t.impact = 0; }
     if (t.impact > 0.5 && !wasWet) this.bus.emit(this.hooked ? 'jump' : 'splash', this.hooked ? { x: t.pos.x, z: t.pos.z, weight: this.hooked.weight } : { x: t.pos.x, z: t.pos.z, strength: clamp(t.impact / 18) } as never);
@@ -207,6 +216,15 @@ export class Session {
     if (this.phase === 'landed' && (input.action === 'keep' || input.action === 'release')) this.finish(input.action);
   }
 
+  /** How much is left of the moment to set the hook, 1 .. 0, or null when nothing has the bait. */
+  get chance() { return this.biter ? clamp(this.strikeTime / this.strikeSpan) : null; }
+  /** Slide the float up or down the line. This works while it is out, too. */
+  setDepth(l: Loadout) {
+    const { terminal: t } = this;
+    if (t.type !== 'floatRig' || t.rig === 'bottom' || (this.phase !== 'ready' && this.phase !== 'fishing') || this.biter) return false;
+    this.loadout = { ...l }; this.terminal = rigOf(l).terminal;
+    return true;
+  }
   get ice() { return this.world.ice ?? null; }
   private get leader() { return this.world.ice ? ICE_LEADER : LEADER; }
 
@@ -277,12 +295,13 @@ export class Session {
     const t = this.tether, wet = t.inWater || (t.pos.y < 0.06 && this.world.ground(t.pos.x, t.pos.z) < -0.1); // a float bobs out of the water
     const active = this.phase === 'fishing' && wet && !this.biter;
     const p = active ? this.presentation() : null;
+    if (active && (this.quiet += dt) > PATIENCE) { this.quiet -= VISITS; this.invite(); }
     for (const f of this.fish) {
       if (f === this.hooked || f === this.biter || f.state === 'landed') continue;
       const near = this.phase === 'fishing' && f.pos.distanceToSquared(this.hook) < 121;
       if (f.think(dt, this.world, near && active ? this.hook : null, p, this.conditions, bang, this.fish) && !this.biter) {
-        this.biter = f;
-        this.strikeTime = f.keepTime(this.terminal.type === 'floatRig');
+        this.biter = f; this.quiet = 0;
+        this.strikeTime = this.strikeSpan = f.keepTime(this.terminal.type === 'floatRig');
         this.nibble = 0; this.loose = false;
         this.bus.emit('strike', { speciesId: f.species.id });
       }
@@ -299,12 +318,22 @@ export class Session {
     b.pos.copy(this.hook).addScaledVector(b.dir, -b.length * 0.46);
     if (this.nibble <= 0) { this.nibble = 0.35; this.bus.emit('nibble', { speciesId: b.species.id }); }
     const jerk = turn > 1.3 || t.tipVel.length() > 3.2;
-    const tight = t.slack < 0.6;
+    const tight = t.slack < REACH_BACK;
     if (jerk && !tight) this.loose = true;
-    if (jerk && tight) return this.setHook(b, clamp(0.55 + turn * 0.12 + (t.line.stretch < 0.1 ? 0.12 : 0)));
+    if (jerk && tight) return this.setHook(b, clamp(0.55 + turn * 0.12 + (t.line.stretch < 0.1 ? 0.12 : 0) - Math.max(0, t.slack - 0.5) * 0.12));
     // A lure that is being wound in can hook the fish by itself, but only lightly.
-    if (this.terminal.type === 'lure' && t.reeling > 0.4 && tight && this.r() < 0.9 * b.feel.self * dt) return this.setHook(b, 0.35);
+    if (this.terminal.type === 'lure' && t.reeling > 0.4 && t.slack < 0.6 && this.r() < 0.9 * b.feel.self * dt) return this.setHook(b, 0.35);
     if (this.strikeTime <= 0) this.letGo(b, this.loose ? 'Your line was slack, so the strike did not reach it. Wind in the loose line first.' : 'It let go. Strike sooner next time.');
+  }
+
+  /** Fish move about, so no spot stays empty for good. One that likes the bait, from further off, comes to live near it. */
+  private invite() {
+    const { hook, terminal, world } = this, near = (f: Fish) => Math.hypot(f.pos.x - hook.x, f.pos.z - hook.z);
+    const able = this.fish.filter((f) => f.state === 'hold' && f.wary < 8 && (f.species.diet[terminal.kind] ?? 0) > 0.3 && near(f) > 7 && near(f) < 60).sort((a, b) => near(a) - near(b)).slice(0, 6);
+    for (let k = 0; k < 12 && able.length; k++) {
+      const a = this.r() * 6.283, d = 2 + this.r() * 3;
+      if (able[Math.floor(this.r() * able.length)].visit(world, hook.x + Math.cos(a) * d, hook.z + Math.sin(a) * d)) return;
+    }
   }
 
   private letGo(b: Fish, text: string) {

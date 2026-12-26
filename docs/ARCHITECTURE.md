@@ -78,6 +78,19 @@ how good was the strike. After the strike a `Fight` picks the moves, spends the 
 float is pulled under, and the way of the last 12 seconds. `drawGauge()` in `ui/gauge.ts` draws that on a canvas. The flat screen shows it
 above the tackle, and the headset on the rod. B or the Comfort page hides it. It never shows a fish that is not hooked.
 
+## Help on the water
+
+- `progression/coach.ts` tells the player what works. `Coach` asks `factors()` in `sim/appeal.ts`, the same numbers with which the fish
+  decide, so its advice cannot drift away from the rules. `stage` is how far the nearest fish is with making up its mind, `rows` judges
+  spot, bait, depth, speed and time, and `fix` is the one thing to change now. `fightCall()` says what to do with a fish on. `Ways` words
+  it for keys or for controllers. The flat screen shows it in `ui/guide.ts`, the headset on the tag on the rod. T hides it.
+- `ui/marker.ts` points at the float, the lure or the fish. At a bite it becomes a ring that runs out with `Session.chance`. The headset has
+  its own in the world (`XRPanel.point`).
+- A float grows with its distance from the eye (`LureModel.grow`), because its real size is below two pixels at 20 m. It grows in the
+  world, so both eyes agree. After dark its tip glows.
+- Z brings the view closer (`DesktopControls.peek`). `Game.showRise` lets feeding fish leave rings where they really are.
+- While a float drifts back, `Session` takes in the loose line. A strike works with up to `REACH_BACK` metres of slack.
+
 ## Holding a fish
 
 `sim/hold.ts` decides how a fish is held, from its species, length and weight: in the `palm`, in `one` hand, in `two` hands, or on the

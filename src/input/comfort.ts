@@ -10,10 +10,14 @@ export interface ComfortSettings {
   seated: boolean;
   /** Show the depth of the bait, on the flat screen too. */
   gauge: boolean;
+  /** Show the fishing guide: what the fish think of the bait, and what to do in a fight. */
+  guide: boolean;
+  /** Show a marker over the float or the lure. */
+  marker: boolean;
 }
 
 const KEY = 'f4r.comfort';
-const DEFAULTS: ComfortSettings = { rodHand: 'right', smoothTurn: false, vignette: true, seated: false, gauge: true };
+const DEFAULTS: ComfortSettings = { rodHand: 'right', smoothTurn: false, vignette: true, seated: false, gauge: true, guide: true, marker: true };
 
 /** What was stored, with anything missing or broken replaced by the default. */
 export function readComfort(text: string | null): ComfortSettings {
@@ -23,7 +27,7 @@ export function readComfort(text: string | null): ComfortSettings {
   if (!raw || typeof raw !== 'object') return out;
   const r = raw as Partial<Record<keyof ComfortSettings, unknown>>;
   if (r.rodHand === 'left' || r.rodHand === 'right') out.rodHand = r.rodHand;
-  for (const k of ['smoothTurn', 'vignette', 'seated', 'gauge'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
+  for (const k of ['smoothTurn', 'vignette', 'seated', 'gauge', 'guide', 'marker'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
   return out;
 }
 

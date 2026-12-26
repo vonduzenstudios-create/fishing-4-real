@@ -412,7 +412,8 @@ export class Water {
     eyes.forEach((e) => pos.add(tmp.setFromMatrixPosition(e.matrixWorld)));
     pos.multiplyScalar(1 / eyes.length);
     const quat = camera.getWorldQuaternion(new THREE.Quaternion());
-    const flat = Math.tan((camera.fov * Math.PI) / 360) * 1.12;
+    // Waves throw the reflection aside by the same angle in a narrow view, so that one needs more room around it.
+    const half = Math.tan((camera.fov * Math.PI) / 360), flat = Math.max(half * 1.12, half + 0.2 * (1 - half / 0.6));
     let up = flat, down = flat, left = flat * camera.aspect, right = left;
     if (xr) {
       // Both eyes together see no more than this. Nothing is drawn, or loses sharpness, for what neither of them sees.

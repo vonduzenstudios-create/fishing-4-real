@@ -229,6 +229,7 @@ export class Progression {
   private levelUp(before: number) {
     const now = this.level;
     if (now <= before) return;
+    this.bus.emit('levelUp', { level: now });
     const found = [...tackle.values()].filter((t) => t.price && t.unlockLevel > before && t.unlockLevel <= now).map((t) => t.name);
     this.bus.emit('message', { text: `Level ${now}.${found.length ? ` New in the shop: ${found.slice(0, 2).join(', ')}${found.length > 2 ? ' and more' : ''}` : ''}` });
   }

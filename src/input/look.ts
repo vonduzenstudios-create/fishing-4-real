@@ -27,6 +27,11 @@ export class MouseLook {
   }
   /** Turn the eyes to something by itself. The mouse still works. */
   drift(pitch: number, k: number) { this.toPitch += (pitch - this.toPitch) * k; }
+  /** Turn the eyes to a yaw and a pitch, the short way round. */
+  aim(yaw: number, pitch: number, k: number) {
+    const d = yaw - this.toYaw;
+    this.toYaw += Math.atan2(Math.sin(d), Math.cos(d)) * k; this.toPitch += (clamp(pitch, -1.45, 1.35) - this.toPitch) * k;
+  }
   update(dt: number) {
     const k = damp(38, dt);
     this.yaw += (this.toYaw - this.yaw) * k;

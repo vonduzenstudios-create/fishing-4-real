@@ -15,6 +15,8 @@ export interface GameEvents {
   /** A new hole in the ice. `depth` is the depth of the water below it. */
   drilled: { x: number; z: number; depth: number };
   reelClick: { slip: boolean };
+  /** A new level, and how many things it opened in the shop. */
+  levelUp: { level: number };
   message: { text: string };
   progress: Record<string, never>;
 }

@@ -83,6 +83,14 @@ export class Fish {
     this.pos.copy(this.home);
     this.goal.copy(this.home);
   }
+  /** Moves to another lie, such as one near a bait. Returns false when the water there does not suit it. */
+  visit(world: World, x: number, z: number) {
+    if (this.state !== 'hold' || !this.suits(world, x, z)) return false;
+    this.home.set(x, this.level(world, x, z), z); this.origin.copy(this.home); this.goal.copy(this.home);
+    this.travels = true; this.timer = this.pos.distanceTo(this.home);
+    return true;
+  }
+  private travels = false;
   private level(world: World, x: number, z: number) {
     const top = world.roof ?? 0, g = world.ground(x, z) - top, c = clamp(feedingColumn(this.species, this.light) + (this.r() - 0.5) * 0.25);
     return top + Math.min(-this.length * 0.35, g * c + this.length * 0.22 * c);
@@ -131,7 +139,11 @@ export class Fish {
     } else if (this.state === 'flee') {
       speed = s.fight.speed;
       if (this.timer <= 0) this.state = 'hold';
-    } else this.idle(dt, world, others);
+    } else {
+      if (this.travels && (this.timer <= 0 || this.pos.distanceToSquared(this.home) < 1)) this.travels = false;
+      if (this.travels) speed = 1.1;
+      this.idle(dt, world, others);
+    }
     if (take) { this.state = 'mouth'; this.held = 0; this.back.copy(this.watch.drift).setY(0).multiplyScalar(-1); this.taken = p?.kind ?? null; }
 
     const to = this.t.subVectors(this.goal, this.pos), dist = to.length();
@@ -180,7 +192,7 @@ export class Fish {
     const { species: s, watch } = this, bed = world.ground(lure.x, lure.z);
     watch.look(dt, lure, world.flow(lure.x, lure.z, this.rel), bed);
     // Each fish has its own hours of hunger, and remembers what fooled it.
-    const hunger = 0.45 + 0.8 * noise2(this.rhythm, c.hour * 1.3), lesson = 1 - 0.65 * (this.lessons.get(p.kind) ?? 0);
+    const hunger = 0.65 + 0.75 * noise2(this.rhythm, c.hour * 1.3), lesson = 1 - 0.65 * (this.lessons.get(p.kind) ?? 0);
     const want = clamp(appeal(s, this.length, { ...p, style: watch.mix() }, c, this.caution) * hunger * lesson);
     let rivals = 0;
     if (this.state === 'follow') for (const f of others) {
@@ -189,7 +201,7 @@ export class Fish {
       rivals++;
     }
     const greed = 1 + 0.3 * Math.min(rivals, 3);
-    this.interest += ((want * 0.5 + want * want * 1.9) * greed * (p.isBait ? 0.65 : 1) - 0.14) * dt * (this.state === 'follow' ? 1.3 : 1);
+    this.interest += ((want * 0.5 + want * want * 1.9) * greed * (p.isBait ? 0.75 : 1) - 0.12) * dt * (this.state === 'follow' ? 1.3 : 1);
     // A lure that stops, starts or darts looks like prey that is hurt or getting away.
     if (this.state === 'follow' && !p.isBait) {
       if (watch.change > 0.55 && !this.reacted) { this.reacted = true; this.interest += want * (0.15 + 0.35 * this.r()); }
