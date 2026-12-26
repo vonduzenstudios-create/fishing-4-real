@@ -1,4 +1,4 @@
-import type { BoatDef, LocationDef, SpeciesDef, TackleDef, WeatherDef } from './types';
+import type { BoatDef, LegendDef, LocationDef, SpeciesDef, TackleDef, WeatherDef } from './types';
 
 /** Every file in a content folder that has a default export is picked up. There is no list to maintain. */
 function collect<T extends { id: string }>(modules: Record<string, unknown>): Map<string, T> {
@@ -16,6 +16,7 @@ function collect<T extends { id: string }>(modules: Record<string, unknown>): Ma
 export const locations = collect<LocationDef>(import.meta.glob(['./locations/*.ts', './locations/*/index.ts'], { eager: true, import: 'default' }));
 export const species = collect<SpeciesDef>(import.meta.glob('./species/*.ts', { eager: true, import: 'default' }));
 export const tackle = collect<TackleDef>(import.meta.glob('./tackle/*.ts', { eager: true, import: 'default' }));
+export const legends = collect<LegendDef>(import.meta.glob('./legends/*.ts', { eager: true, import: 'default' }));
 export const weather = collect<WeatherDef>(import.meta.glob('./weather/*.ts', { eager: true, import: 'default' }));
 
 export const boats = collect<BoatDef>(import.meta.glob('./boats/*.ts', { eager: true, import: 'default' }));

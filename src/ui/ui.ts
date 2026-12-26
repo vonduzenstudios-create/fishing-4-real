@@ -9,6 +9,7 @@ import { FightPanel, GuidePanel } from './guide';
 import { CastMeter } from './cast';
 import { Marker } from './marker';
 import { StandsPanel } from './stands';
+import { ContestPanel } from './contest';
 import { Menu } from './menu';
 import { equip, takeRig } from './tackleList';
 
@@ -17,7 +18,7 @@ export class UI {
   private menu: Menu; private hud = el('div', { class: 'hud', hidden: true }); private card = el('section', { class: 'catch', hidden: true });
   private toastEl = el('div', { class: 'toast', role: 'status' }); private queue: string[] = []; private toastTimer = 0;
   private f = { where: el('span'), job: el('small'), out: el('span'), drag: el('span'), load: el('i'), dragMark: el('u'), speed: el('span'), lure: el('div'), hint: el('div', { class: 'hint' }) };
-  private cast: CastMeter; private stands: StandsPanel;
+  private cast: CastMeter; private stands: StandsPanel; private contest: ContestPanel;
   private gauge = el('canvas', { class: 'gauge', hidden: true, role: 'img', 'aria-label': 'Depth of the bait and the bottom' });
   private marker: Marker; private guide: GuidePanel; private fight: FightPanel;
   /** Heaviest catch of the species on the hook before this one. */
@@ -29,8 +30,8 @@ export class UI {
     this.loading.append(el('h1', {}, 'Fishing 4 Real'), el('div', { class: 'bar' }, this.bar), this.part);
     const f = this.f;
     this.menu = new Menu(game, { play: (vr) => void this.play(vr), toast: (t) => this.toast(t), vr: () => this.vr });
-    this.marker = new Marker(game); this.cast = new CastMeter(game); this.stands = new StandsPanel(game); this.guide = new GuidePanel(game); this.fight = new FightPanel(game);
-    this.hud.append(el('div', { class: 'where' }, f.where, f.job), el('div', { class: 'dot' }), this.marker.root, this.cast.root, this.stands.root, f.hint, this.guide.root, this.fight.root,
+    this.marker = new Marker(game); this.cast = new CastMeter(game); this.stands = new StandsPanel(game); this.contest = new ContestPanel(game); this.guide = new GuidePanel(game); this.fight = new FightPanel(game);
+    this.hud.append(el('div', { class: 'where' }, f.where, f.job), el('div', { class: 'dot' }), this.marker.root, this.cast.root, this.stands.root, this.contest.root, f.hint, this.guide.root, this.fight.root,
       el('div', { class: 'tackle' }, this.gauge, f.lure, el('div', { class: 'line' }, f.out, f.speed), el('div', { class: 'meter' }, f.load, f.dragMark), f.drag));
     root.append(this.hud, this.card, this.menu.root, this.toastEl, this.loading);
     const { bus } = game;
@@ -97,7 +98,7 @@ export class UI {
     const s = species.get(r.speciesId)!, l = catchLines(r), p = this.game.progress, why = p.whyNotKeep(r);
     const news = !this.before ? 'New species' : r.weight > this.before ? `Personal best, ${kg(r.weight - this.before)} more` : '', at = rank(s.weight, r.weight), trophy = rank(s.weight, s.weight.trophy), scale = el('div', { class: 'scale' }, el('i'), el('u'));
     (scale.firstChild as HTMLElement).style.width = `${at * 100}%`; (scale.lastChild as HTMLElement).style.left = `${trophy * 100}%`;
-    this.card.replaceChildren(el('h2', {}, s.name), el('em', {}, s.latin), el('div', { class: 'tier' }, ...[l.tier, news].filter(Boolean).map((x) => el('span', {}, x))),
+    this.card.replaceChildren(el('h2', {}, r.legend ?? s.name), el('em', {}, r.legend ? s.name : s.latin), el('div', { class: 'tier' }, ...[r.legend ? 'Legend' : l.tier, news].filter(Boolean).map((x) => el('span', {}, x))),
       el('div', { class: 'size' }, el('span', {}, l.weight), el('span', {}, l.length)), scale, el('small', { class: 'to-trophy' }, r.weight >= s.weight.trophy ? `Record ${kg(s.weight.record)}` : `Trophy from ${kg(s.weight.trophy)}`), el('p', {}, `+${r.xp} XP`),
       el('dl', { class: 'keys' }, el('dt', {}, 'E'), el('dd', {}, why ? `${why}.` : `Keep it. ${r.credits} credits when you sell it.`), el('dt', {}, 'Q'), el('dd', {}, `Release it. +${10 + Math.round(r.xp * 0.25)} XP.`)),
       ...(why ? [] : [bar((p.catchWeight + r.weight) / p.net.capacity), el('small', {}, `Net ${kg(p.catchWeight)} of ${p.net.capacity} kg`)]));
@@ -112,7 +113,7 @@ export class UI {
 
   /** The depth picture. A float moves quickly, so this runs more often than the text. */
   drawDepth() {
-    if (!this.hud.hidden) { this.fight.update(); this.cast.update(); this.stands.update(); }
+    if (!this.hud.hidden) { this.fight.update(); this.cast.update(); this.stands.update(); this.contest.update(); }
     const { game, gauge: c } = this, on = !this.hud.hidden && !this.root.hidden && game.gauge.shown && game.xr.comfort.settings.gauge;
     c.hidden = !on;
     if (!on) return;

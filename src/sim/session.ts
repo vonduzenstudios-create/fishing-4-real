@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import type { FloatRigDef, GroundbaitDef, LocationDef, LureDef, SpeciesDef } from '../content/types';
+import type { FloatRigDef, GroundbaitDef, LegendDef, LocationDef, LureDef, SpeciesDef } from '../content/types';
 import { clamp, damp, rng, type Rng } from '../core/math';
 import type { EventBus } from '../core/events';
 import { activityAt, comfort, lengthOf, rollWeight, tierOf, type Conditions, type Presentation } from './appeal';
@@ -63,6 +63,8 @@ export class Session {
   snag: Vector3 | null = null;
   /** How readily this place holds a lure, 1 = gravel and stones. */
   snags = 1;
+  /** The legendary fish of the place, while it is here. */
+  legend: { def: LegendDef; fish: Fish } | null = null;
   private worry = 0; private strain = 0;
   /** Seconds until the next fish comes to the groundbait. */
   private lure = 5;
@@ -244,7 +246,11 @@ export class Session {
   private spawn(id: string, size: number, farFrom?: Vector3) {
     const s = this.species.get(id);
     if (!s) throw new Error(`Location ${this.location.id} asks for an unknown species: ${id}`);
-    const fish = new Fish(s, rollWeight(s, this.r, size), this.r), sp = this.location.spawn;
+    this.settle(new Fish(s, rollWeight(s, this.r, size), this.r), farFrom);
+  }
+  /** Find water that suits a fish, and put it there. */
+  private settle(fish: Fish, farFrom?: Vector3) {
+    const s = fish.species, sp = this.location.spawn;
     for (let k = 0; k < 400; k++) {
       const a = this.r() * 6.283, d = 5 + this.r() * 65, x = sp.x + Math.cos(a) * d, z = sp.z + Math.sin(a) * d;
       const depth = -this.world.ground(x, z);
@@ -252,8 +258,26 @@ export class Session {
       if (farFrom && Math.hypot(farFrom.x - x, farFrom.z - z) < 20) continue;
       fish.place(this.world, x, z);
       this.fish.push(fish);
-      return;
+      return true;
     }
+    return false;
+  }
+
+  /** The legendary fish comes in. Returns false where there is no water for it. */
+  callLegend(def: LegendDef) {
+    if (this.legend) return false;
+    const fish = new Fish(this.species.get(def.species)!, def.weight, this.r);
+    fish.only = def.baits; fish.keen = 1.6; fish.endurance *= 0.75;
+    if (!this.settle(fish)) return false;
+    this.legend = { def, fish };
+    return true;
+  }
+  /** It leaves, unless someone has it on the line. */
+  dropLegend() {
+    const f = this.legend?.fish;
+    if (!f || f === this.hooked || f === this.biter || this.rests.some((r) => r.fish === f)) return false;
+    this.fish.splice(this.fish.indexOf(f), 1); this.legend = null;
+    return true;
   }
 
   presentation(): Presentation {
@@ -484,6 +508,9 @@ export class Session {
     const able = this.fish.filter((f) => f.state === 'hold' && f.wary < 8 && (f.species.diet[terminal.kind] ?? 0) > 0.3 && near(f) > 7 && near(f) < 60).sort((a, b) => rank(a) - rank(b)).slice(0, 6);
     // A lure does not stay where it is, so they come to somewhere along the way that it takes.
     const at = terminal.type === 'lure' && !this.world.ice ? hook.clone().lerp(this.fell, this.r()) : hook;
+    // The big one takes its time, but it does come to the right bait.
+    const big = this.legend?.fish;
+    if (big && big.state === 'hold' && big.wary < 8 && big.only!.includes(terminal.kind) && near(big) > 7 && this.r() < 0.4) return this.call([big], at.x, at.z, 2, 5);
     if (able.length) this.call(able, at.x, at.z, 1, 3);
   }
 
@@ -547,13 +574,13 @@ export class Session {
   }
 
   private land() {
-    const f = this.hooked!, s = f.species, tier = tierOf(s, f.weight), mul = tier === 'unique' ? 4 : tier === 'trophy' ? 2 : 1;
+    const f = this.hooked!, s = f.species, big = this.legend?.fish === f ? this.legend.def : null, tier = tierOf(s, f.weight), mul = big ? 2 : tier === 'unique' ? 4 : tier === 'trophy' ? 2 : 1;
     f.state = 'landed';
     this.phase = 'landed';
     const base = Math.round(20 + f.weight * s.value.xp * mul), bonus = this.praise(f, base);
     this.lastCatch = {
       speciesId: s.id, weight: f.weight, length: lengthOf(s, f.weight), tier, locationId: this.location.id, lureId: this.terminal.id,
-      xp: bonus.reduce((n, b) => n + b.xp, base), ...(bonus.length && { bonus }), credits: Math.round(f.weight * s.value.credits * mul), at: new Date().toISOString(),
+      xp: bonus.reduce((n, b) => n + b.xp, base), ...(bonus.length && { bonus }), credits: big ? 0 : Math.round(f.weight * s.value.credits * mul), ...(big && { legend: big.name }), at: new Date().toISOString(),
     };
     this.bus.emit('landed', this.lastCatch);
   }
@@ -572,7 +599,8 @@ export class Session {
     this.fish.splice(this.fish.indexOf(f), 1);
     this.hooked = null; this.held = null;
     const own = this.location.fish.find((x) => x.species === f.species.id);
-    this.spawn(f.species.id, own?.size ?? 1, this.tether.base);
+    if (this.legend?.fish === f) this.legend = null;
+    else this.spawn(f.species.id, own?.size ?? 1, this.tether.base);
     this.bus.emit(how === 'keep' ? 'kept' : 'released', rec);
     this.tether.body = this.lureBody();
     this.tether.hole = null;

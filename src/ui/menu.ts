@@ -10,6 +10,7 @@ import { terminalOf } from '../sim/rig';
 import { bar, el } from './dom';
 import { kg } from './format';
 import { icon } from './icons';
+import { contestPage, forecastStrip, legendCard } from './contest';
 import { actionsFor, current, equip, facts, GROUPS, isBaited, itemsFor, likedHere, SLOTS, slotUsable, stateOf, takeRig, type Slot } from './tackleList';
 
 const KEYS: [string, string][] = [
@@ -43,7 +44,7 @@ export class Menu {
 
   render() {
     const { game, host } = this, p = game.progress, inner = this.root.querySelector('.items'), top = this.root.scrollTop, itemsTop = inner?.scrollTop ?? 0, was = this.root.dataset.tab, focus = (document.activeElement as HTMLElement | null)?.dataset.key;
-    const tabs: [Tab, string][] = [['places', 'Places'], ['tackle', 'Tackle'], ['journal', 'Journal'], ['goals', 'Goals'], ['help', 'Options']], from = LEVELS[p.level - 1] ?? 0, to = LEVELS[p.level] ?? p.profile.xp;
+    const tabs: [Tab, string][] = [['places', 'Places'], ['tackle', 'Tackle'], ['journal', 'Journal'], ['goals', 'Contests'], ['help', 'Options']], from = LEVELS[p.level - 1] ?? 0, to = LEVELS[p.level] ?? p.profile.xp;
     const body = { places: () => this.places(), tackle: () => this.tackle(), journal: () => this.journal(), goals: () => this.goals(), help: () => this.help() }[this.tab]();
     this.root.dataset.tab = this.tab;
     this.root.replaceChildren(
@@ -64,7 +65,9 @@ export class Menu {
       el('p', {}, n ? `Your net holds ${plural(n, 'fish', 'fish')}, ${kg(p.catchWeight)} of ${p.net.capacity} kg, worth ${p.catchValue} credits.` : this.sold || 'Your net is empty. Keep fish to sell them, or release them for more experience.'),
       el('button', { 'data-key': 'day', click: () => this.endDay() }, n ? 'Sell the catch and sleep' : 'Sleep until dawn'),
       ...(here && game.env.dusk !== null ? [el('button', { 'data-key': 'dusk', click: () => { game.env.waitForDark(); this.render(); } }, 'Rest until dark')] : []));
-    const body = el('div', { class: 'body' }, day);
+    const legend = here && legendCard(game);
+    if (here) day.append(forecastStrip(game, (problem) => this.act(problem)));
+    const body = el('div', { class: 'body' }, day, ...(legend ? [legend] : []));
     for (const l of [...locations.values()].sort((a, b) => a.order - b.order)) {
       const on = l.id === here?.id;
       body.append(el('button', { class: 'place', 'data-key': l.id, 'aria-pressed': String(on), click: () => { if (!on) this.travel(l); } },
@@ -143,7 +146,7 @@ export class Menu {
   // --- Jobs and goals -----------------------------------------------------------------------------------------------
 
   private goals() {
-    const { game } = this, p = game.progress, body = el('div', { class: 'body' });
+    const { game } = this, p = game.progress, body = el('div', { class: 'body' }, el('h2', { class: 'group' }, 'Contests today'), contestPage(game, () => this.host.play(false)));
     const row = (title: string, text: string, done: number, target: number, reward: string) => el('article', { class: `goal${done >= target ? ' done' : ''}` }, el('strong', {}, title), el('span', {}, done >= target ? 'Done' : reward), ...(text ? [el('p', {}, text)] : []), bar(done / target),
       el('small', {}, `${Number.isInteger(target) && Number.isInteger(done) ? done : done.toFixed(1)} / ${target}`));
     body.append(el('h2', { class: 'group' }, `Today at ${game.location.name}`), ...p.jobs().map((j) => row(j.text, '', j.done, j.target, `${j.credits} cr, ${j.xp} XP`)));

@@ -1,12 +1,14 @@
-import type { Loadout } from '../sim/types';
+import type { CatchRecord, Loadout } from '../sim/types';
 import type { EventBus } from '../core/events';
-import { boats, locations, species, tackle } from '../content/registry';
+import { boats, legends, locations, species, tackle } from '../content/registry';
 import type { BaitKind, LocationDef, TackleDef } from '../content/types';
 import { clamp } from '../core/math';
 import { terminalOf } from '../sim/rig';
 import { buyBoat, canUseBoat, ownsBoat, rentBoat } from './boats';
+import type { Contest, ContestDef } from './contest';
 import { GOALS } from './goals';
 import { jobsFor, type Job } from './jobs';
+import { CLUES, legendOf } from './legend';
 import { ICE_STARTER, STARTER, isDurable, packOf, restore, RIGS, type Profile } from './profile';
 
 const KEY = 'f4r.profile';
@@ -31,6 +33,9 @@ export class Progression {
       const j = (p.journal[r.speciesId] ??= { caught: 0, released: 0, on: {}, places: [] });
       j.caught++; j.on[kind] = (j.on[kind] ?? 0) + 1; if (!j.places.includes(r.locationId)) j.places.push(r.locationId);
       p.caught++;
+      const n = (p.here[r.locationId] = (p.here[r.locationId] ?? 0) + 1), told = CLUES.includes(n) && legendOf(r.locationId, p);
+      if (told && !told.caught) bus.emit('message', { text: `${n === CLUES[0] ? `They tell a story here about ${told.name}` : `You hear more about ${told.name}`}: ${told.clues.at(-1)}` });
+      if (r.legend) this.legendary(r);
       if (r.tier === 'trophy') p.stats.trophies++;
       if (r.tier === 'unique') p.stats.uniques++;
       const line = tackle.get(this.loadout.line);
@@ -207,9 +212,39 @@ export class Progression {
   }
 
   /** Why a fish cannot go into the net, or an empty text. */
-  whyNotKeep(r: { credits: number; weight: number }) {
+  whyNotKeep(r: { credits: number; weight: number; legend?: string }) {
     const { net } = this;
-    return !r.credits ? 'This species is protected' : r.weight > net.maxFish ? `Your net takes fish up to ${net.maxFish} kg` : this.catchWeight + r.weight > net.capacity ? 'Your net is full. End the day to sell the catch' : '';
+    return r.legend ? 'A legend goes back into the water' : !r.credits ? 'This species is protected' : r.weight > net.maxFish ? `Your net takes fish up to ${net.maxFish} kg` : this.catchWeight + r.weight > net.capacity ? 'Your net is full. End the day to sell the catch' : '';
+  }
+
+  // --- Contests and legendary fish ----------------------------------------------------------------------------------
+
+  /** Why the player cannot enter a contest, or null. */
+  whyNotEnter(c: ContestDef): string | null {
+    const p = this.profile;
+    return c.id in p.contests ? 'You were in it today' : this.level < c.level ? `Opens at level ${c.level}` : p.credits < c.fee ? 'Not enough credits' : null;
+  }
+  enter(c: ContestDef): string | null {
+    const why = this.whyNotEnter(c);
+    if (why) return why;
+    // Someone who leaves early has had the chance for today.
+    this.profile.credits -= c.fee; this.profile.contests[c.id] = 0; this.save();
+    return null;
+  }
+  /** The contest is over: a prize and a medal. */
+  award(c: Contest) {
+    const { place, credits, xp } = c.prize, p = this.profile, before = this.level;
+    p.contests[c.def.id] = place; p.credits += credits; p.xp += xp;
+    if (c.you.fish && place <= 3) p.medals[place - 1]++;
+    this.checkGoals(); this.levelUp(before); this.save();
+  }
+  private legendary(r: CatchRecord) {
+    const p = this.profile, def = legends.get(r.locationId), had = p.legends[r.locationId];
+    if (!def) return;
+    p.legends[r.locationId] = { weight: r.weight, times: (had?.times ?? 0) + 1, day: p.day };
+    const credits = had ? Math.round(def.credits * 0.15) : def.credits;
+    p.credits += credits;
+    this.bus.emit('message', { text: had ? `${def.name} again! +${credits} credits` : `You caught ${def.name}! They will talk about you here. +${credits} credits` });
   }
 
   // --- Rewards ------------------------------------------------------------------------------------------------------
@@ -255,7 +290,7 @@ export class Progression {
   /** Sell the catch and start a new day with new jobs. */
   endDay() {
     const p = this.profile, before = this.level, fish = p.catch.length, credits = this.catchValue;
-    p.credits += credits; p.stats.earned += credits; p.catch = []; p.day++; p.jobs = {}; p.boats.rented = [];
+    p.credits += credits; p.stats.earned += credits; p.catch = []; p.day++; p.jobs = {}; p.contests = {}; p.boats.rented = [];
     this.checkGoals(); this.levelUp(before); this.save();
     return { fish, credits };
   }

@@ -1,13 +1,13 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { locations, species } from '../src/content/registry';
+import { locations, species, tackleOf } from '../src/content/registry';
 import { EventBus } from '../src/core/events';
 import { rng } from '../src/core/math';
 import { castDirection, castPower, landing, SWEET } from '../src/input/cast';
 import { Fish } from '../src/sim/fish';
 import { Session, type AnglerInput } from '../src/sim/session';
 import { Technique } from '../src/sim/technique';
-import type { World } from '../src/sim/tether';
+import { Tether, type World } from '../src/sim/tether';
 
 const DT = 1 / 60, still = new Vector3();
 const lake: World = { ground: (x) => (x < 2 ? 0.3 : -5), flow: (_x, _z, o) => o.set(0, 0, 0) };
@@ -76,5 +76,21 @@ describe('side pressure', () => {
     const against = sum(1), none = sum(0), along = sum(-1);
     console.log({ against, none, along });
     expect(against.t).toBeLessThan(none.t * 0.93); expect(against.turned).toBeGreaterThan(3); expect(along.turned).toBe(0);
+  });
+});
+
+describe('diving lures', () => {
+  /** Deepest point on the way in from 25 m. */
+  const depth = (id: string, speed: number, pitch: number) => {
+    const l = tackleOf(id, 'lure'), t = new Tether(tackleOf('rod-creek-210', 'rod'), tackleOf('reel-2500', 'reel'), tackleOf('line-mono-3', 'line')), sea: World = { ground: () => -12, flow: (_x, _z, o) => o.set(0, 0, 0) };
+    t.body = { mass: l.mass, sink: l.sink, dive: l.dive, force: new Vector3(), waterDrag: null }; t.base.set(0, 1.3, 0); t.axis.set(Math.cos(pitch), Math.sin(pitch), 0); t.reset(0.75);
+    t.pos.set(25, -0.01, 0); t.lineOut = 25; t.bail = false; t.reeling = speed / t.reel.retrieve;
+    let low = 0; for (let k = 0; k < 60 * 16; k++) { t.update(DT, sea); low = Math.max(low, -t.pos.y); }
+    return low;
+  };
+  it('go down to about the depth on the box, and deeper with the rod held low', () => {
+    for (const [id, dive] of [['lure-minnow-5', 0.8], ['lure-minnow-9', 1.6], ['lure-minnow-11-deep', 4]] as const) { expect(depth(id, 1.2, 0.3)).toBeGreaterThan(dive * 0.7); expect(depth(id, 1.2, 0.3)).toBeLessThan(dive * 1.1); }
+    expect(depth('lure-minnow-11-deep', 1, 0)).toBeGreaterThan(depth('lure-minnow-11-deep', 1, 1));
+    expect(depth('lure-popper-6', 1.2, 0.3)).toBeLessThan(0.3);
   });
 });

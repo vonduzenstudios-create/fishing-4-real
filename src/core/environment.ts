@@ -4,6 +4,7 @@ import { G } from '../render/globals';
 import type { Sky } from '../render/sky';
 import type { Water } from '../render/water';
 import type { Conditions } from '../sim/appeal';
+import { peakAt } from '../sim/forecast';
 import { nightfall } from './astro';
 import { clamp, damp, lerp, rng, smoothstep } from './math';
 
@@ -58,6 +59,17 @@ export class Environment {
   /** The hour at which it will be dark today. Null when that has passed, or where the summer sun stays up. */
   get dusk() { const h = nightfall(this.def.lat, this.def.dayOfYear); return h !== null && this.hour < h - 0.3 && G.sun.value.y > -0.17 ? h : null; }
   waitForDark() { const h = this.dusk; if (h !== null) this.jump(h); }
+  /** Days as the fish count them: a night on the bank ends one, too. */
+  get today() { return this.day + this.midnights; }
+  /** How much hungrier the fish are at this hour than usual. 1 = no more. */
+  get peak() { return peakAt(this.def.id, this.today, this.hour); }
+  /** Rest on the bank until the clock shows this hour, tomorrow if it has passed today. */
+  waitUntil(hour: number) {
+    const far = (hour - this.hour + 24) % 24;
+    if (hour <= this.hour) this.midnights++;
+    if (far > 1.5) { this.next(); this.now = { ...this.current }; }
+    this.jump(hour);
+  }
   private jump(hour: number) { this.hour = hour; this.apply(); this.sky.bakeNow(); }
   get wind() { return this.now.wind; }
   get rain() { return this.now.rain; }
@@ -65,7 +77,7 @@ export class Environment {
   get daylight() { return smoothstep(-0.08, 0.35, G.sun.value.y) * lerp(1, 0.6, this.now.cloudCover); }
   conditions(): Conditions {
     const w = this.def.water, turbid = (w.scattering[0] + w.scattering[1] + w.scattering[2]) / 3 + w.absorption[1];
-    return { hour: this.hour, waterTemp: this.def.waterTemp, pressure: this.now.pressure, bite: this.now.bite, clarity: clamp(Math.exp(-turbid * 2.2)), light: this.daylight };
+    return { hour: this.hour, waterTemp: this.def.waterTemp, pressure: this.now.pressure, bite: this.now.bite * this.peak, clarity: clamp(Math.exp(-turbid * 2.2)), light: this.daylight };
   }
   clock() { const h = Math.floor(this.hour), m = Math.floor((this.hour - h) * 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
 }
