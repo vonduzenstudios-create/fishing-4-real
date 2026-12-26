@@ -8,6 +8,7 @@ import { catchLines, drilling, kg, LOST, rank } from './format';
 import { FightPanel, GuidePanel } from './guide';
 import { CastMeter } from './cast';
 import { Marker } from './marker';
+import { StandsPanel } from './stands';
 import { Menu } from './menu';
 import { equip, takeRig } from './tackleList';
 
@@ -16,7 +17,7 @@ export class UI {
   private menu: Menu; private hud = el('div', { class: 'hud', hidden: true }); private card = el('section', { class: 'catch', hidden: true });
   private toastEl = el('div', { class: 'toast', role: 'status' }); private queue: string[] = []; private toastTimer = 0;
   private f = { where: el('span'), job: el('small'), out: el('span'), drag: el('span'), load: el('i'), dragMark: el('u'), speed: el('span'), lure: el('div'), hint: el('div', { class: 'hint' }) };
-  private cast: CastMeter;
+  private cast: CastMeter; private stands: StandsPanel;
   private gauge = el('canvas', { class: 'gauge', hidden: true, role: 'img', 'aria-label': 'Depth of the bait and the bottom' });
   private marker: Marker; private guide: GuidePanel; private fight: FightPanel;
   /** Heaviest catch of the species on the hook before this one. */
@@ -28,8 +29,8 @@ export class UI {
     this.loading.append(el('h1', {}, 'Fishing 4 Real'), el('div', { class: 'bar' }, this.bar), this.part);
     const f = this.f;
     this.menu = new Menu(game, { play: (vr) => void this.play(vr), toast: (t) => this.toast(t), vr: () => this.vr });
-    this.marker = new Marker(game); this.cast = new CastMeter(game); this.guide = new GuidePanel(game); this.fight = new FightPanel(game);
-    this.hud.append(el('div', { class: 'where' }, f.where, f.job), el('div', { class: 'dot' }), this.marker.root, this.cast.root, f.hint, this.guide.root, this.fight.root,
+    this.marker = new Marker(game); this.cast = new CastMeter(game); this.stands = new StandsPanel(game); this.guide = new GuidePanel(game); this.fight = new FightPanel(game);
+    this.hud.append(el('div', { class: 'where' }, f.where, f.job), el('div', { class: 'dot' }), this.marker.root, this.cast.root, this.stands.root, f.hint, this.guide.root, this.fight.root,
       el('div', { class: 'tackle' }, this.gauge, f.lure, el('div', { class: 'line' }, f.out, f.speed), el('div', { class: 'meter' }, f.load, f.dragMark), f.drag));
     root.append(this.hud, this.card, this.menu.root, this.toastEl, this.loading);
     const { bus } = game;
@@ -111,7 +112,7 @@ export class UI {
 
   /** The depth picture. A float moves quickly, so this runs more often than the text. */
   drawDepth() {
-    if (!this.hud.hidden) { this.fight.update(); this.cast.update(); }
+    if (!this.hud.hidden) { this.fight.update(); this.cast.update(); this.stands.update(); }
     const { game, gauge: c } = this, on = !this.hud.hidden && !this.root.hidden && game.gauge.shown && game.xr.comfort.settings.gauge;
     c.hidden = !on;
     if (!on) return;
@@ -142,8 +143,9 @@ export class UI {
   private hint(charge: number | null) {
     const { game } = this, s = game.session, t = s.tether, { coach } = game, novice = game.progress.profile.caught < 5, float = s.terminal.type === 'floatRig', fix = game.xr.comfort.settings.guide ? coach.fix : '';
     if (s.ice && s.boring) return drilling(s.boring.depth, s.ice.def.thickness);
+    if (s.snag) return 'Stuck on the bottom. Tap the right button to jerk it free';
     if (s.biter) return 'Press the right button now to set the hook!';
-    if (s.phase === 'fight') return '';
+    if (s.phase === 'fight' || s.rests.some((r) => r.fish)) return '';
     if (s.phase === 'fishing' && coach.stage === 'nibble') return 'Nibbles. Get ready, and strike when it pulls';
     if (s.phase === 'fishing' && coach.stage === 'follow') return float ? 'A fish is coming for it. Leave it still' : 'A fish is following. Keep it moving the same way';
     if (s.ice) {
@@ -157,7 +159,7 @@ export class UI {
     if (s.phase === 'ready') return charge === null ? 'Rings on the water are feeding fish. Aim at them, hold the left button, and let go to cast' : 'Let go when the ring lies where you want it. The gold end of the bar is a clean cast';
     if (s.phase === 'flying') return 'Hold the right button to brake it, and drop it short';
     if (s.phase === 'fishing' && !t.inWater) return 'That landed on the bank. Hold the left button to reel in, and try again';
-    if (s.phase === 'fishing') return float ? (s.terminal.type === 'floatRig' && s.terminal.rig === 'bottom' ? 'Let it lie still, and watch the tip of the rod' : game.desktop.zoom > 0.5 ? 'Strike when the float goes under' : 'Watch the float. Hold Z to look closer') : 'Hold the left button to reel in slowly. Fish follow a moving lure';
+    if (s.phase === 'fishing') return float ? (s.terminal.type === 'floatRig' && s.terminal.rig === 'bottom' ? 'Let it lie still. Press N to put the rod on its stand, and fish with another one' : game.desktop.zoom > 0.5 ? 'Strike when the float goes under' : 'Watch the float. Hold Z to look closer') : 'Hold the left button to reel in slowly. Fish follow a moving lure';
     return '';
   }
 }

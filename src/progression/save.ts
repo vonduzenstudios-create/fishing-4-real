@@ -23,6 +23,8 @@ export class Progression {
     this.profile = restore(saved);
     this.tidy();
     bus.on('strike', () => this.useBait());
+    bus.on('alarm', ({ rig, state }) => { const l = this.profile.rigs[rig]; if (state === 'bite' && l) this.useBait(l); });
+    bus.on('fed', ({ id }) => { this.take(id); this.save(); });
     bus.on('landed', (r) => {
       const p = this.profile, before = this.level, best = p.records[r.speciesId], kind = this.kind();
       const j = (p.journal[r.speciesId] ??= { caught: 0, released: 0, on: {}, places: [] });
@@ -105,6 +107,12 @@ export class Progression {
     this.tidy(); this.save();
     return null;
   }
+  /** The groundbait to throw next: the chosen one, or any that is left. */
+  get feed() {
+    const all = [...tackle.values()].filter((t) => t.type === 'groundbait' && this.left(t.id) > 0), t = all.find((x) => x.id === this.profile.feed) ?? all.at(-1);
+    return t?.type === 'groundbait' ? t : null;
+  }
+  useFeed(id: string) { if (tackle.get(id)?.type === 'groundbait' && this.owns(id)) { this.profile.feed = id; this.save(); } }
   useNet(id: string) { if (tackle.get(id)?.type === 'net' && this.owns(id)) { this.profile.net = id; this.save(); } }
 
   // --- Tackle in the hand -------------------------------------------------------------------------------------------
@@ -159,8 +167,7 @@ export class Progression {
   private kind(): BaitKind { return terminalOf(this.loadout).kind; }
   private take(id: string | undefined) { if (id && tackle.get(id)?.price) this.profile.stock[id] = Math.max(0, (this.profile.stock[id] ?? 0) - 1); }
   /** A bait is gone after every bite, whether the fish is hooked or not. */
-  private useBait() {
-    const l = this.loadout;
+  private useBait(l = this.loadout) {
     if (tackle.get(l.terminal)?.type !== 'floatRig' || !l.bait) return;
     this.take(l.bait); this.tidy(); this.save();
   }

@@ -15,6 +15,12 @@ export interface GameEvents {
   thrash: { x: number; z: number; strength: number };
   /** Pulling the rod to the side made the fish turn round. */
   turned: Record<string, never>;
+  /** A rod on its stand: a touch, a fish that has the bait, one that hooked itself, or one that got away. `rig` counts from 0. */
+  alarm: { rig: number; state: 'touch' | 'bite' | 'run' | 'gone' };
+  /** Groundbait hit the water. */
+  fed: { x: number; z: number; id: string };
+  /** The lure hangs on the bottom, or came free. */
+  snag: { on: boolean };
   landed: CatchRecord;
   released: CatchRecord;
   kept: CatchRecord;

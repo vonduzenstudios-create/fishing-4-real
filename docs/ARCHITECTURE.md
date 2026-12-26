@@ -103,6 +103,16 @@ above the tackle, and the headset on the rod. B or the Comfort page hides it. It
 - `Session.praise()` adds experience for what was done well. The parts are in `CatchRecord.bonus`.
 - `GameAudio.run()` is the sound of the reel: line running off, the drag, and the gears.
 
+## Several rods, groundbait and the bottom
+
+- `sim/rest.ts` is a rod on a stand (`Session.rests`). It has a `Tether` of its own, so its tip nods and its drag gives line like the one in
+  the hand. A fish looks at the nearest bait. If nobody comes, it lets go or hooks itself. `Session.rest()` puts a rod down and
+  `Session.pickUp()` takes one, with the fish on it. `Game.useStand()` and `Game.takeRod()` do the same with the models and the saved
+  rods. `render/stand.ts` draws the stand and rings the alarm (event `alarm`).
+- `sim/feed.ts` is groundbait in the water (`Session.feeds`). Fish that eat one of its `likes` come to it, and `Fish.fed` makes them eager
+  there. `Progression.feed` is the one that is thrown next, and `render/crumbs.ts` throws it.
+- `Session.snag` is set while a lure hangs on the bottom. `Session.snags` says how readily a place holds one.
+
 ## Holding a fish
 
 `sim/hold.ts` decides how a fish is held, from its species, length and weight: in the `palm`, in `one` hand, in `two` hands, or on the

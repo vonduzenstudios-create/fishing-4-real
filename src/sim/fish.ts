@@ -39,6 +39,8 @@ export class Fish {
   jumping = false;
   /** Newtons of a tap on the bait in this step, else 0. */
   nudge = 0;
+  /** How much more eager groundbait makes it. 1 = none near. */
+  fed = 1;
   /** Strength in this water temperature, 0..1. */
   vigour = 1;
   private bout: Fight | null = null;
@@ -197,7 +199,7 @@ export class Fish {
     watch.look(dt, lure, world.flow(lure.x, lure.z, this.rel), bed);
     // Each fish has its own hours of hunger, and remembers what fooled it.
     const hunger = 0.65 + 0.75 * noise2(this.rhythm, c.hour * 1.3), lesson = 1 - 0.65 * (this.lessons.get(p.kind) ?? 0);
-    const want = clamp(appeal(s, this.length, { ...p, style: watch.mix() }, c, this.caution) * hunger * lesson);
+    const want = clamp(appeal(s, this.length, { ...p, style: watch.mix() }, c, this.caution) * hunger * lesson * this.fed);
     let rivals = 0;
     if (this.state === 'follow') for (const f of others) {
       if (f === this || !f.hunting || f.pos.distanceToSquared(lure) > 9) continue;

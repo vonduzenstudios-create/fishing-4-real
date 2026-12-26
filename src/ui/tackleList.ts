@@ -2,6 +2,7 @@ import type { Game } from '../game';
 import { tackle } from '../content/registry';
 import type { TackleDef } from '../content/types';
 import { adviceFor } from '../progression/advice';
+import { KIND_NAME } from '../progression/jobs';
 import { packOf, suits } from '../progression/profile';
 import { spoolRoom, terminalOf } from '../sim/rig';
 import type { Loadout } from '../sim/types';
@@ -52,6 +53,7 @@ export function facts(game: Game, t: TackleDef): Fact[] {
     case 'floatRig': return [f(grams(t.mass)), f(t.rig === 'bottom' ? `bait ${t.leader} m behind the sinker` : 'depth can be set')];
     case 'bait': return [f(`${t.size < 0.1 ? (t.size * 100).toFixed(1).replace('.0', '') : Math.round(t.size * 100)} cm`)];
     case 'hook': return [];
+    case 'groundbait': return [f(`lasts ${Math.round(t.seconds / 60)} minutes`), f(`for fish that eat ${t.likes.slice(0, 3).map((k) => KIND_NAME[k]).join(', ')}`)];
     case 'net': { const o = now?.type === 'net' ? now : undefined; return [f(`holds ${t.capacity} kg`, than(t.capacity, o?.capacity)), f(`fish up to ${t.maxFish} kg`, than(t.maxFish, o?.maxFish))]; }
   }
 }
@@ -69,8 +71,7 @@ export function equip(game: Game, change: Partial<Loadout>): string | null {
 }
 export function takeRig(game: Game, n: number): string | null {
   if (game.progress.onIce) return 'One rod is enough on the ice';
-  if (game.session.phase !== 'ready') return 'Reel in first';
-  return game.equip(game.progress.pickRig(n)) ? null : 'Reel in first';
+  return game.takeRod(n);
 }
 
 export interface Action { label: string; enabled: boolean; main?: boolean; /** Returns a problem, or null. */ run(): string | null }
