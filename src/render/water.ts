@@ -169,6 +169,8 @@ void main() {
 
   // ---- Refraction: follow the bent ray to the bed, then find that point on screen.
   vec3 T = refract(-V, N, 0.7502);
+  // Under the surface, and not in front of it: the hull of a boat hangs between the eye and the water behind the boat.
+  #define seenBelow(s) ((s).y < vP.y + 0.03 && dot((s) - vP, V) < 0.25 + dist * 0.02)
   vec2 suv = ((gl_FragCoord.xy - uViewportPx.xy) / uViewportPx.zw - 0.5) / ${OVERSCAN.toFixed(3)} + 0.5;
   float down = max(-T.y, 0.05);
   float d = depth;
@@ -195,15 +197,15 @@ void main() {
       vec4 q = uVP * vec4(vP + T * (d / down), 1.0);
       vec2 u = q.xy / q.w * 0.5 + 0.5;
       vec3 s = sceneAt(u);
-      if (s.y < vP.y + 0.03) { uvR = u; S = s; ok = true; if (known < 0.5) d = clamp(vP.y - s.y, 0.0, 60.0); }
+      if (seenBelow(s)) { uvR = u; S = s; ok = true; if (known < 0.5) d = clamp(vP.y - s.y, 0.0, 60.0); }
       if (known > 0.5) break;
     }
     if (!ok) {
       // A boat or a jetty hides that point. Go back towards the straight line of sight, and look just past the edge of it.
       vec4 q = uVP * vec4(vP + T * (d / down), 1.0);
       vec2 near = q.xy / q.w * 0.5 + 0.5, a = near, b = suv;
-      for (int i = 1; i <= 6; i++) { b = mix(near, suv, float(i) / 6.0); if (sceneAt(b).y < vP.y + 0.03) { ok = true; break; } a = b; }
-      if (ok) for (int i = 0; i < 4; i++) { vec2 m = (a + b) * 0.5; if (sceneAt(m).y < vP.y + 0.03) b = m; else a = m; }
+      for (int i = 1; i <= 6; i++) { b = mix(near, suv, float(i) / 6.0); if (seenBelow(sceneAt(b))) { ok = true; break; } a = b; }
+      if (ok) for (int i = 0; i < 4; i++) { vec2 m = (a + b) * 0.5; if (seenBelow(sceneAt(m))) b = m; else a = m; }
       // A little further on, so that none of its color comes along.
       if (ok) { vec2 past = suv - near; b += past / max(length(past * vec2(textureSize(uRefr, 0))), 1.0) * 2.5; uvR = b; }
       S = sceneAt(ok ? b : suv);
