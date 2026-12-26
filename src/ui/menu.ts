@@ -56,7 +56,8 @@ export class Menu implements Host {
     for (const [id, b] of this.tabs) b.setAttribute('aria-selected', String(id === this.tab));
     this.level.textContent = `Level ${p.level}`; this.xp.style.width = percent((p.profile.xp - from) / Math.max(1, to - from)); this.xpBox.title = `${number(p.profile.xp)} of ${number(to)} XP`;
     this.count(p.profile.credits);
-    this.root.style.setProperty('--place', `url("${placeUrl(game.location.id)}")`);
+    // The style sheet uses this, and an address in a variable counts from the sheet's own folder. So give the whole address.
+    this.root.style.setProperty('--place', `url("${new URL(placeUrl(game.location.id), document.baseURI).href}")`);
     if (this.shown !== this.tab) {
       if (this.shown) this.pages[this.shown]?.hide?.();
       this.shown = this.tab; this.body.replaceChildren(page.root); this.host.shown(); page.root.classList.remove('enter'); void page.root.offsetWidth; page.root.classList.add('enter');
