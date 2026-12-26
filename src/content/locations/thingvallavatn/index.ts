@@ -26,6 +26,7 @@ const thingvallavatn: LocationDef = {
   lat: 64.1505, lon: -21.2016, altitude: 101,
   dayOfYear: 259, startHour: 8.3, unlockLevel: 3,
   spawn: { ...SPAWN, heading: 32 },
+  dock: { boats: ['kayak-wren', 'kayak-kingfisher', 'boat-mallard'], jetty: { x: 9, z: 12, heading: 0, length: 12 }, sign: { x: 7.2, z: 13, heading: 290 } },
   height, flow,
   backdrop: { blend: [520, 690], minHeight: -60, crowns: 0.5 },
   water: { absorption: [0.32, 0.038, 0.026], scattering: [0.0012, 0.0028, 0.0042], foam: 0.25, calmChop: 0.007, windExposure: 0.65 },

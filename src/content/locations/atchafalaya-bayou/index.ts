@@ -41,6 +41,10 @@ const bayou: LocationDef = {
   lat: 30.02, lon: -91.5458, altitude: 2,
   dayOfYear: 315, startHour: 7.5, unlockLevel: 1,
   spawn: { ...SPAWN, heading: 334 },
+  dock: {
+    boats: ['kayak-wren', 'kayak-kingfisher', 'boat-mallard'], sign: { x: 24, z: -1.6, heading: 200 },
+    berths: [{ x: 12, z: 1.55, heading: 270 }, { x: 16.6, z: 1.6, heading: 270 }, { x: 12.6, z: -1.6, heading: 270 }],
+  },
   height, floor, flow,
   backdrop: { blend: [440, 540], minHeight: -3 },
   water: {

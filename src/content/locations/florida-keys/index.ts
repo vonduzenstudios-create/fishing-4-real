@@ -88,6 +88,10 @@ const floridaKeys: LocationDef = {
   lat: 24.803, lon: -80.853, altitude: 0,
   dayOfYear: 118, startHour: 9.4, unlockLevel: 6,
   spawn: { x: 0, z: 0, heading: HEADING },
+  dock: {
+    boats: ['kayak-wren', 'kayak-kingfisher', 'boat-mallard', 'boat-petrel'],
+    berths: [{ x: 5.97, z: 8.06, heading: 300 }, { x: 7.22, z: 5.9, heading: 300 }, { x: 8.62, z: 3.47, heading: 300 }, { x: 10.27, z: 0.62, heading: 300 }],
+  },
   height, flow, floor: skiffFloor,
   water: { absorption: [0.34, 0.052, 0.034], scattering: [0.004, 0.013, 0.015], foam: 0.12, calmChop: 0.0035, windExposure: 0.55 },
   waterTemp: 27,
