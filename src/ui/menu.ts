@@ -13,8 +13,8 @@ import { icon } from './icons';
 import { actionsFor, current, equip, facts, GROUPS, isBaited, itemsFor, likedHere, SLOTS, slotUsable, stateOf, takeRig, type Slot } from './tackleList';
 
 const KEYS: [string, string][] = [
-  ['W A S D', 'Walk and wade. Shift goes faster.'], ['Hold left button', 'Load the cast, let go to throw. Afterwards: reel in.'], ['Wheel', 'Reel speed'],
-  ['Right button', 'Lift the rod. Do it when a fish bites, to set the hook.'], ['R / F', 'More or less drag'], ['Space', 'Land a tired fish'], ['E / Q', 'Keep or release'],
+  ['W A S D', 'Walk and wade. Shift goes faster.'], ['Hold left button', 'Load the cast, and let go when the ring lies where you want it. The gold end of the bar is a clean cast. Afterwards: reel in.'], ['Wheel', 'Reel speed'],
+  ['Right button', 'Lift the rod. Do it when a fish bites, to set the hook. Keep it down and move the mouse to pull to a side, against the fish. While the lure flies, it brakes it.'], ['R / F', 'More or less drag'], ['Space', 'Land a tired fish'], ['E / Q', 'Keep or release'],
   ['1 to 4', 'Take another of your rods'], ['[ and ]', 'Set the bait shallower or deeper below the float, also while it is out'], ['Z', 'Hold to look closely at your float, lure or fish. The middle button does the same.'], ['T', 'Fishing guide on or off'], ['B', 'Depth picture on or off'], ['L', 'Headlamp on or off'], ['Tab', 'Menu'],
 ];
 const VR_KEYS: [string, string][] = [

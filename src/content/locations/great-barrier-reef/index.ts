@@ -15,6 +15,7 @@ const greatBarrierReef: LocationDef = {
   lat: -14.68335, lon: 145.44195, altitude: 0,
   dayOfYear: 282, startHour: 14.4, unlockLevel: 7,
   spawn: { x: 0, z: 0, heading: HEADING },
+  dock: { boats: ['kayak-kingfisher', 'boat-petrel'], berths: [{ x: -3.07, z: -0.04, heading: HEADING }, { x: -0.49, z: 3.76, heading: HEADING }] },
   height, flow, floor: boatFloor,
   backdrop: { blend: [215, 300], minHeight: -20, crowns: 0.8 },
   water: { absorption: [0.23, 0.046, 0.024], scattering: [0.0025, 0.0075, 0.0105], foam: 0.1, calmChop: 0.004, windExposure: 0.32 },

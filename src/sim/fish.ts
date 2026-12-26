@@ -76,6 +76,10 @@ export class Fish {
   get feel() { return BITES[this.temper.bite]; }
   /** What it is doing in the fight, or null. */
   get move() { return this.bout?.move ?? null; }
+  /** The side that it pulls to as the angler sees it: -1 left, 1 right, near 0 straight away or straight in. */
+  get heads() { return this.bout?.heads ?? 0; }
+  /** The rod has just made it turn round. */
+  get turned() { return this.bout?.turned ?? false; }
 
   place(world: World, x: number, z: number) {
     this.home.set(x, this.level(world, x, z), z);

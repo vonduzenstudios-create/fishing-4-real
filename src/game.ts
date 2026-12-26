@@ -6,6 +6,7 @@ import { Pace, STEPS } from './core/pace';
 import { AutoScale, type Quality } from './core/quality';
 import { locations, species } from './content/registry';
 import type { LocationDef } from './content/types';
+import { landing } from './input/cast';
 import { DesktopControls, Player, VIEW, XRControls } from './input/controls';
 import { GameAudio } from './audio/audio';
 import { Coach, DESK, headset, loadOf } from './progression/coach';
@@ -26,6 +27,7 @@ import { Headlamp } from './render/headlamp';
 import { Hand, RELAXED, STICK } from './render/hands';
 import { mixPose } from './render/grip';
 import { Hold, type Angler } from './render/hold';
+import { AimRing } from './render/aim';
 import { bakeNoise2D } from './render/noise';
 import { disposeTree } from './render/dispose';
 import { Passage } from './ui/passage';
@@ -98,6 +100,9 @@ export class Game {
   hold: Hold | null = null;
   private body: Body;
   private drops: SplashDrops;
+  private readonly ring = new AimRing();
+  /** Where the cast that is being loaded will come down, and how far that is. */
+  readonly mark = new THREE.Vector3(); reach = 0;
   private turns = 0;
   private input: AnglerInput = { rodBase: new THREE.Vector3(), rodAxis: new THREE.Vector3(0, 1, 0), reel: 0, release: null, action: null, angler: new THREE.Vector3() };
   private panel: XRPanel;
@@ -133,14 +138,18 @@ export class Game {
     this.drops = new SplashDrops((x, z, s) => this.water.ripples.add(x, z, 0.05, -s * 0.6));
     this.falling = new Precipitation(q);
     this.panel = new XRPanel(this);
-    this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.body.group, this.drops.mesh, this.falling.group, this.panel.group, this.veil.mesh);
+    this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.body.group, this.drops.mesh, this.falling.group, this.panel.group, this.veil.mesh, this.ring.mesh);
     this.always = new Set(this.scene.children);
     this.scene.matrixWorldAutoUpdate = true;
     const { bus } = this;
     this.desktop.onLamp = this.xr.onLamp = () => { this.headlamp.toggle(); this.xr.pulse(0.3, 15); this.audio.press(); };
     bus.on('splash', (e) => { this.water.ripples.add(e.x, e.z, 0.1 + e.strength * 0.1, -0.03 - e.strength * 0.05); this.drops.burst(e.x, e.z, e.strength * 0.4); });
     bus.on('jump', (e) => { this.water.ripples.add(e.x, e.z, 0.35, -0.14); this.drops.burst(e.x, e.z, clamp(0.4 + e.weight * 0.15)); });
-    bus.on('hooked', () => { const p = this.session.hook; this.water.ripples.add(p.x, p.z, 0.3, -0.08); this.xr.pulse(1, 160); });
+    this.desktop.onDrag = () => { this.xr.pulse(0.2, 10); this.audio.dial(); };
+    bus.on('hooked', () => { const p = this.session.hook; this.water.ripples.add(p.x, p.z, 0.3, -0.08); if (p.y > -1) this.drops.burst(p.x, p.z, clamp(0.25 + this.session.hooked!.weight * 0.08)); this.xr.pulse(1, 160); this.desktop.kick(clamp(0.5 + this.session.hooked!.weight * 0.05)); });
+    bus.on('thrash', (e) => { this.water.ripples.add(e.x, e.z, 0.12 + e.strength * 0.2, -0.02 - e.strength * 0.06); this.drops.burst(e.x, e.z, e.strength * 0.7); });
+    bus.on('turned', () => { this.xr.pulse(0.8, 70); this.desktop.kick(0.25); });
+    bus.on('lost', () => this.desktop.kick(0.7));
     bus.on('strike', () => { const p = this.session.hook; if (p.y > -0.6) { this.water.ripples.add(p.x, p.z, 0.25, 0.07); this.drops.burst(p.x, p.z, 0.25); } this.xr.pulse(0.8, 90); });
     bus.on('nibble', () => { const p = this.session.tether.pos; if (this.session.terminal.type === 'floatRig') this.water.ripples.add(p.x, p.z, 0.06, -0.02); this.xr.pulse(0.45, 45); });
     bus.on('drilled', ({ x, z }) => { this.kit?.rebuild(); this.xr.pulse(0.9, 200); this.drops.burst(x, z, 0.35); });
@@ -335,12 +344,13 @@ export class Game {
       this.showRise(eye, view.look);
     }
     this.drops.update(dt);
+    this.aimAt(dt, eye, xr);
     // Before a cast, the rings are ahead, where one looks for fish.
     const ahead = new THREE.Vector3(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw)).multiplyScalar(11).add(p);
     const focus = this.ice?.nearest(p.x, p.z) ?? (s.phase === 'ready' ? ahead : t.pos);
     this.water.update(dt, focus, this.camera.getWorldPosition(new THREE.Vector3()));
     this.audio.update(dt, input.angler, this.camera.getWorldDirection(new THREE.Vector3()), new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.getWorldQuaternion(new THREE.Quaternion())), input.rodBase, this.env.wind, this.env.rain, this.env.daylight, this.env.hour);
-    this.audio.sing(s.phase === 'fight' ? loadOf(s) : 0);
+    this.audio.sing(s.phase === 'fight' ? loadOf(s) : 0); this.audio.run(s.phase === 'flying' && !this.ice ? t.vel.length() : 0, s.phase === 'landed' ? 0 : t.slip, input.reel);
     this.panel.update(dt, xr);
     this.falling.update(dt, this.env.snow, this.env.rain, xr ? 0.0009 : (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / (innerHeight * this.renderer.getPixelRatio()));
     if (this.lamp) G.uLampColor.value.setRGB(0.32, 0.175, 0.07).multiplyScalar((1 - smoothstep(-0.12, 0.06, G.sun.value.y)) * (0.95 + 0.05 * Math.sin(this.time * 7.3) * Math.sin(this.time * 3.1)));
@@ -356,6 +366,17 @@ export class Game {
     const size = clamp(0.5 + f.length);
     this.water.ripples.add(f.pos.x, f.pos.z, 0.16 + 0.14 * size, 0.09 * size); this.drops.burst(f.pos.x, f.pos.z, 0.12 + 0.2 * size);
     this.audio.splash(0.05 + 0.08 * size, 900, { x: f.pos.x, y: 0, z: f.pos.z });
+  }
+
+  /** Show where the cast will come down while it is being loaded. */
+  private aimAt(dt: number, eye: THREE.Vector3, xr: boolean) {
+    const s = this.session, aim = xr || s.phase !== 'ready' ? null : this.desktop.aim, t = s.tether;
+    if (aim) {
+      const from = t.base.clone().addScaledVector(aim.direction, t.rod.length * 0.85).setY(t.base.y + t.rod.length * 0.8);
+      landing(from, aim.direction, aim.power, t.rod, s.terminal.mass, (x, z) => this.ground(x, z), this.mark);
+      this.reach = Math.hypot(this.mark.x - eye.x, this.mark.z - eye.z);
+    }
+    this.ring.update(dt, aim && this.xr.comfort.settings.marker ? this.mark : null, eye, !!aim?.clean, this.exposure, this.time);
   }
 
   /** The angle from the middle of the view to its farthest corner. */

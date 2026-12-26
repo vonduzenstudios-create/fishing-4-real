@@ -18,8 +18,10 @@ const ACTION: Partial<Record<BaitKind, Action>> = {
   fly: { steady: 0.55, stopGo: 0.9, twitch: 1, liftDrop: 0.6, crawl: 0.5, still: 0.7 },
 };
 
+export const actionOf = (kind: BaitKind) => ACTION[kind] ?? NATURAL;
+
 export function styleFit(kind: BaitKind, mix: RetrieveMix, liking: Record<RetrieveStyle, number>) {
-  const a = ACTION[kind] ?? NATURAL;
+  const a = actionOf(kind);
   return STYLES.reduce((n, k) => n + mix[k] * a[k] * liking[k], 0);
 }
 /** How much a lure that is slower than the fish likes counts against it: fully when steady, little when it hops or crawls. */

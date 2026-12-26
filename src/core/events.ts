@@ -2,13 +2,19 @@ import type { CatchRecord } from '../sim/types';
 
 /** Everything that happens in a session. Audio, UI, haptics and progression only listen here. */
 export interface GameEvents {
-  cast: { power: number };
+  /** `clean` is a cast let go at the very top of the swing. */
+  cast: { power: number; clean: boolean };
   splash: { x: number; z: number; strength: number };
   nibble: { speciesId: string };
   strike: { speciesId: string };
   hooked: { speciesId: string; quality: number };
   lost: { reason: 'line' | 'hook' | 'rod' | 'teeth'; speciesId?: string; /** Metres of line that were out. */ lineOut?: number; weight?: number };
+  /** A hooked fish falls back into the water. */
   jump: { x: number; z: number; weight: number };
+  /** A hooked fish beats the surface. `strength` is 0..1. */
+  thrash: { x: number; z: number; strength: number };
+  /** Pulling the rod to the side made the fish turn round. */
+  turned: Record<string, never>;
   landed: CatchRecord;
   released: CatchRecord;
   kept: CatchRecord;
