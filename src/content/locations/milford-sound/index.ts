@@ -32,6 +32,7 @@ const milford: LocationDef = {
   lat: -44.67007, lon: 167.92358, altitude: 0,
   dayOfYear: 6, startHour: 8.4, unlockLevel: 1,
   spawn: { ...SPAWN, heading: 340 },
+  dock: { boats: ['kayak-wren', 'kayak-kingfisher', 'boat-mallard', 'boat-petrel'], jetty: { x: 14.6, z: 3, heading: 90, length: 15 }, sign: { x: 13.2, z: 1.3, heading: 290 } },
   height, flow,
   backdrop: { blend: [250, 420], minHeight: -40 },
   water: {

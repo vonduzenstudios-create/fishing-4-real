@@ -32,6 +32,7 @@ const nileAswan: LocationDef = {
   lat: 24.0856, lon: 32.8803, altitude: 83,
   dayOfYear: 71, startHour: 7.6, unlockLevel: 1,
   spawn: { ...SPAWN, heading: 326 },
+  dock: { boats: ['kayak-wren', 'kayak-kingfisher', 'boat-mallard', 'boat-petrel'], jetty: { x: -8.7, z: 14, heading: 270, length: 14 }, sign: { x: -7.4, z: 12.4, heading: 30 } },
   height, flow,
   backdrop: { blend: [520, 700], minHeight: -6 },
   water: {

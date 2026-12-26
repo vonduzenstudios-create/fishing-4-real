@@ -74,6 +74,10 @@ const bowRiver: LocationDef = {
   lat: 51.2657, lon: -115.9259, altitude: 1441,
   dayOfYear: 236, startHour: 9.2, unlockLevel: 1,
   spawn: { x: 1.5, z: -1, heading: 338 },
+  dock: {
+    boats: ['kayak-wren', 'kayak-kingfisher', 'boat-mallard'], sign: { x: 4.6, z: 9.4, heading: 330 },
+    berths: [{ x: 7.4, z: 6.7, heading: 46 }, { x: 9.4, z: 8.9, heading: 46 }, { x: 12.2, z: 11.6, heading: 46 }],
+  },
   height, flow,
   backdrop: { blend: [230, 620], minHeight: 1.5 },
   water: {
