@@ -106,6 +106,8 @@ describe('holding a fish', () => {
     expect(low).toBeLessThan(0.5); expect(low).toBeGreaterThan(0.05);
     const F = hold.model.group; F.updateMatrixWorld(true);
     // Take hold behind the head, and lift.
+    // It must lie still for this: when it happens to struggle now, it slips out of the hand, as it should.
+    (hold as unknown as { next: number }).next = 60;
     l.position.copy(new Vector3(0.2, 0, 0).applyMatrix4(F.matrixWorld)).add(new Vector3(0, 0, 0.17)); l.updateMatrixWorld(true); run(1);
     if (n.touch === 0) throw new Error(`did not take hold: ${hold.body.distance(l.position.clone().applyMatrix4(F.matrixWorld.clone().invert()).multiplyScalar(hold.fish.length))}`);
     const before = hold.mouth.y; run(1.5, () => { l.position.y += 0.1 / 90; l.updateMatrixWorld(true); });

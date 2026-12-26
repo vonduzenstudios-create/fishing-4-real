@@ -64,3 +64,5 @@
 /* The list of rods on their stands sits below the job. */
 .hud .stands ul { top: 168px; }
 @media (max-width: 560px) { .hud .stands ul { left: 12px; } }
+/* The table of a contest takes the corner of the level and the money. */
+.hud:has(.contest:not([hidden])) .who { visibility: hidden; }

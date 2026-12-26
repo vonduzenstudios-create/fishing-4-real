@@ -3,6 +3,7 @@ import type { LocationDef } from '../content/types';
 import { LEVELS } from '../progression/save';
 import { el, percent } from './dom';
 import { placeUrl } from './pictures';
+import { ContestsPage } from './pages/contests';
 import { InventoryPage } from './pages/inventory';
 import { JournalPage } from './pages/journal';
 import { MapPage } from './pages/map';
@@ -24,8 +25,8 @@ export class Menu implements Host {
 
   constructor(readonly game: Game, private host: MenuHost) {
     this.stall = new ShopPage(this);
-    this.pages = { today: new TodayPage(this), map: new MapPage(this), inventory: new InventoryPage(this), shop: this.stall, journal: new JournalPage(this), options: new OptionsPage(this) };
-    const names: Record<Tab, string> = { today: 'Today', map: 'Map', inventory: 'Inventory', shop: 'Shop', contest: 'Competitions', journal: 'Journal', options: 'Options' };
+    this.pages = { today: new TodayPage(this), map: new MapPage(this), inventory: new InventoryPage(this), shop: this.stall, contest: new ContestsPage(this), journal: new JournalPage(this), options: new OptionsPage(this) };
+    const names: Record<Tab, string> = { today: 'Today', map: 'Map', inventory: 'Inventory', shop: 'Shop', contest: 'Contests', journal: 'Journal', options: 'Options' };
     const nav = el('nav', { role: 'tablist' });
     for (const id of Object.keys(names) as Tab[]) { const b = el('button', { role: 'tab', 'data-key': `tab-${id}`, hidden: !this.pages[id], click: () => this.go(id) }, names[id]); this.tabs.set(id, b); nav.append(b); }
     nav.addEventListener('keydown', (e) => { const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0, all = [...this.tabs].filter(([, b]) => !b.hidden); if (!step) return; const [id, b] = all[(all.findIndex(([x]) => x === this.tab) + step + all.length) % all.length]; this.go(id); b.focus(); });

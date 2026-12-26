@@ -19,8 +19,8 @@ export class CatchCard {
     const news = !before ? 'New species' : r.weight > before ? `Personal best, ${kg(r.weight - before)} more` : '', scale = el('div', { class: 'scale' }, el('i'), el('u'));
     (scale.firstChild as HTMLElement).style.width = `${rank(s.weight, r.weight) * 100}%`; (scale.lastChild as HTMLElement).style.left = `${rank(s.weight, s.weight.trophy) * 100}%`;
     const base = r.xp - (r.bonus ?? []).reduce((n, b) => n + b.xp, 0);
-    this.root.dataset.tier = r.tier;
-    this.root.replaceChildren(l.tier || news ? el('div', { class: 'tier' }, ...[l.tier, news].filter(Boolean).map((x) => el('span', {}, x))) : '', el('h2', {}, s.name), el('p', { class: 'latin' }, s.latin),
+    this.root.dataset.tier = r.legend ? 'legend' : r.tier;
+    this.root.replaceChildren(r.legend || l.tier || news ? el('div', { class: 'tier' }, ...[r.legend ? 'Legend' : l.tier, news].filter(Boolean).map((x) => el('span', {}, x))) : '', el('h2', {}, r.legend ?? s.name), el('p', { class: 'latin' }, r.legend ? s.name : s.latin),
       el('div', { class: 'size' }, el('b', {}, l.weight), el('b', {}, l.length)), scale, el('div', { class: 'ends' }, el('span', {}, before ? `Your best ${kg(before)}` : `Usual ${kg(s.weight.common)}`), el('span', {}, r.weight >= s.weight.trophy ? `Record ${kg(s.weight.record)}` : `Trophy from ${kg(s.weight.trophy)}`)),
       el('dl', { class: 'gains' }, ...[{ text: 'Catch', xp: base }, ...(r.bonus ?? [])].flatMap((b) => [el('dt', {}, b.text), el('dd', {}, `+${b.xp}`)]), el('dt', { class: 'sum' }, 'Experience'), el('dd', { class: 'sum' }, `${r.xp} XP`)),
       el('div', { class: `keep${why ? ' no' : ''}` }, el('kbd', {}, 'E'), el('span', {}, ...(why ? [`${why}.`] : ['Keep it', el('span', { class: 'cr' }, r.credits.toLocaleString('en'))]))),

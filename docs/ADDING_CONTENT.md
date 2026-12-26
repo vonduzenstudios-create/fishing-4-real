@@ -95,6 +95,12 @@ Its character follows from those numbers: how it bites, which retrieves it likes
 - `mouth`: 0 soft (the hook tears out) .. 1 bony (a weak strike does not go in)
 - `schooling`, `curiosity` (comes to a splash), and `cruise` in m/s for fish that patrol a lake or the sea
 
+## A legendary fish
+
+Every location has one in `src/content/legends/<location id>.ts`, and a test fails without it. Choose a species of the place and a weight between
+its trophy and its record. `baits` are the only things that it takes, so its species must eat all of them. `hours` says when it is there.
+The three `clues` are told after 1, 5 and 12 fish caught there. The last one should give away the hours. Invent the name and the story.
+
 ## Tackle and weather
 
 Add a file in `src/content/tackle/` or `src/content/weather/`. Forces are in newtons (1 kg of drag is 9.81 N), masses in kg.
@@ -111,6 +117,7 @@ locations show up in them on their own. Some rules:
 - A rod or lure with `ice: true` is only offered where people fish through the ice.
 - Give a species with sharp teeth `teeth` (0..1). It bites through every leader that is not wire. (`look.teeth` only draws them.)
 - `value.credits: 0` protects a species: it cannot be kept.
+- Groundbait (`type: 'groundbait'`) draws the fish that eat one of its `likes`.
 - Weather with `snow` (0..1) lets snow fall in place of rain.
 
 ## Animal sounds

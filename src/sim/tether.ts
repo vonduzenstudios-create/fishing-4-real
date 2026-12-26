@@ -6,6 +6,8 @@ import type { Hole, IceSheet } from './ice';
 const STEP = 1 / 240;
 const TIP_MASS = 0.035;
 const G = 9.81;
+/** How much of its drag the lip of a diving lure turns downwards. */
+const LIP = 0.65;
 /** Pull of a line that runs freely off the spool, newtons. */
 export const BAIL_PULL = 0.02;
 
@@ -163,11 +165,9 @@ export class Tether {
         const rel = this.b.subVectors(this.vel, flow), sp = rel.length();
         if (body.sink > 0) f.y -= net;
         else f.y += Math.min(net, net * (-this.pos.y / 0.04)); // floats at the surface
-        if (body.dive > 0) {
-          const horizontal = Math.hypot(rel.x, rel.z);
-          f.y -= clamp((this.pos.y + body.dive) * 2, 0, 1) * Math.min(horizontal * horizontal * 3, 1.6) * net;
-        }
         const cd = net / Math.max(sink * sink, 0.01);
+        // The lip turns part of the drag downwards, so that a lure on a long line dives until it is as deep as it can go.
+        if (body.dive > 0) f.y -= clamp((this.pos.y + body.dive) * 2) * LIP * cd * (rel.x * rel.x + rel.z * rel.z);
         this.vel.addScaledVector(f, h / m);
         rel.subVectors(this.vel, flow).multiplyScalar(1 / (1 + (cd * sp * h) / m));
         this.vel.addVectors(rel, flow);

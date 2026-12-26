@@ -39,6 +39,14 @@ export interface Profile {
   caught: number;
   /** Boats that the player owns, and those rented for a day. */
   boats: { owned: string[]; rented: { id: string; day: number }[] };
+  /** Fish landed at each place. */
+  here: Record<string, number>;
+  /** Legendary fish that were caught, by place: how often, and on which day the last time. */
+  legends: Record<string, { weight: number; times: number; day: number }>;
+  /** Today's contests: the place that the player took, 0 = did not finish. */
+  contests: Record<string, number>;
+  /** Contests that ended first, second and third. */
+  medals: [number, number, number];
   visited: string[];
   lastLocation: string;
 }
@@ -68,7 +76,7 @@ const GIFT = { 'feed-crumb': 5 };
 
 export const fresh = (): Profile => ({
   version: 2, xp: 0, credits: 250, owned: [], stock: { ...GIFT }, wear: {}, broken: [], loadout: { ...STARTER }, rigs: spare(null), rig: 0, net: 'net-basket', catch: [], day: 1,
-  records: {}, journal: {}, jobs: {}, goals: [], stats: { released: 0, kept: 0, trophies: 0, uniques: 0, lost: 0, earned: 0, jobs: 0, lightLine: 0 }, caught: 0, boats: { owned: [], rented: [] }, visited: [], lastLocation: 'bow-river',
+  records: {}, journal: {}, jobs: {}, goals: [], stats: { released: 0, kept: 0, trophies: 0, uniques: 0, lost: 0, earned: 0, jobs: 0, lightLine: 0 }, caught: 0, boats: { owned: [], rented: [] }, here: {}, legends: {}, contests: {}, medals: [0, 0, 0], visited: [], lastLocation: 'bow-river',
 });
 
 interface ProfileV1 { version: 1; xp: number; credits: number; owned: string[]; loadout: Loadout; iceLoadout?: Loadout; records: Record<string, CatchRecord>; caught: number; lastLocation: string }
@@ -89,6 +97,8 @@ export function restore(saved: unknown): Profile {
     if (p.loadout.terminal === 'float-eggs') p.loadout = { ...p.loadout, terminal: 'float-worm', bait: 'bait-eggs' };
     for (const r of Object.values(p.records)) p.journal[r.speciesId] = { caught: 1, released: 0, on: {}, places: [r.locationId] };
   } else p = { ...base, ...s, stats: { ...base.stats, ...s.stats } };
+  // Older games did not count the fish of each place. The journal says roughly how many there were.
+  if (!Object.keys(p.here).length) for (const j of Object.values(p.journal)) for (const at of j.places) p.here[at] = (p.here[at] ?? 0) + Math.max(1, Math.round(j.caught / j.places.length));
   if (p.stock['feed-crumb'] === undefined) p.stock = { ...p.stock, ...GIFT };
   p.rigs = spare(p.rigs, p.rig, p.loadout.terminal);
   p.owned = p.owned.filter((id) => tackle.has(id));

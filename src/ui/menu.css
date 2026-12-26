@@ -104,6 +104,11 @@
 .load-line { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px; } .load-line strong { font: 600 24px var(--head); } .load-line .cr { font: 600 24px var(--head); }
 .catches { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; } .catches article { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 12px 14px; background: var(--raised); border-radius: 10px; } .catches .pic { grid-column: 1 / -1; height: 76px; margin-bottom: 6px; } .catches strong { grid-column: 1 / -1; font: 600 19px/1.15 var(--head); } .catches small { color: var(--dim); font-size: 15px; }
 
+/* Contests */
+.contest-page { overflow-y: auto; padding: 28px 40px 40px; display: flex; flex-direction: column; gap: 18px; } .contest-page h1 { font-size: 40px; } .menu .contests { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; max-width: 1280px; } .contests .medals, .contests .no { grid-column: 1 / -1; font-size: 15px; }
+.contests .contest-card { background: var(--raised); border: 0; border-radius: 10px; padding: 18px 22px 20px; align-content: start; } .contests .contest-card h3 { font-size: 28px; } .contests .contest-card .prizes { margin: 10px 0 14px; font: 600 22px var(--head); } .contests .contest-card:only-of-type { grid-column: 1 / -1; max-width: 640px; }
+.today .forecast .hours { height: 70px; } .today .legend { border-radius: 0 8px 8px 0; } .about .tale { color: var(--ink); }
+
 /* Journal */
 .journal { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 400px; } .journal header { padding: 18px 28px 4px; } .journal .counter { grid-row: 1 / 3; grid-column: 2; }
 .album { overflow-y: auto; padding: 14px 24px 32px 28px; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); grid-auto-rows: max-content; gap: 12px; align-content: start; }

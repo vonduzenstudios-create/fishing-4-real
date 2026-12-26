@@ -14,6 +14,7 @@ import { Marker } from './marker';
 import { Menu } from './menu';
 import { NewsDesk } from './news';
 import { StandsPanel } from './stands';
+import { ContestPanel } from './contest';
 import type { Tab } from './pages/page';
 import { tacklePic } from './pictures';
 import { equip, takeRig } from './tackleList';
@@ -25,7 +26,7 @@ export class UI {
   readonly load = new Loading(); readonly menu: Menu;
   private hud = el('div', { class: 'hud', hidden: true }); private catch: CatchCard; private news: NewsDesk;
   private f = { place: el('strong'), sky: el('span'), job: el('div', { class: 'job' }), level: el('b'), xp: el('i'), purse: el('span', { class: 'cr' }), net: el('span'), out: el('b'), drag: el('b'), dragBar: el('i'), wear: el('small'), load: el('i'), dragMark: el('u'), speed: el('b'), speedBar: el('i'), lure: el('strong'), left: el('small'), picture: el('span', { class: 'on-line' }), rods: el('div', { class: 'rods' }), hint: el('div', { class: 'hint' }) };
-  private cast: CastMeter; private stands: StandsPanel;
+  private cast: CastMeter; private stands: StandsPanel; private contest: ContestPanel;
   private gauge = el('canvas', { class: 'gauge', hidden: true, role: 'img', 'aria-label': 'Depth of the bait and the bottom' });
   private marker: Marker; private guide: GuidePanel; private fight: FightPanel;
   vr = false;
@@ -36,10 +37,10 @@ export class UI {
     void this.load.show(locations.get(new URLSearchParams(location.search).get('at') ?? game.progress.profile.lastLocation) ?? [...locations.values()][0], 'On the way to');
     this.menu = new Menu(game, { play: (vr) => void this.play(vr), toast: (t) => this.toast(t, true), vr: () => this.vr, depart: (l) => void this.depart(l), shown: () => this.cover() });
     this.news = new NewsDesk(game, (item) => { this.open(true); this.menu.shop({ item }); });
-    this.catch = new CatchCard(game); this.marker = new Marker(game); this.cast = new CastMeter(game); this.stands = new StandsPanel(game); this.guide = new GuidePanel(game); this.fight = new FightPanel(game);
+    this.catch = new CatchCard(game); this.marker = new Marker(game); this.cast = new CastMeter(game); this.stands = new StandsPanel(game); this.contest = new ContestPanel(game); this.guide = new GuidePanel(game); this.fight = new FightPanel(game);
     const meter = (label: string, value: HTMLElement, fill: HTMLElement) => el('div', { class: 'dial' }, el('span', {}, label), value, el('div', { class: 'track' }, fill));
     this.hud.append(el('div', { class: 'where' }, f.place, f.sky, f.job), el('div', { class: 'who' }, el('div', { class: 'level' }, f.level, el('div', { class: 'bar' }, f.xp)), f.purse, f.net),
-      el('div', { class: 'dot' }), this.marker.root, this.cast.root, this.stands.root, f.hint, this.guide.root, this.fight.root,
+      el('div', { class: 'dot' }), this.marker.root, this.cast.root, this.stands.root, this.contest.root, f.hint, this.guide.root, this.fight.root,
       el('div', { class: 'tackle' }, this.gauge, el('div', { class: 'gear' }, f.picture, el('div', {}, f.lure, f.left), f.out), el('div', { class: 'meter' }, f.load, f.dragMark), el('div', { class: 'dials' }, meter('Reel', f.speed, f.speedBar), meter('Drag', f.drag, f.dragBar)), f.wear, f.rods));
     root.append(this.hud, this.catch.root, this.menu.root, this.news.cards, this.news.banner, this.news.line, this.load.root);
     // What the fish does cannot wait behind other news.
@@ -126,7 +127,7 @@ export class UI {
 
   /** The depth picture. A float moves quickly, so this runs more often than the text. */
   drawDepth() {
-    if (!this.hud.hidden) { this.fight.update(); this.cast.update(); this.stands.update(); }
+    if (!this.hud.hidden) { this.fight.update(); this.cast.update(); this.stands.update(); this.contest.update(); }
     const { game, gauge: c } = this, on = !this.hud.hidden && !this.root.hidden && game.gauge.shown && game.xr.comfort.settings.gauge;
     c.hidden = !on;
     if (!on) return;

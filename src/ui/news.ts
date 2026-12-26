@@ -4,7 +4,7 @@ import { boats, tackle } from '../content/registry';
 import { el } from './dom';
 import { fishPic, shopPic, tacklePic } from './pictures';
 
-const KINDS: Record<News['kind'], string> = { job: 'Job done', goal: 'Goal reached', species: 'New species', best: 'Your personal best', level: 'New level', contest: 'Competition' };
+const KINDS: Record<News['kind'], string> = { job: 'Job done', goal: 'Goal reached', species: 'New species', best: 'Your personal best', level: 'New level', legend: 'You caught a legend', contest: 'Competition' };
 
 /**
  * What the player hears about while fishing. Three places, so that nothing gets in the way of the rest: a line of text for

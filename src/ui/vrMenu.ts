@@ -3,7 +3,10 @@ import type { Game } from '../game';
 import { boats, boatsAt, species } from '../content/registry';
 import type { BoatDef, LocationDef, TackleDef } from '../content/types';
 import { bring, notes, review } from '../progression/advice';
+import { contestsFor, ruleText, scoreText } from '../progression/contest';
 import { GOALS } from '../progression/goals';
+import { legendOf } from '../progression/legend';
+import { biteForecast } from '../sim/forecast';
 import { RIGS, suits } from '../progression/profile';
 import { LEVELS } from '../progression/save';
 import { terminalOf } from '../sim/rig';
@@ -18,8 +21,8 @@ const W = 1760, H = 1060, WIDTH = 1.62;
 const INK = '#f1efe6', DIM = 'rgba(241,239,230,0.72)', FAINT = 'rgba(241,239,230,0.45)', BRASS = '#dcb35c', LEAF = '#8fbf8a', ALARM = '#f08a70', RULE = 'rgba(241,239,230,0.16)', RAISED = 'rgba(241,239,230,0.06)';
 /** `hold` is called while the trigger is down and the ray moves, with the way it went. */
 interface Spot { x: number; y: number; w: number; h: number; run: () => string | null | void; hold?: (dx: number, dy: number) => void }
-type Page = 'map' | 'inventory' | 'shop' | 'today' | 'journal' | 'comfort';
-const PAGES: [Page, string][] = [['today', 'Today'], ['map', 'Map'], ['inventory', 'Inventory'], ['shop', 'Shop'], ['journal', 'Journal'], ['comfort', 'Comfort']];
+type Page = 'contest' | 'map' | 'inventory' | 'shop' | 'today' | 'journal' | 'comfort';
+const PAGES: [Page, string][] = [['today', 'Today'], ['map', 'Map'], ['inventory', 'Inventory'], ['shop', 'Shop'], ['contest', 'Contests'], ['journal', 'Journal'], ['comfort', 'Comfort']];
 /** The parts of the tackle, as in the inventory on the screen. */
 const PARTS: Slot[] = ['rod', 'reel', 'line', 'leader', 'terminal', 'hook', 'bait', 'feed'];
 const BOATS: Category = { id: 'boats', name: 'Boats', types: [] };
@@ -176,11 +179,11 @@ export class VRMenu {
     this.dirty = false; this.spots = [];
     const { g, game } = this, p = game.progress, from = LEVELS[p.level - 1] ?? 0, to = LEVELS[p.level] ?? p.profile.xp;
     g.clearRect(0, 0, W, H); this.panel(0, 0, W, H, 'rgba(15,23,21,0.96)', 28); g.textBaseline = 'alphabetic';
-    PAGES.forEach(([id, name], i) => this.button(name, 28 + i * 152, 26, 144, 60, () => { this.page = id; this.first = 0; this.item = ''; }, this.page === id));
+    PAGES.forEach(([id, name], i) => this.button(name, 28 + i * 133, 26, 126, 60, () => { this.page = id; this.first = 0; this.item = ''; }, this.page === id, false, 24));
     this.text(`Level ${p.level}`, 984, 54, 30, INK, 600, 110); this.meter(984, 68, 120, (p.profile.xp - from) / Math.max(1, to - from));
     this.coin(p.profile.credits, 1140, 66, 36);
     this.button('Leave VR', 1348, 26, 146, 60, () => { void game.renderer.xr.getSession()?.end(); }); this.button('Go fishing', 1506, 26, 226, 60, () => { this.open(false); }, false, true);
-    ({ map: this.map, inventory: this.inventory, shop: this.shop, today: this.today, journal: this.journal, comfort: this.comfort })[this.page].call(this);
+    ({ map: this.map, inventory: this.inventory, shop: this.shop, today: this.today, contest: this.contests, journal: this.journal, comfort: this.comfort })[this.page].call(this);
     if (this.say) { g.font = '600 27px Barlow'; const w = g.measureText(this.say).width + 64; this.panel(W / 2 - w / 2, H - 92, w, 62, INK, 10); this.text(this.say, W / 2, H - 52, 27, '#17201d', 600, W, 'center'); }
     this.texture.needsUpdate = true;
   }
@@ -304,12 +307,15 @@ export class VRMenu {
     const { game } = this, p = game.progress, x = 40, w = 1060, n = p.profile.catch.length;
     this.pic('places', game.location.id, 28, TOP, SIDE - 52, 260, { fill: true, round: 14, dim: 0.85 }); const { g } = this; g.save(); g.shadowColor = '#000'; g.shadowBlur = 14; this.text(game.location.name, 56, TOP + 196, 68, INK, 600, 900); this.text(`Day ${p.profile.day}, ${game.env.clock()}, ${game.env.current.name.toLowerCase()}`, 56, TOP + 234, 25, INK); g.restore();
     let y = TOP + 318;
-    const row = (name: string, credits: number, xp: number, part: number, color: string) => { this.text(name, x, y, 26, part >= 1 ? DIM : INK, 500, 760); if (part >= 1) this.text('Done', x + w, y, 24, LEAF, 500, 200, 'right'); else { const s = this.text(`and ${xp.toLocaleString('en')} XP`, x + w, y, 24, BRASS, 400, 200, 'right'); this.g.font = '600 24px Barlow'; this.coin(credits, x + w - s - 36 - this.g.measureText(credits.toLocaleString('en')).width, y, 24, BRASS); } this.meter(x, y + 15, w, part, color); y += 62; };
     this.text('Jobs for today', x, y, 34, INK, 600); y += 46;
-    for (const j of p.jobs()) row(j.text, j.credits, j.xp, j.done / j.target, j.done >= j.target ? LEAF : BRASS);
-    y += 12; this.text(`Goals, ${p.profile.goals.length} of ${GOALS.length}`, x, y, 34, INK, 600); y += 46;
-    const seen = new Set<string>();
-    for (const q of GOALS) { const s = q.id.replace(/-\d+$/, ''); if (p.profile.goals.includes(q.id) || seen.has(s) || y > H - 50) continue; seen.add(s); row(q.text, q.credits, q.xp, q.value(p.profile) / q.target, BRASS); }
+    for (const j of p.jobs()) y = this.task(j.text, j.credits, j.xp, j.done / j.target, x, y, w);
+    // When the fish bite: pressing an hour rests until then.
+    const now = Math.floor(game.env.hour), a = biteForecast(game.location, game.env.today), b = biteForecast(game.location, game.env.today + 1), ahead = a.hours.map((v, h) => (h >= now ? v : b.hours[h])), most = Math.max(...ahead), no = game.whyNotWait, bw = w / 24;
+    y += 12; this.text('When they bite', x, y, 34, INK, 600); this.text(no ? `${no} to rest until later.` : 'Press an hour to rest until then.', x + w, y, 23, DIM, 400, 600, 'right'); y += 20;
+    ahead.forEach((v, h) => { const part = v / most, hot = !no && this.spots.length === this.hover, bh = 8 + part ** 1.6 * 112, bx = x + h * bw; if (hot) this.panel(bx, y, bw - 4, 122, RULE, 4); this.panel(bx, y + 122 - bh, bw - 4, bh, part > 0.88 ? BRASS : 'rgba(143,191,138,0.6)', 4); if (h === now) this.panel(bx, y + 126, bw - 4, 5, INK, 2); if (h % 3 === 0) this.text(`${h}:00`, bx, y + 158, 19, DIM); if (!no && h !== now) this.spots.push({ x: bx, y, w: bw - 4, h: 130, run: () => game.waitUntil(h) }); });
+    y += 210;
+    const l = legendOf(game.location.id, p.profile);
+    if (l && (l.caught || l.clues.length)) { this.text(l.caught ? `You caught ${l.name}, ${kg(l.weight!)}` : l.name, x, y, 32, BRASS, 600, w); y = this.words([l.caught ? '' : `${l.species}. ${l.clues.join(' ')}`, l.next && !l.caught ? `${l.next}.` : ''].join(' ').trim(), x, y + 34, 23, DIM, w, 4); }
     const nx = SIDE + 24, nw = W - SIDE - 76; this.panel(SIDE, TOP, W - SIDE - 28, H - TOP - 28);
     this.text('Your net', nx, TOP + 54, 38, INK, 600); this.text(`${kg(p.catchWeight)} of ${p.net.capacity} kg`, nx + nw, TOP + 52, 24, DIM, 400, 260, 'right'); this.meter(nx, TOP + 72, nw, p.catchWeight / p.net.capacity);
     if (n) p.profile.catch.slice(-8).forEach((f, i) => { const fy = TOP + 100 + i * 62; this.pic('fish', f.speciesId, nx, fy, 100, 52); this.text(species.get(f.speciesId)?.name ?? '', nx + 116, fy + 34, 24, INK, 500, 180); this.text(kg(f.weight), nx + 390, fy + 34, 22, DIM, 400, 100, 'right'); this.coin(f.credits, nx + nw - 84, fy + 34, 22); });
@@ -317,6 +323,40 @@ export class VRMenu {
     if (n) { this.text('Worth', nx, H - 218, 26, DIM); this.coin(p.catchValue, nx + 84, H - 217, 34); }
     this.button(n ? 'Sell the catch and sleep' : 'Sleep until dawn', nx, H - 188, nw, 62, () => { const r = p.endDay(); game.env.wake(p.profile.day); if (r.credits) game.audio.coin(); return r.fish ? `Sold for ${r.credits.toLocaleString('en')} credits. It is dawn.` : 'It is dawn.'; }, false, n > 0);
     this.button('Rest until dark', nx, H - 116, nw, 62, game.env.dusk !== null ? () => { game.env.waitForDark(); return `Press the ${game.xr.rodHand} stick for your headlamp.`; } : null);
+  }
+
+  /** Something to do, how far it is, and what one gets for it. Returns where the next one goes. */
+  private task(name: string, credits: number, xp: number, part: number, x: number, y: number, w: number) {
+    if (w < 700) {
+      this.text(name, x, y, 23, INK, 500, w); this.meter(x, y + 14, w, part); const s = this.coin(credits, x, y + 48, 21, BRASS); this.text(`and ${xp.toLocaleString('en')} XP`, x + s + 8, y + 48, 21, BRASS);
+      return y + 94;
+    }
+    this.text(name, x, y, 26, part >= 1 ? DIM : INK, 500, w - 300);
+    if (part >= 1) this.text('Done', x + w, y, 24, LEAF, 500, 200, 'right');
+    else { const s = this.text(`and ${xp.toLocaleString('en')} XP`, x + w, y, 24, BRASS, 400, 200, 'right'); this.g.font = '600 24px Barlow'; this.coin(credits, x + w - s - 36 - this.g.measureText(credits.toLocaleString('en')).width, y, 24, BRASS); }
+    this.meter(x, y + 15, w, part, part >= 1 ? LEAF : BRASS);
+    return y + 62;
+  }
+
+  private contests() {
+    const { game } = this, p = game.progress, c = game.contest, x = 28, w = SIDE - 52, nth = ['', '1st', '2nd', '3rd'];
+    if (c) {
+      this.panel(x, TOP, w, H - TOP - 28); this.text(c.def.name, x + 32, TOP + 66, 46, INK, 600, 700); this.text(c.overtime ? 'Last fish' : `${c.clock} left`, x + w - 32, TOP + 64, 40, BRASS, 600, 300, 'right'); this.text(ruleText(c.def), x + 32, TOP + 108, 25, DIM, 400, w - 64);
+      c.table.slice(0, 10).forEach((e, i) => { const y = TOP + 142 + i * 58; if (e.you) this.panel(x + 24, y, w - 48, 52, 'rgba(220,179,92,0.22)', 8); this.text(String(i + 1), x + 44, y + 36, 27, DIM); this.text(e.name, x + 100, y + 36, 27, INK, e.you ? 600 : 400, 500); this.text(e.fish ? scoreText(c.def, e.score) : '-', x + w - 44, y + 36, 27, INK, 500, 240, 'right'); });
+      this.button('Give up', x + 32, H - 108, 220, 56, () => { game.quitContest(); });
+    } else contestsFor(game.location, p.profile.day).forEach((d, i) => {
+      const h = 284, y = TOP + i * (h + 14), why = p.whyNotEnter(d), place = p.profile.contests[d.id];
+      this.panel(x, y, w, h); this.text(d.name, x + 32, y + 60, 44, INK, 600, 760); this.text(`${d.minutes} min`, x + w - 32, y + 58, 28, INK, 600, 200, 'right');
+      this.words(`${ruleText(d)}. You meet ${d.rivals} others${d.pace > 1 ? ', and they are very good' : d.pace > 0.5 ? ' who know the water' : ''}.`, x + 32, y + 102, 25, DIM, w - 64, 2);
+      d.prizes.forEach((n, k) => { this.text(nth[k + 1], x + 32 + k * 200, y + 174, 22, DIM); this.coin(n, x + 82 + k * 200, y + 175, 28); });
+      if (place !== undefined) this.text(place ? `You came in at place ${place} today` : 'You did not finish today', x + 32, y + 244, 26, LEAF, 600);
+      else { this.button(d.fee ? `Enter for ${d.fee} credits` : 'Enter, no fee', x + 32, y + 206, 340, 58, why ? null : () => { const no = game.enterContest(d); if (!no) this.open(false); return no; }, false, true); if (why) this.text(why, x + 396, y + 243, 24, BRASS); }
+    });
+    const nx = SIDE + 24, nw = W - SIDE - 76; this.panel(SIDE, TOP, W - SIDE - 28, H - TOP - 28);
+    this.text('Your medals', nx, TOP + 54, 34, INK, 600); (['#ffd36b', '#c3ccd0', '#c07f4c']).forEach((color, i) => { this.panel(nx + i * 120, TOP + 80, 34, 34, color, 17); this.text(String(p.profile.medals[i]), nx + 46 + i * 120, TOP + 107, 30, INK, 600, 60); });
+    let y = TOP + 184; this.text(`Goals, ${p.profile.goals.length} of ${GOALS.length}`, nx, y, 34, INK, 600); y += 48;
+    const seen = new Set<string>();
+    for (const q of GOALS) { const s = q.id.replace(/-\d+$/, ''); if (p.profile.goals.includes(q.id) || seen.has(s) || y > H - 60) continue; seen.add(s); y = this.task(q.text, q.credits, q.xp, q.value(p.profile) / q.target, nx, y, nw); }
   }
 
   private journal() {

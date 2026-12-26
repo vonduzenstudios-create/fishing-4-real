@@ -2,7 +2,9 @@ import { boatsAt, tackle } from '../../content/registry';
 import type { LocationDef } from '../../content/types';
 import { clamp } from '../../core/math';
 import { bring, review } from '../../progression/advice';
+import { legendOf } from '../../progression/legend';
 import { el, svg, swap } from '../dom';
+import { kg } from '../format';
 import { canvasPic, fishPic, placePic } from '../pictures';
 import { aboutPlace, clampView, distance, drawMap, places, project, route, sheet, type View } from '../worldMap';
 import { number, plural, type Host, type Page } from './page';
@@ -106,7 +108,7 @@ export class MapPage implements Page {
   }
   private fillCard() {
     const { host } = this, { game } = host, l = this.picked!, a = aboutPlace(game, l), p = game.progress, here = l === game.location, boats = boatsAt(l), ice = !!l.ice, sale = p.profile.catch.length;
-    const fits = ice === p.onIce ? review(p.loadout, l).find((r) => !r.good) : null, kit = tackle.get(p.loadoutFor(l).terminal);
+    const legend = legendOf(l.id, p.profile), fits = ice === p.onIce ? review(p.loadout, l).find((r) => !r.good) : null, kit = tackle.get(p.loadoutFor(l).terminal);
     const fact = (name: string, value: string) => el('div', {}, el('dt', {}, name), el('dd', {}, value));
     swap(this.card,
       el('div', { class: 'hero' }, placePic(l.id), el('div', {}, el('h2', {}, l.name), el('p', {}, l.region))),
@@ -116,6 +118,7 @@ export class MapPage implements Page {
         el('dl', { class: 'facts' }, fact('Season', a.month), fact('Water', `${Math.round(l.waterTemp)} °C`), fact('Often', a.weather.map((w) => w.name.toLowerCase()).join(', ')), !here && fact('Distance', `${number(Math.round(distance(game.location, l) / 10) * 10)} km`)),
         el('h3', {}, `Fish, ${a.caught} of ${a.fish.length} caught`),
         el('ul', { class: 'shoal' }, ...a.fish.map((s) => { const got = !!p.profile.records[s.id]; return el('li', { title: got ? s.name : `${s.name}, not caught yet` }, fishPic(s.id, got), el('span', {}, s.name)); })),
+        legend && (legend.caught || legend.clues.length > 0) ? el('p', { class: 'note tale' }, legend.caught ? `You caught ${legend.name}, ${kg(legend.weight!)}.` : `They tell of ${legend.name}, a huge ${legend.species.toLowerCase()}.`) : null,
         el('h3', {}, 'What to bring'), el('p', {}, bring(l)),
         ice ? el('p', { class: 'note' }, `Fished through the ice, with tackle of its own${kit ? `: ${kit.name.toLowerCase()}` : ''}.`) : fits && el('p', { class: 'note warn' }, `With the rod in your hand: ${fits.text.charAt(0).toLowerCase()}${fits.text.slice(1)}`),
         boats.length > 0 && el('p', { class: 'note' }, `Boats for hire: ${boats.map((b) => b.name).join(', ')}.`)),

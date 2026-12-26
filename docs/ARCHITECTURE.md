@@ -129,6 +129,17 @@ bars), `worldMap.ts` (the projection, the journey). Change these before you chan
 - `news.ts` shows messages. A message with `news` becomes a card, one without a line of text. `levelUp` becomes the banner.
 - Styles: `theme.css` (colours, buttons, bars, the loading page), `menu.css`, `hud.css` (all that lies over the water).
 - Travel on the flat screen loads the page again with `?at=`. `index.html` shows the photo of the place before the game is there.
+## Contests, legendary fish and the hour
+
+- `progression/contest.ts` draws three contests a day for each place (`contestsFor`) and runs one (`Contest`). What the rivals will catch is
+  drawn at the start from the fish of the place, so they never react to the player. The clock only runs while someone plays.
+  `Game.enterContest()` starts one, `Game.contest` is the one that runs, and `Progression.award()` pays. `ui/contest.ts` has the table on the
+  screen (`ContestPanel`), the page of the menu (`contestPage`), the bite of the day (`forecastStrip`) and the story card (`legendCard`).
+- `content/legends/<location>.ts` is the one big fish that people talk about. `Game.visitors()` lets it in during its hours
+  (`Session.callLegend`), once a day until it is caught. It takes nothing but its `baits` (`Fish.only`), and always goes back into the water.
+  `progression/legend.ts` says what the player has heard so far.
+- `sim/forecast.ts`: twice a day, at other hours each day, all fish of a place feed harder. `Environment.conditions()` and the forecast read
+  the same `peakAt`, so the forecast is never wrong, except for the weather. `Game.waitUntil(hour)` rests on the bank.
 
 ## Holding a fish
 

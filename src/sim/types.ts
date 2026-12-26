@@ -9,6 +9,8 @@ export interface CatchRecord {
   credits: number;
   /** What was done well, with the experience it added. It is part of `xp`. */
   bonus?: { text: string; xp: number }[];
+  /** Name of the legendary fish that this is. */
+  legend?: string;
   /** ISO date. */ at: string;
 }
 /** How hard each part works, 0..1. The rod and the line break at 1. The reel gives line at 1. */

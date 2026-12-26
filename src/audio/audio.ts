@@ -50,6 +50,7 @@ export class GameAudio {
     bus.on('hooked', () => { this.splash(0.35, 900); this.thump(); });
     bus.on('lost', ({ reason }) => { if (reason !== 'hook') this.click(900, 0.5); this.tune([330, 262, 220], 0.16, 0.05); });
     bus.on('landed', ({ tier }) => { this.splash(0.3, 1200); this.tune(tier === 'common' ? [392, 494, 587] : tier === 'trophy' ? [392, 494, 587, 784, 988] : [392, 494, 587, 784, 988, 1175, 1568], 0.12, 0.07); });
+    bus.on('contest', ({ state }) => (state === 'lead' ? this.tune([659, 988], 0.12, 0.05) : state === 'behind' ? this.tune([587, 440], 0.12, 0.045) : this.horn(state !== 'minute')));
     bus.on('levelUp', () => this.tune([523, 659, 784, 1047], 0.11, 0.06, 0.9));
   }
 
@@ -222,6 +223,16 @@ export class GameAudio {
     const c = this.ctx, t = c.currentTime, out = this.spot(at, 5, 0.5), o = c.createOscillator(), g = c.createGain();
     o.type = 'square'; o.frequency.value = [1320, 1568, 1175, 1760][rig % 4]; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.004); g.gain.setValueAtTime(gain, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
     o.connect(g).connect(out); o.start(t); o.stop(t + 0.1); o.onended = () => out.disconnect();
+  }
+  /** The horn of the steward: a contest begins, has a minute to go, or is over. */
+  horn(long: boolean) {
+    if (!this.ctx) return;
+    const c = this.ctx, l = c.listener, t = c.currentTime, len = long ? 1.7 : 0.55, x = l.positionX?.value ?? 0, y = l.positionY?.value ?? 0, z = l.positionZ?.value ?? 0;
+    // It stands some way off along the bank.
+    const out = this.spot({ x: x + 26, y: y + 1, z: z + 18 }, 20, 0.6), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'lowpass'; f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(1900, t + 0.12); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.07); g.gain.setValueAtTime(0.2, t + len - 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    f.connect(g).connect(out);
+    for (const [hz, wide] of [[311, 0], [370, 3], [311, -4]]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 0.94, t); o.frequency.linearRampToValueAtTime(hz, t + 0.09); o.detune.value = wide; o.connect(f); o.start(t); o.stop(t + len); if (!wide) o.onended = () => out.disconnect(); }
   }
   /** One click of the knob of the drag. */
   dial() { this.click(1700, 0.05, this.reel); }
