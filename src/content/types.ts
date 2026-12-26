@@ -107,8 +107,56 @@ export interface LocationDef {
     /** Animals that are heard but not seen: a name from src/audio/calls, and how often a minute one may call. */
     calls?: Record<string, number>;
   };
+  /** Boats for hire. Leave it out where a boat makes no sense, such as on the ice or in a narrow stream. */
+  dock?: DockDef;
   /** Anything that the data above cannot say: buildings, ice sheets, animals. */
   build?(ctx: BuildContext): void | Promise<void>;
+}
+
+/** A spot on the water, and the compass heading of the bow. */
+export interface Berth { x: number; z: number; heading: number }
+export interface DockDef {
+  /** Ids from src/content/boats that suit this water. */
+  boats: string[];
+  /** A jetty for them: it starts on the shore at x, z and runs `length` metres in the direction of the heading. */
+  jetty?: Berth & { length: number };
+  /** Where each boat lies, in the order of `boats`. Needed only without a jetty. */
+  berths?: Berth[];
+  /** The board with the prices. It faces the heading. */
+  sign?: Berth;
+}
+
+export interface BoatDef {
+  id: string;
+  name: string;
+  kind: 'kayak' | 'motorboat';
+  /** paddle: needs both hands. pedal: leaves them free. tiller: steered sitting in the stern. wheel: steered standing at a console. */
+  drive: 'paddle' | 'pedal' | 'tiller' | 'wheel';
+  /** Credits to own it, and to rent it until the end of the day. */
+  price: number; rent: number;
+  unlockLevel: number;
+  /** The kind of water it is for, in a few words. */
+  use: string;
+  blurb: string;
+  /** Metres. */
+  length: number; beam: number; draught: number;
+  /** kg, with the angler and the gear. */
+  mass: number;
+  /** m/s on calm water. */
+  topSpeed: number;
+  /** Newtons at full power. */
+  thrust: number;
+  /** Fastest turn, radians per second. */
+  turn: number;
+  /** Metres of water in which its anchor still holds. */
+  anchor: number;
+  /** How far fish hear it at full power: 0 = silent, 1 = a big outboard. */
+  noise: number;
+  /** It has an echo sounder. */
+  sonar: boolean;
+  seats: number;
+  /** Hull, and trim. */
+  colors: [string, string];
 }
 
 export interface BuildContext {

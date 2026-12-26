@@ -1,9 +1,10 @@
 import type { Loadout } from '../sim/types';
 import type { EventBus } from '../core/events';
-import { locations, species, tackle } from '../content/registry';
+import { boats, locations, species, tackle } from '../content/registry';
 import type { BaitKind, LocationDef, TackleDef } from '../content/types';
 import { clamp } from '../core/math';
 import { terminalOf } from '../sim/rig';
+import { buyBoat, canUseBoat, ownsBoat, rentBoat } from './boats';
 import { GOALS } from './goals';
 import { jobsFor, type Job } from './jobs';
 import { ICE_STARTER, STARTER, isDurable, packOf, restore, RIGS, type Profile } from './profile';
@@ -114,6 +115,17 @@ export class Progression {
   }
   useFeed(id: string) { if (tackle.get(id)?.type === 'groundbait' && this.owns(id)) { this.profile.feed = id; this.save(); } }
   useNet(id: string) { if (tackle.get(id)?.type === 'net' && this.owns(id)) { this.profile.net = id; this.save(); } }
+
+  // --- Boats --------------------------------------------------------------------------------------------------------
+
+  ownsBoat(id: string) { return ownsBoat(this.profile, id); }
+  /** Owned, or rented for today. */
+  canUseBoat(id: string) { return canUseBoat(this.profile, id); }
+  /** Rent a boat until the end of the day. Returns why it did not work, or null. */
+  rentBoat(id: string) { return this.settle(rentBoat(this.profile, id, this.level)); }
+  /** Returns why it did not work, or null. */
+  buyBoat(id: string) { return this.settle(buyBoat(this.profile, id, this.level)); }
+  private settle(problem: string | null) { if (!problem) this.save(); return problem; }
 
   // --- Tackle in the hand -------------------------------------------------------------------------------------------
 
@@ -237,13 +249,13 @@ export class Progression {
     const now = this.level;
     if (now <= before) return;
     this.bus.emit('levelUp', { level: now });
-    const found = [...tackle.values()].filter((t) => t.price && t.unlockLevel > before && t.unlockLevel <= now).map((t) => t.name);
+    const found = [...boats.values(), ...tackle.values()].filter((t) => t.price && t.unlockLevel > before && t.unlockLevel <= now).map((t) => t.name);
     this.bus.emit('message', { text: `Level ${now}.${found.length ? ` New in the shop: ${found.slice(0, 2).join(', ')}${found.length > 2 ? ' and more' : ''}` : ''}` });
   }
   /** Sell the catch and start a new day with new jobs. */
   endDay() {
     const p = this.profile, before = this.level, fish = p.catch.length, credits = this.catchValue;
-    p.credits += credits; p.stats.earned += credits; p.catch = []; p.day++; p.jobs = {};
+    p.credits += credits; p.stats.earned += credits; p.catch = []; p.day++; p.jobs = {}; p.boats.rented = [];
     this.checkGoals(); this.levelUp(before); this.save();
     return { fish, credits };
   }

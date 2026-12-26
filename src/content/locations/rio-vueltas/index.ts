@@ -34,6 +34,7 @@ const rioVueltas: LocationDef = {
   lat: -49.23, lon: -72.9116, altitude: 435,
   dayOfYear: 101, startHour: 8.5, unlockLevel: 1,
   spawn: { x: 6, z: -11, heading: 246 },
+  dock: { boats: ['kayak-wren', 'kayak-kingfisher'], berths: [{ x: 6.7, z: -3.2, heading: 225 }, { x: 9, z: -0.8, heading: 225 }], sign: { x: 9.6, z: -5, heading: 330 } },
   height, flow,
   backdrop: { blend: [270, 430], minHeight: 0.4, crowns: 0.3 },
   water: { absorption: [0.36, 0.125, 0.18], scattering: [0.19, 0.29, 0.23], foam: 0.6, calmChop: 0.013, windExposure: 0.5 },

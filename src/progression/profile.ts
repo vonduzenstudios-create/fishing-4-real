@@ -1,5 +1,5 @@
 import type { CatchRecord, Loadout } from '../sim/types';
-import { tackle } from '../content/registry';
+import { boats, tackle } from '../content/registry';
 import type { BaitKind, TackleDef } from '../content/types';
 
 export interface JournalEntry { caught: number; released: number; /** Catches per kind of bait or lure. */ on: Partial<Record<BaitKind, number>>; places: string[] }
@@ -37,6 +37,8 @@ export interface Profile {
   goals: string[];
   stats: { released: number; kept: number; trophies: number; uniques: number; lost: number; earned: number; jobs: number; lightLine: number };
   caught: number;
+  /** Boats that the player owns, and those rented for a day. */
+  boats: { owned: string[]; rented: { id: string; day: number }[] };
   visited: string[];
   lastLocation: string;
 }
@@ -66,7 +68,7 @@ const GIFT = { 'feed-crumb': 5 };
 
 export const fresh = (): Profile => ({
   version: 2, xp: 0, credits: 250, owned: [], stock: { ...GIFT }, wear: {}, broken: [], loadout: { ...STARTER }, rigs: spare(null), rig: 0, net: 'net-basket', catch: [], day: 1,
-  records: {}, journal: {}, jobs: {}, goals: [], stats: { released: 0, kept: 0, trophies: 0, uniques: 0, lost: 0, earned: 0, jobs: 0, lightLine: 0 }, caught: 0, visited: [], lastLocation: 'bow-river',
+  records: {}, journal: {}, jobs: {}, goals: [], stats: { released: 0, kept: 0, trophies: 0, uniques: 0, lost: 0, earned: 0, jobs: 0, lightLine: 0 }, caught: 0, boats: { owned: [], rented: [] }, visited: [], lastLocation: 'bow-river',
 });
 
 interface ProfileV1 { version: 1; xp: number; credits: number; owned: string[]; loadout: Loadout; iceLoadout?: Loadout; records: Record<string, CatchRecord>; caught: number; lastLocation: string }
@@ -90,6 +92,7 @@ export function restore(saved: unknown): Profile {
   if (p.stock['feed-crumb'] === undefined) p.stock = { ...p.stock, ...GIFT };
   p.rigs = spare(p.rigs, p.rig, p.loadout.terminal);
   p.owned = p.owned.filter((id) => tackle.has(id));
+  p.boats = { owned: (p.boats?.owned ?? []).filter((id) => boats.has(id)), rented: (p.boats?.rented ?? []).filter((r) => boats.has(r.id) && r.day === p.day) };
   p.broken = p.broken.filter((id) => tackle.has(id));
   if (tackle.get(p.net)?.type !== 'net') p.net = base.net;
   return p;

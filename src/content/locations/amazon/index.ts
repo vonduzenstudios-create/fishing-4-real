@@ -16,6 +16,10 @@ const amazon: LocationDef = {
   lat: -2.62, lon: -60.8, altitude: 22,
   dayOfYear: 166, startHour: 7.1, unlockLevel: 1,
   spawn: { x: -0.2, z: -4.3, heading: 8 },
+  dock: {
+    boats: ['kayak-wren', 'kayak-kingfisher', 'boat-mallard'], sign: { x: -2.3, z: 6.6, heading: 20 },
+    berths: [{ x: -5, z: 3.1, heading: 342 }, { x: -8, z: 5.1, heading: 320 }, { x: -2.25, z: -2.9, heading: 0 }],
+  },
   height, flow, floor,
   water: {
     // Rain forest tea: dissolved leaves absorb about 9 per metre in the blue and leave the red (measured in the Rio Negro: 8.97 at 440 nm, slope 0.015; a little clearer here, so that the fish can be seen).
