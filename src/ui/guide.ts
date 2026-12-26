@@ -2,6 +2,7 @@ import type { Game } from '../game';
 import { clamp } from '../core/math';
 import { fightCall, loadOf } from '../progression/coach';
 import { el } from './dom';
+import './fight.css';
 
 const tone = (score: number) => (score > 0.66 ? 'good' : score > 0.4 ? 'warn' : 'bad');
 
@@ -27,10 +28,11 @@ export class GuidePanel {
 export class FightPanel {
   readonly root = el('section', { class: 'fight', hidden: true, 'aria-label': 'Fight' });
   private call = el('strong'); private needle = el('u'); private drag = el('i', { class: 'drag', title: 'Drag' }); private power = el('i');
+  private loads = (['rod', 'line', 'reel'] as const).map((part) => { const fill = el('i'), root = el('div', {}, el('span', {}, { rod: 'Rod', line: 'Line', reel: 'Reel' }[part]), el('b', {}, fill)); return { part, fill, root }; });
   private load = 0; private said = ''; private since = 0;
   constructor(private game: Game) {
     this.root.append(this.call, el('div', { class: 'pull' }, this.drag, this.needle), el('div', { class: 'ends' }, el('span', {}, 'Loose'), el('span', {}, 'Line tension'), el('span', {}, 'Breaks')),
-      el('div', { class: 'left' }, el('span', {}, 'Strength of the fish'), el('div', { class: 'power-left' }, this.power)));
+      el('div', { class: 'left' }, el('span', {}, 'Strength of the fish'), el('div', { class: 'power-left' }, this.power)), el('div', { class: 'loads' }, ...this.loads.map((l) => l.root)));
   }
   update() {
     const { game } = this, s = game.session, f = s.hooked;
@@ -43,6 +45,11 @@ export class FightPanel {
     if (now !== this.said && (call.tone === 'bad' || !this.said || game.time - this.since > 0.9)) { this.said = now; this.since = game.time; this.call.textContent = now; this.root.dataset.tone = call.tone; }
     this.needle.style.left = `${this.load * 100}%`;
     this.drag.style.left = `${clamp(t.dragForce / Math.min(t.line.strength * (1 - s.wear * 0.7), t.rod.maxLoad)) * 100}%`;
+    const loads = s.loads;
+    for (const { part, fill, root } of this.loads) {
+      const v = loads[part], tone = part === 'reel' ? (v > 0.97 ? 'warn' : 'good') : v > 0.8 ? 'bad' : v > 0.6 ? 'warn' : 'good';
+      fill.style.width = `${Math.round(v * 100)}%`; if (root.dataset.tone !== tone) root.dataset.tone = tone;
+    }
     this.power.style.width = `${Math.round(f.stamina * 100)}%`;
   }
 }

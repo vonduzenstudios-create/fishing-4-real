@@ -24,6 +24,11 @@ export class Fight {
   burst = 1;
   /** Size of the hole that the hook has worn, 0 .. 1. */
   hole = 0;
+  /** The way it pulls as the angler sees it, -1 left .. 1 right. */
+  heads = 0;
+  /** Set for one step when side pressure made it turn round. */
+  turned = false;
+  private leaning = 0;
   /** Heading of the last push. */
   readonly dir = new Vector3(1, 0, 0);
   push = 0;
@@ -53,7 +58,16 @@ export class Fight {
     this.pull.subVectors(on.tip ?? on.angler, pos).normalize();
     const lift = clamp(this.pull.y), across = on.tip ? 1 - Math.abs(this.pull.dot(this.dir)) : 0.4;
 
-    this.left -= dt * (1 + 1.5 * across * clamp(T - 0.4));
+    // A rod held low to the other side pulls its head round. That tires it, and after a moment it gives in and turns.
+    const right = this.dir.z * -this.away.x + this.dir.x * this.away.z;
+    this.heads += (clamp(-right * 1.3, -1, 1) - this.heads) * damp(5, dt);
+    const reach = on.tip ? ((on.tip.x - on.angler.x) * -this.away.z + (on.tip.z - on.angler.z) * this.away.x) / 1.1 : 0;
+    const counter = clamp(-reach * this.heads) * clamp(T * 2) * (fish.jumping ? 0 : 1);
+    this.leaning = counter > 0.35 ? this.leaning + dt * counter : Math.max(0, this.leaning - dt * 2);
+    this.turned = this.leaning > 1.1;
+    if (this.turned) { this.leaning = 0; this.side = -this.side; this.burst *= 0.6; if (this.move === 'run' || this.move === 'dive') this.start('bulldog', 0.8 + this.r()); }
+
+    this.left -= dt * (1 + 1.5 * across * clamp(T - 0.4) + 0.8 * counter);
     if (this.left <= 0) this.choose(depth, dist, lift, top < 0, T);
     // The sight of the angler or the net gives it one more sprint, a strong fish two.
     if (dist < 4.5 + fish.length && this.surges < (fish.weight > s.weight.trophy ? 2 : 1) && fish.stamina > 0.12 && fish.stamina < 0.55 && this.move !== 'jump') {
@@ -83,7 +97,7 @@ export class Fight {
     if (fish.jumping) force.set(0, 0, 0); else force.copy(dir).multiplyScalar(fish.maxPull * push);
 
     this.burst = clamp(this.burst + dt * (push > 0.6 ? -0.28 * push : T < 0.25 ? 0.22 : 0.09));
-    const cost = 0.25 * push + 0.95 * clamp(T, 0, 1.6) * (0.85 + 0.45 * across);
+    const cost = 0.25 * push + 0.95 * clamp(T, 0, 1.6) * (0.85 + 0.45 * across + 0.5 * counter);
     fish.stamina = clamp(fish.stamina - (dt / fish.endurance) * cost + dt * 0.006 * (on.tension < 1 ? 2.5 : 0));
     // A small fish that is lifted out, and hangs on the line, is beaten within seconds. A jump is shorter than that.
     this.aired = fish.jumping ? this.aired + dt : 0;

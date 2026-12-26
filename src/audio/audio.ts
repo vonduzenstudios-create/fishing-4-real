@@ -6,6 +6,9 @@ import type { LocationDef } from '../content/types';
 import { clamp, rng, smoothstep } from '../core/math';
 import { cicadas, crickets, forestEcho, type CallDef } from './synth';
 
+/** Clicks that follow each other at any speed. */
+interface Ratchet { o: OscillatorNode; g: GainNode }
+
 /** Every animal in src/audio/calls is found by itself. A location names the ones that live there in `ambience.calls`. */
 const calls = new Map(Object.values(import.meta.glob<CallDef>('./calls/*.ts', { eager: true, import: 'default' })).map((c) => [c.id, c]));
 /** Animal voices hold nothing above this, and half the samples render in half the time. */
@@ -33,10 +36,12 @@ export class GameAudio {
   private due = new Map<string, number>();
 
   constructor(bus: EventBus) {
-    bus.on('cast', ({ power }) => { this.sweep(0.35, 700, 2600, 0.12 + power * 0.18, 1.2); });
+    bus.on('cast', ({ power, clean }) => { this.sweep(0.35, 700, clean ? 3400 : 2600, 0.12 + power * 0.18, clean ? 2 : 1.2); });
+    bus.on('thrash', ({ x, z, strength }) => this.splash(0.08 + strength * 0.34, 1500 - strength * 700, { x, y: 0, z }));
+    bus.on('turned', () => this.thump(0.16));
     bus.on('splash', ({ x, z, strength }) => this.splash(0.12 + strength * 0.3, 1500, { x, y: 0, z }));
     bus.on('jump', ({ x, z, weight }) => this.splash(clamp(0.3 + weight * 0.12), 700, { x, y: 0, z }));
-    bus.on('reelClick', ({ slip }) => this.click(slip ? 3400 : 2300, slip ? 0.07 : 0.035, this.reel));
+    bus.on('reelClick', ({ slip }) => { if (!slip) this.click(2300, 0.03, this.reel); });
     // A bell on the rod, as anglers use them. One light touch for a nibble, and it rings when the fish has the bait.
     bus.on('nibble', () => { if (this.now > this.rung + 0.9) this.bell(2350, 0, 0.018); });
     bus.on('strike', () => { this.rung = this.now; for (const [f, at] of [[2350, 0], [2960, 0.09], [2350, 0.2], [2960, 0.29]]) this.bell(f, at, 0.06); });
@@ -175,7 +180,7 @@ export class GameAudio {
   /** A few plucked notes, for a catch or a loss. */
   private tune(notes: number[], step: number, gain: number, after = 0.15) { if (this.ctx) notes.forEach((f, i) => { this.note(f, after + i * step, 0.9, gain, 'triangle', 0.008); this.note(f * 2, after + i * step, 0.4, gain * 0.3, 'sine', 0.005); }); }
   /** The rod loads up. */
-  private thump() { if (!this.ctx) return; const c = this.ctx, o = c.createOscillator(), t = c.currentTime; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.2); o.connect(this.env(0.4, 0.004, 0.24)); o.start(t); o.stop(t + 0.3); }
+  private thump(gain = 0.4) { if (!this.ctx) return; const c = this.ctx, o = c.createOscillator(), t = c.currentTime; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.2); o.connect(this.env(gain, 0.004, 0.24)); o.start(t); o.stop(t + 0.3); }
   private hum: { o: OscillatorNode; g: GainNode } | null = null;
   /** A line under a heavy load sings, higher and louder the closer it is to breaking. `load` is 0..1. */
   sing(load: number) {
@@ -184,6 +189,31 @@ export class GameAudio {
     if (!this.hum) { const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; g.gain.value = 0; o.connect(g).connect(this.master); o.start(); this.hum = { o, g }; }
     this.hum.o.frequency.setTargetAtTime(420 + 640 * load, c.currentTime, 0.05); this.hum.g.gain.setTargetAtTime(smoothstep(0.62, 1, load) * 0.05, c.currentTime, 0.06);
   }
+  private works: { drag: Ratchet; gear: Ratchet; peel: GainNode; air: BiquadFilterNode } | null = null;
+  /**
+   * The reel: line that runs off in a cast, the drag that screams under a fish, and the gears. The edge of a saw wave rings a filter,
+   * which gives any number of clicks a second with the same voice. `flight` is the speed of the lure, and `slip` of the line, in m/s.
+   */
+  run(flight: number, slip: number, turns: number) {
+    const c = this.ctx;
+    if (!c || (!this.works && flight + slip + turns < 0.05)) return;
+    if (!this.works) {
+      const air = c.createBiquadFilter(), peel = c.createGain(); air.type = 'bandpass'; air.Q.value = 1.4; peel.gain.value = 0; this.loop().connect(air).connect(peel).connect(this.master);
+      const ratchet = (tone: number): Ratchet => {
+        const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; g.gain.value = 0;
+        for (const [f, q, part] of [[tone, 5, 1], [tone * 1.63, 7, 0.6]]) { const b = c.createBiquadFilter(), p = c.createGain(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; p.gain.value = part; o.connect(b).connect(p).connect(g); }
+        g.connect(this.master); o.start();
+        return { o, g };
+      };
+      this.works = { drag: ratchet(2700), gear: ratchet(1500), peel, air };
+    }
+    const { drag, gear, peel, air } = this.works, t = c.currentTime, set = (p: AudioParam, v: number, k = 0.03) => p.setTargetAtTime(v, t, k);
+    set(air.frequency, 1300 + flight * 110, 0.05); set(peel.gain, clamp(flight / 26) ** 1.5 * 0.1, 0.05);
+    set(drag.o.frequency, 14 + Math.min(slip, 6) * 34); set(drag.g.gain, slip > 0.04 ? 0.2 + 0.25 * clamp(slip / 2) : 0, 0.02);
+    set(gear.o.frequency, 8 + turns * 17); set(gear.g.gain, turns > 0.05 ? 0.05 + 0.02 * turns : 0);
+  }
+  /** One click of the knob of the drag. */
+  dial() { this.click(1700, 0.05, this.reel); }
   /** The button of the headlamp. */
   press() { this.click(2600, 0.05); }
   private click(freq: number, gain: number, at?: At) { if (!this.ctx) return; const c = this.ctx, s = this.loop(), f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq * (0.95 + Math.random() * 0.1); f.Q.value = 5; const out = at ? this.spot(at, 0.6, 1) : undefined; s.connect(f).connect(this.env(gain * 2, 0.001, 0.022, out)); s.stop(c.currentTime + 0.05); if (out) s.onended = () => out.disconnect(); }

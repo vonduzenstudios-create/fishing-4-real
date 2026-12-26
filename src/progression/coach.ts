@@ -10,14 +10,14 @@ import { KIND_NAME } from './jobs';
 import { suits } from './profile';
 
 /** How each thing is done, on the desktop or in a headset. */
-export interface Ways { wind: string; faster: string; slower: string; deeper: string; shallower: string; tackle: string; strike: string; land: string; loosen: string; lower: string }
+export interface Ways { wind: string; faster: string; slower: string; deeper: string; shallower: string; tackle: string; strike: string; land: string; loosen: string; lower: string; /** Move the rod to a side. */ lean: string }
 export const DESK: Ways = {
   wind: 'hold the left button', faster: 'scroll up', slower: 'scroll down', deeper: 'press ]', shallower: 'press [', tackle: 'press Tab', strike: 'Right button now!', land: 'Press Space to land it',
-  loosen: 'press F', lower: 'let go of the right button',
+  loosen: 'press F', lower: 'let go of the right button', lean: 'hold the right button and pull',
 };
 export const headset = (land: string, less: string): Ways => ({
   wind: 'wind the reel', faster: 'wind faster', slower: 'wind slower', deeper: 'set the float deeper in the menu', shallower: 'set the float shallower in the menu', tackle: 'open the menu', strike: 'Lift the rod now!', land: `Press ${land} to land it`,
-  loosen: `press ${less}`, lower: 'lower the rod',
+  loosen: `press ${less}`, lower: 'lower the rod', lean: 'move the rod',
 });
 
 /** How far the nearest fish is with making up its mind. */
@@ -143,7 +143,10 @@ export function fightCall(s: Session, ways: Ways, angler: Vector3): FightCall {
   if (load > 0.85) return { text: `Too much pull! Stop winding, or ${ways.loosen}`, tone: 'bad' };
   if (f.jumping) return { text: `It jumps! ${upper(ways.lower)}`, tone: 'warn' };
   if (t.slack > 0.35) return { text: `Loose line! ${upper(ways.wind)}`, tone: 'bad' };
-  if (t.slip > 0.1) return { text: 'It runs. Let it take line', tone: 'warn' };
+  // Side pressure turns a fish that pulls across. Under the ice there is no side to pull to.
+  const side = f.heads > 0.45 ? 'right' : f.heads < -0.45 ? 'left' : '', other = side === 'right' ? 'left' : 'right', turn = side && !s.ice && f.stamina > 0.3 && load > 0.12;
+  if (t.slip > 0.1) return { text: turn ? `It runs to the ${side}. ${upper(ways.lean)} to the ${other}` : 'It runs. Let it take line', tone: 'warn' };
+  if (turn) return { text: `It pulls to the ${side}. ${upper(ways.lean)} to the ${other} to turn it`, tone: 'good' };
   if (f.stamina < 0.35) return { text: `It is tired. ${upper(ways.wind)} and bring it in`, tone: 'good' };
   return { text: `${upper(ways.wind)}. Keep the line tight`, tone: 'good' };
 }

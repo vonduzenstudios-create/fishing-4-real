@@ -91,6 +91,18 @@ above the tackle, and the headset on the rod. B or the Comfort page hides it. It
 - Z brings the view closer (`DesktopControls.peek`). `Game.showRise` lets feeding fish leave rings where they really are.
 - While a float drifts back, `Session` takes in the loose line. A strike works with up to `REACH_BACK` metres of slack.
 
+## Skill
+
+- `input/cast.ts` is the swing of the desktop cast. The power slows down at the top, and a cast let go there (`SWEET`) is clean: it flies a
+  little further and scares no fish. `landing()` works out where it comes down, and `render/aim.ts` lays a ring there. The right button
+  brakes the lure in the air.
+- `sim/technique.ts` names what the player does with a lure and gives it up to three dots. The depth picture shows them. It sees only the
+  path of the lure, like the fish.
+- While the right button is down, the mouse moves the rod. `Fight` compares the side of the rod tip with `heads`, the side to which the fish
+  pulls. Pressure against it tires the fish, and after a moment turns it round.
+- `Session.praise()` adds experience for what was done well. The parts are in `CatchRecord.bonus`.
+- `GameAudio.run()` is the sound of the reel: line running off, the drag, and the gears.
+
 ## Holding a fish
 
 `sim/hold.ts` decides how a fish is held, from its species, length and weight: in the `palm`, in `one` hand, in `two` hands, or on the

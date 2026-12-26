@@ -1,0 +1,7 @@
+.fight .loads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 8px; font-size: 14px; }
+.fight .loads > div { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; color: var(--dim); }
+.fight .loads b { display: block; height: 7px; background: rgba(0, 0, 0, 0.45); }
+.fight .loads i { display: block; height: 100%; width: 0; background: var(--leaf); }
+.fight .loads [data-tone='warn'] i { background: var(--brass); }
+.fight .loads [data-tone='bad'] i { background: var(--alarm); }
+.fight .loads [data-tone='bad'] { color: var(--ink); }

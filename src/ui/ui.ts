@@ -6,6 +6,7 @@ import { bar, el } from './dom';
 import { drawGauge, GAUGE_H, GAUGE_W } from './gauge';
 import { catchLines, drilling, kg, LOST, rank } from './format';
 import { FightPanel, GuidePanel } from './guide';
+import { CastMeter } from './cast';
 import { Marker } from './marker';
 import { Menu } from './menu';
 import { equip, takeRig } from './tackleList';
@@ -14,7 +15,8 @@ export class UI {
   private loading = el('div', { class: 'load' }); private bar = el('i'); private part = el('p');
   private menu: Menu; private hud = el('div', { class: 'hud', hidden: true }); private card = el('section', { class: 'catch', hidden: true });
   private toastEl = el('div', { class: 'toast', role: 'status' }); private queue: string[] = []; private toastTimer = 0;
-  private f = { where: el('span'), job: el('small'), out: el('span'), drag: el('span'), load: el('i'), dragMark: el('u'), speed: el('span'), lure: el('div'), hint: el('div', { class: 'hint' }), power: el('div', { class: 'power', hidden: true }), charge: el('i') };
+  private f = { where: el('span'), job: el('small'), out: el('span'), drag: el('span'), load: el('i'), dragMark: el('u'), speed: el('span'), lure: el('div'), hint: el('div', { class: 'hint' }) };
+  private cast: CastMeter;
   private gauge = el('canvas', { class: 'gauge', hidden: true, role: 'img', 'aria-label': 'Depth of the bait and the bottom' });
   private marker: Marker; private guide: GuidePanel; private fight: FightPanel;
   /** Heaviest catch of the species on the hook before this one. */
@@ -26,9 +28,8 @@ export class UI {
     this.loading.append(el('h1', {}, 'Fishing 4 Real'), el('div', { class: 'bar' }, this.bar), this.part);
     const f = this.f;
     this.menu = new Menu(game, { play: (vr) => void this.play(vr), toast: (t) => this.toast(t), vr: () => this.vr });
-    f.power.append(el('div', { class: 'meter' }, f.charge));
-    this.marker = new Marker(game); this.guide = new GuidePanel(game); this.fight = new FightPanel(game);
-    this.hud.append(el('div', { class: 'where' }, f.where, f.job), el('div', { class: 'dot' }), this.marker.root, f.power, f.hint, this.guide.root, this.fight.root,
+    this.marker = new Marker(game); this.cast = new CastMeter(game); this.guide = new GuidePanel(game); this.fight = new FightPanel(game);
+    this.hud.append(el('div', { class: 'where' }, f.where, f.job), el('div', { class: 'dot' }), this.marker.root, this.cast.root, f.hint, this.guide.root, this.fight.root,
       el('div', { class: 'tackle' }, this.gauge, f.lure, el('div', { class: 'line' }, f.out, f.speed), el('div', { class: 'meter' }, f.load, f.dragMark), f.drag));
     root.append(this.hud, this.card, this.menu.root, this.toastEl, this.loading);
     const { bus } = game;
@@ -110,7 +111,7 @@ export class UI {
 
   /** The depth picture. A float moves quickly, so this runs more often than the text. */
   drawDepth() {
-    if (!this.hud.hidden) this.fight.update();
+    if (!this.hud.hidden) { this.fight.update(); this.cast.update(); }
     const { game, gauge: c } = this, on = !this.hud.hidden && !this.root.hidden && game.gauge.shown && game.xr.comfort.settings.gauge;
     c.hidden = !on;
     if (!on) return;
@@ -132,9 +133,8 @@ export class UI {
     f.drag.textContent = `Drag ${(t.dragForce / 9.81).toFixed(1)} kg${s.wear > 0.05 ? `   line wear ${Math.round(s.wear * 100)}%` : ''}`;
     f.load.style.width = `${load * 100}%`; f.load.style.background = load > 0.8 ? 'var(--alarm)' : load > 0.5 ? 'var(--brass)' : 'var(--leaf)';
     f.dragMark.style.left = `${Math.min(100, (t.dragForce / t.line.strength) * 100)}%`;
-    const c = game.desktop.charge; f.power.hidden = c === null; f.charge.style.width = `${(c ?? 0) * 100}%`;
     this.guide.update();
-    f.hint.textContent = this.hint(c);
+    f.hint.textContent = this.hint(game.desktop.charge);
     f.hint.classList.toggle('low', !!s.ice); // On the ice, the hole is in the middle of the view.
   }
 
@@ -154,7 +154,8 @@ export class UI {
     }
     if (fix) return fix;
     if (!novice) return '';
-    if (s.phase === 'ready') return charge === null ? 'Rings on the water are feeding fish. Aim at them, hold the left button, and let go to cast' : 'Hold longer to cast further. Let go to cast';
+    if (s.phase === 'ready') return charge === null ? 'Rings on the water are feeding fish. Aim at them, hold the left button, and let go to cast' : 'Let go when the ring lies where you want it. The gold end of the bar is a clean cast';
+    if (s.phase === 'flying') return 'Hold the right button to brake it, and drop it short';
     if (s.phase === 'fishing' && !t.inWater) return 'That landed on the bank. Hold the left button to reel in, and try again';
     if (s.phase === 'fishing') return float ? (s.terminal.type === 'floatRig' && s.terminal.rig === 'bottom' ? 'Let it lie still, and watch the tip of the rod' : game.desktop.zoom > 0.5 ? 'Strike when the float goes under' : 'Watch the float. Hold Z to look closer') : 'Hold the left button to reel in slowly. Fish follow a moving lure';
     return '';

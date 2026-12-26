@@ -70,6 +70,8 @@ export function drawGauge(g: CanvasRenderingContext2D, k: DepthGauge, s: Session
   g.fillText(`${Math.max(k.depth, 0).toFixed(1)} m`, 12, 172);
   g.textAlign = 'right'; g.font = '500 14px Barlow, sans-serif'; g.fillStyle = DIM; g.fillText(`Bottom ${k.bed.toFixed(1)} m`, GAUGE_W - 12, 171);
   g.textAlign = 'left'; g.font = '500 14px Barlow, sans-serif'; g.fillStyle = k.bite > 0.3 ? BRASS : INK; g.fillText(k.text, 12, 191);
+  // How well the lure is worked: up to three dots, gold when it could not be better.
+  if (k.dots !== null) for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(GAUGE_W - 46 + i * 16, 186, 5, 0, 7); g.fillStyle = i < k.dots ? (k.dots > 2 ? BRASS : INK) : 'rgba(241,239,230,0.2)'; g.fill(); }
   if (k.bite > 0.05) { g.globalAlpha = k.bite; g.strokeStyle = BRASS; g.lineWidth = 5; g.beginPath(); g.roundRect(0, 0, GAUGE_W, GAUGE_H, 8); g.stroke(); }
   g.restore();
 }

@@ -1,13 +1,9 @@
-import { Vector3 } from 'three';
 import type { EventBus } from '../core/events';
 import { clamp, damp } from '../core/math';
-import { LureWatch, STYLES } from './retrieve';
-import type { RetrieveStyle } from '../content/types';
 import type { Session } from './session';
 
 /** Seconds of the past that the picture shows, and seconds between two marks. */
 export const SPAN = 12, EVERY = 0.1;
-const NAMES: Record<RetrieveStyle, string> = { steady: 'Steady', stopGo: 'Stop and go', twitch: 'Twitching', liftDrop: 'Lift and drop', crawl: 'Slow crawl', still: 'Still' };
 
 /**
  * What the depth picture shows: how deep the bait, the lure or the hooked fish is, where the bed lies below it, and the way it
@@ -30,8 +26,8 @@ export class DepthGauge {
   readonly trail: { depth: number; bed: number }[] = [];
   /** Time since the last mark, seconds. */
   since = 0;
-  private watch = new LureWatch(); private flow = new Vector3();
-  private style: RetrieveStyle = 'steady'; private rival = 0;
+  /** How well the lure is being worked, 0..3 dots. Null when there is nothing to work. */
+  dots: number | null = null;
   /** How long the lure has been falling, and lying on the bed, seconds. In a hop both are short. */
   private falling = 0; private lying = 0;
 
@@ -44,7 +40,7 @@ export class DepthGauge {
     const kind = fight ? 'fish' : terminal.type === 'lure' ? 'lure' : terminal.rig === 'bottom' ? 'bottom' : 'float';
     if (!on) { this.shown = false; this.bite = 0; this.taken = false; return; }
     const fresh = !this.shown;
-    if (fresh) { this.trail.length = 0; this.since = 0; this.style = 'steady'; this.rival = this.falling = 0; this.lying = 0; this.watch.reset(); }
+    if (fresh) { this.trail.length = 0; this.since = 0; this.falling = 0; this.lying = 0; }
     this.shown = true; this.kind = kind;
     this.bed = Math.max(-ground, 0);
     this.depth = -(kind === 'float' ? s.hook.y : t.pos.y);
@@ -62,16 +58,8 @@ export class DepthGauge {
 
     this.falling = !t.onGround && t.vel.y < -0.1 && t.reeling < 0.05 ? this.falling + dt : 0;
     this.lying = t.onGround ? this.lying + dt : 0;
-    if (kind === 'lure') this.judge(dt, t.pos, world.flow(t.pos.x, t.pos.z, this.flow), ground);
+    this.dots = kind === 'lure' ? s.technique.dots : null;
     this.text = this.say(s);
-  }
-
-  /** Name the retrieve, but only once it has been the clearest one for a moment. */
-  private judge(dt: number, pos: Vector3, flow: Vector3, ground: number) {
-    this.watch.look(dt, pos, flow, ground);
-    const mix = this.watch.mix(), best = STYLES.reduce((a, b) => (mix[b] > mix[a] ? b : a));
-    this.rival = best === this.style ? 0 : this.rival + dt;
-    if (this.rival > 0.7) { this.style = best; this.rival = 0; }
   }
 
   private say(s: Session) {
@@ -83,7 +71,7 @@ export class DepthGauge {
     if (this.lying > (this.kind === 'lure' ? 1 : 0)) return 'On the bottom';
     if (this.falling > (this.trail.length < 10 ? 0 : 1)) return 'Sinking';
     if (this.kind === 'bottom') return 'Off the bottom';
-    return NAMES[this.style];
+    return s.technique.name;
   }
 
   /** Where a depth stands in the picture, 0 at the surface and 1 at the lower edge. */

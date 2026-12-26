@@ -6,8 +6,9 @@ import { lengthOf, rollWeight, tierOf, type Conditions, type Presentation } from
 import { Fish } from './fish';
 import type { IceSheet } from './ice';
 import { biteOff, hookHold, rigOf, safeDrag } from './rig';
+import { Technique } from './technique';
 import { Tether, castSpeed, type EndBody, type World } from './tether';
-import type { CatchRecord, Loadout } from './types';
+import type { CatchRecord, Loadout, Loads } from './types';
 
 export type Phase = 'ready' | 'flying' | 'fishing' | 'fight' | 'landed';
 
@@ -18,7 +19,9 @@ export interface AnglerInput {
   /** Turns of the reel handle per second. */
   reel: number;
   /** Set for one frame to let the lure go. `speed` null = use the real speed of the rod tip (VR). */
-  release: { direction: Vector3; power: number } | { velocity: Vector3 } | null;
+  release: { direction: Vector3; power: number; /** Let go at the top of the swing: a little further, and a softer landing. */ clean?: boolean } | { velocity: Vector3 } | null;
+  /** Brake the line with a finger while the lure flies, to drop it short and softly. */
+  brake?: boolean;
   /** Ask to land the fish, or to put a landed fish away. */
   action: 'land' | 'keep' | 'release' | null;
   angler: Vector3;
@@ -38,6 +41,8 @@ export const REACH_BACK = 2;
 /** How far the tip of the rod may be from the middle of a hole to drop a line into it. */
 export const HOLE_REACH = 0.6;
 
+/** A clean cast flies this much faster. */
+export const CLEAN = 1.06;
 /** After this many seconds without a bite, fish that like the bait begin to come by, one every few seconds. */
 const PATIENCE = 25, VISITS = 12;
 
@@ -55,6 +60,8 @@ export class Session {
   /** Wear of the line, 0 new .. 1 gone. */
   wear = 0;
   readonly hook = new Vector3();
+  /** What the player does with the lure, and how well. */
+  readonly technique = new Technique();
   /** Where the mouth of a landed fish is, once someone holds it. The line follows it. */
   held: Vector3 | null = null;
   conditions: Conditions = { hour: 9, waterTemp: 10, pressure: 0, bite: 1, clarity: 0.8, light: 1 };
@@ -63,6 +70,11 @@ export class Session {
   private strikeTime = 0; private strikeSpan = 1;
   /** The player struck with a slack line. */
   private loose = false;
+  /** The last cast was let go at the right moment. */
+  private clean = false;
+  /** What stood on the dial when the fish took the lure, and how the strike went. */
+  private feat = { dots: 0, name: '', strike: 0 };
+  private thrash = 0;
   private speed = 0;
   private speedVar = 0;
   private prevAxis = new Vector3(0, 1, 0);
@@ -160,17 +172,20 @@ export class Session {
     if (input.release && this.phase === 'ready' && !ice) {
       const v = 'velocity' in input.release
         ? input.release.velocity.clone()
-        : input.release.direction.clone().normalize().multiplyScalar(castSpeed(input.release.power, t.rod, this.terminal.mass));
+        : input.release.direction.clone().normalize().multiplyScalar(castSpeed(input.release.power, t.rod, this.terminal.mass) * (input.release.clean ? CLEAN : 1));
       t.launch(v);
-      this.phase = 'flying';
-      this.bus.emit('cast', { power: v.length() / 28 });
+      this.phase = 'flying'; this.clean = 'direction' in input.release && !!input.release.clean; this.technique.reset();
+      this.bus.emit('cast', { power: v.length() / 28, clean: this.clean });
     }
+    if (input.brake && this.phase === 'flying' && !ice) t.vel.multiplyScalar(Math.exp(-2.4 * dt));
     if (input.reel > 0.05 && t.bail) { t.bail = false; this.sinking = false; }
 
     if (this.hooked && this.phase === 'fight') {
       const lost = this.hooked.fight(dt, this.world, input.angler, t.tension, t.slack, this.force, t.tip);
       t.body.force.copy(this.force);
+      if (this.hooked.turned) this.bus.emit('turned', {});
       if (lost) this.lose('hook');
+      else this.churn(dt, this.hooked);
     }
     const wasWet = t.inWater;
     if (ice && this.phase === 'flying' && t.hole) {
@@ -206,7 +221,7 @@ export class Session {
 
     if (this.hooked) this.followHooked();
     this.track(dt);
-    this.think(dt, t.impact > 4 ? t.pos : null, turn);
+    this.think(dt, t.impact > 4 && !this.clean ? t.pos : null, turn);
     this.checkBreak(dt);
     this.reelSound(dt, input.reel);
 
@@ -285,6 +300,7 @@ export class Session {
     const flow = this.world.flow(this.hook.x, this.hook.z, new Vector3());
     // Bait behind a sinker should lie still on the bed. Everything else is judged by its speed through the water.
     const still = this.terminal.type === 'floatRig' && this.terminal.rig === 'bottom' && this.tether.onGround;
+    if (this.terminal.type === 'lure' && this.phase === 'fishing' && !this.biter) this.technique.update(dt, this.terminal.kind, this.hook, flow, this.world.ground(this.hook.x, this.hook.z));
     const v = this.tether.vel.clone().sub(this.tether.inWater && !still ? flow : new Vector3()).length();
     const k = damp(1.4, dt);
     this.speedVar += ((v - this.speed) ** 2 - this.speedVar) * k;
@@ -303,6 +319,7 @@ export class Session {
         this.biter = f; this.quiet = 0;
         this.strikeTime = this.strikeSpan = f.keepTime(this.terminal.type === 'floatRig');
         this.nibble = 0; this.loose = false;
+        this.feat = { dots: this.terminal.type === 'lure' ? this.technique.dots : 0, name: this.technique.name, strike: 0 };
         this.bus.emit('strike', { speciesId: f.species.id });
       }
       if (f.nudge > 0) {
@@ -345,7 +362,7 @@ export class Session {
     const t = this.tether;
     quality = f.hookUp(quality * hookHold(this.terminal.hook, f.length), this.terminal.type === 'floatRig');
     if (quality <= 0) return this.letGo(f, 'You pulled it out of its mouth. Give this one a moment longer.');
-    this.biter = null; this.hooked = f; f.state = 'hooked'; f.hookQuality = quality;
+    this.biter = null; this.hooked = f; f.state = 'hooked'; f.hookQuality = quality; this.feat.strike = quality;
     t.pos.copy(this.hook); t.lineOut = Math.min(t.lineOut + 0.2 + (this.terminal.type === 'floatRig' && t.hole ? this.terminal.leader : 0), t.reach + 0.1);
     t.body = f.body(this.force.clone());
     this.phase = 'fight';
@@ -374,6 +391,21 @@ export class Session {
     else { this.phase = 'ready'; this.wear = 0; t.hole = null; t.reset(this.leader); }
   }
 
+  /** A hooked fish near the surface beats it to foam. */
+  private churn(dt: number, f: Fish) {
+    if ((this.thrash -= dt) > 0 || this.world.ice) return;
+    const { pos } = this.tether, wild = f.effort * (f.move === 'shake' || f.move === 'roll' ? 1.5 : 1);
+    this.thrash = 0.12 + this.r() * 0.3;
+    if (pos.y < -0.12 - f.length * 0.45 || pos.y > 0 || wild < 0.35) return;
+    this.bus.emit('thrash', { x: pos.x, z: pos.z, strength: clamp(wild * (0.12 + 0.25 * Math.cbrt(f.weight))) });
+  }
+
+  /** How hard the rod, the line and the reel work. */
+  get loads(): Loads {
+    const { tension: T, line, rod, dragForce } = this.tether;
+    return { rod: clamp(T / rod.maxLoad), line: clamp(T / (line.strength * (1 - this.wear * 0.7))), reel: clamp(T / dragForce) };
+  }
+
   canLand(angler: Vector3) {
     const f = this.hooked, h = this.tether.hole, ice = this.world.ice;
     if (f && h && ice) return f.stamina < 0.35 && this.tether.pos.y > ice.bottom - 0.35 && Math.hypot(h.x - angler.x, h.z - angler.z) < 2.2;
@@ -384,11 +416,21 @@ export class Session {
     const f = this.hooked!, s = f.species, tier = tierOf(s, f.weight), mul = tier === 'unique' ? 4 : tier === 'trophy' ? 2 : 1;
     f.state = 'landed';
     this.phase = 'landed';
+    const base = Math.round(20 + f.weight * s.value.xp * mul), bonus = this.praise(f, base);
     this.lastCatch = {
       speciesId: s.id, weight: f.weight, length: lengthOf(s, f.weight), tier, locationId: this.location.id, lureId: this.terminal.id,
-      xp: Math.round(20 + f.weight * s.value.xp * mul), credits: Math.round(f.weight * s.value.credits * mul), at: new Date().toISOString(),
+      xp: bonus.reduce((n, b) => n + b.xp, base), ...(bonus.length && { bonus }), credits: Math.round(f.weight * s.value.credits * mul), at: new Date().toISOString(),
     };
     this.bus.emit('landed', this.lastCatch);
+  }
+
+  /** Skill is worth something: a lure worked cleanly, a firm strike, and a line that is lighter than the fish. */
+  private praise(f: Fish, xp: number) {
+    const { feat } = this, out: { text: string; xp: number }[] = [], add = (text: string, share: number) => out.push({ text, xp: Math.max(1, Math.round(xp * share)) });
+    if (feat.dots >= 2) add(feat.dots > 2 ? `${feat.name}, perfectly done` : `${feat.name}, well done`, feat.dots > 2 ? 0.25 : 0.12);
+    if (feat.strike > 0.8) add('Firm strike', 0.1);
+    if (f.weight * 9.81 > this.tether.line.strength) add('Heavier than the line can hold', 0.3);
+    return out;
   }
 
   private finish(how: 'keep' | 'release') {

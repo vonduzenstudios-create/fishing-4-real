@@ -6,6 +6,8 @@ import type { Hole, IceSheet } from './ice';
 const STEP = 1 / 240;
 const TIP_MASS = 0.035;
 const G = 9.81;
+/** Pull of a line that runs freely off the spool, newtons. */
+export const BAIL_PULL = 0.02;
 
 /** The body at the end of the line: a lure, a float, or a lure with a fish on it. */
 export interface EndBody {
@@ -113,7 +115,7 @@ export class Tether {
     if (this.bail) {
       this.lineOut = Math.min(this.reel.capacity, Math.max(this.lineOut, dist * 1.015));
       if (dist > this.reel.capacity) T = 20;
-      else T = 0.02;
+      else T = BAIL_PULL;
     } else {
       this.lineOut = Math.max(0.6, this.lineOut - this.reeling * this.reel.retrieve * h);
       const ext = dist - this.lineOut;

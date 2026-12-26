@@ -1,0 +1,7 @@
+.hud .power { position: absolute; left: 50%; bottom: 200px; width: 260px; margin-left: -130px; }
+.hud .power .meter { position: relative; height: 12px; margin: 4px 0 0; border-radius: 6px; overflow: hidden; background: rgba(0, 0, 0, 0.5); }
+.hud .power .meter i { display: block; height: 100%; background: var(--ink); }
+.hud .power .meter u { position: absolute; inset: 0 0 0 auto; height: 100%; background: var(--brass); opacity: 0.55; }
+.hud .power.clean .meter i { background: var(--brass); }
+.hud .power .say { display: flex; justify-content: space-between; align-items: baseline; font: 600 26px 'Barlow Condensed'; font-variant-numeric: tabular-nums; }
+.hud .power .say span { color: var(--brass); }
