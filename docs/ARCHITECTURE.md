@@ -11,6 +11,7 @@
 | `src/sim/` | Rules: tether physics, fish behaviour, appeal, session | `content`, `core` |
 | `src/progression/` | Experience, money, stock and wear of tackle, jobs, goals, advice, saves | `content`, `core`, `sim` |
 | `src/render/` | Sky, water, terrain, plants, fish, tackle, post | `core`, `content/types` |
+| `src/harbour.ts` | The dock of a place, its boats, and the one that the player is in | everything |
 | `src/input/`, `src/audio/`, `src/ui/` | Controls, sound, menus | anything |
 | `src/game.ts` | Puts the parts together and runs the frame | everything |
 
@@ -112,6 +113,24 @@ above the tackle, and the headset on the rod. B or the Comfort page hides it. It
 - `sim/feed.ts` is groundbait in the water (`Session.feeds`). Fish that eat one of its `likes` come to it, and `Fish.fed` makes them eager
   there. `Progression.feed` is the one that is thrown next, and `render/crumbs.ts` throws it.
 - `Session.snag` is set while a lure hangs on the bottom. `Session.snags` says how readily a place holds one.
+
+## Boats
+
+- `sim/boat.ts` is a hull on the water: motor, paddle, drag, wind, current, waves, anchor, running aground. It asks for the world through
+  `Waters`. `sim/deck.ts` says where one stands, sits and puts the rod in each boat, and the models are built to it. `sim/dock.ts` places
+  the jetty and the berths. `sim/sounder.ts` is the echo sounder.
+- `harbour.ts` puts these into the game. `deeds()` lists what the player can do now with E, Q and G (A, B and the stick of the rod hand in a
+  headset), and the hint on the screen (`ui/boatPanel.ts`) and the sign in the headset (`ui/boatCard.ts`) both draw that list.
+- Aboard, the player moves with the boat: `Harbour.bring()` carries the feet, the body, the rod and the line along. Anything new that keeps a
+  place in the world near the player needs the same. `Game.aboard` tells whether they are in a boat.
+- Ask `Harbour.footing(x, z)` for the height of whatever one could stand on (deck, jetty, shore). `Harbour.walk` is the same for the feet,
+  and closes the way through hulls.
+- With a line out the boat goes no faster than trolling speed, and `AnglerInput.trolling` tells the lure how fast it is pulled.
+- `Session.roam()` moves fish that are far away to the waters around the boat, so that there is something to catch out there. Legends stay.
+- `render/boats/` holds the models. Only the parts of a hull below the water line go into `LAYER_REFRACT`, and a lid keeps the water out of
+  the inside. The water shader looks past a hull when it hides the bed. `render/wake.ts` is the foam behind a boat.
+- In a headset the horizon stays level: the boat rolls under the player, and the room does not. Both grips held while seated in the paddle
+  kayak are real paddling: the blades push where they are in the water.
 
 ## The menu
 

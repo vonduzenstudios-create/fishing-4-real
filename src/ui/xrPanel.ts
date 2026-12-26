@@ -7,12 +7,15 @@ import { drawGauge, GAUGE_H, GAUGE_W } from './gauge';
 import { VRMenu } from './vrMenu';
 import { fightCall } from '../progression/coach';
 import { clamp } from '../core/math';
+import { BoatCard } from './boatCard';
+import { card } from './card';
 
 /** In a headset there is no flat screen on top of the world: a small tag on the rod shows the state, and a card shows the catch. */
 export class XRPanel {
   readonly group = new THREE.Group();
   private tag: ReturnType<typeof card>; private catchCard: ReturnType<typeof card>; private depth: ReturnType<typeof card>; private mark: ReturnType<typeof card>; private marked = '';
   readonly menu: VRMenu;
+  private boat: BoatCard;
   private notes: string[] = []; private noteTime = 0; private tick = 0; private depthTick = 0;
   private tried = '';
   constructor(private game: Game) {
@@ -23,6 +26,7 @@ export class XRPanel {
     this.mark = card(128, 128, 1, false);
     this.group.add(this.tag.mesh, this.catchCard.mesh, this.mark.mesh);
     this.tag.mesh.visible = this.catchCard.mesh.visible = this.mark.mesh.visible = false;
+    this.boat = new BoatCard(game); this.group.add(this.boat.mesh);
     this.menu = new VRMenu(game); this.group.add(this.menu.group);
     game.xr.onMenu = () => this.menu.open(!this.menu.isOpen);
     game.renderer.xr.addEventListener('sessionend', () => { if (this.menu.isOpen) this.menu.open(false); });
@@ -84,6 +88,7 @@ export class XRPanel {
     const s = this.game.session, cam = this.game.camera;
     this.sync();
     if (xr) this.menu.update();
+    this.boat.update(dt, xr && !this.menu.isOpen);
     this.tag.mesh.visible = xr && !(s.phase === 'landed' && this.game.hold?.twoHands); // the rod is out of the hands then
     this.catchCard.mesh.visible = xr && s.phase === 'landed';
     this.point(xr, cam.getWorldPosition(new THREE.Vector3()));
@@ -118,20 +123,4 @@ export class XRPanel {
       g.fillStyle = load > 0.8 ? '#e2563a' : load > 0.5 ? '#e0b04c' : '#8fbf8a'; g.fillRect(28, 100, (w - 56) * load, 18);
     });
   }
-}
-
-function card(w: number, h: number, width: number, board = true) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, (width * h) / w), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthTest: false }));
-  mesh.renderOrder = 2000;
-  return {
-    mesh,
-    draw(fn: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
-      const g = c.getContext('2d')!;
-      g.clearRect(0, 0, w, h);
-      if (board) { g.fillStyle = 'rgba(18,24,22,0.78)'; g.beginPath(); g.roundRect(0, 0, w, h, 22); g.fill(); }
-      fn(g, w, h); tex.needsUpdate = true;
-    },
-  };
 }

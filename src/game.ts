@@ -6,6 +6,7 @@ import { Pace, STEPS } from './core/pace';
 import { AutoScale, type Quality } from './core/quality';
 import { legends, locations, species } from './content/registry';
 import type { LocationDef } from './content/types';
+import { Harbour } from './harbour';
 import { landing } from './input/cast';
 import { DesktopControls, Player, VIEW, XRControls } from './input/controls';
 import { GameAudio } from './audio/audio';
@@ -15,6 +16,7 @@ import { Progression } from './progression/save';
 import { feedTaste } from './sim/feed';
 import type { Fish } from './sim/fish';
 import type { Rest } from './sim/rest';
+import { holdKind } from './sim/hold';
 import { DepthGauge } from './sim/gauge';
 import { Session, type AnglerInput } from './sim/session';
 import type { Loadout } from './sim/types';
@@ -38,6 +40,7 @@ import { Passage } from './ui/passage';
 import { Precipitation } from './render/precipitation';
 import { multisampledXR } from './render/xrContext';
 import { Veil } from './render/veil';
+import { beforeLids } from './render/boats/kit';
 import { Post } from './render/post';
 import { Body } from './render/body';
 import { Scatter } from './render/scatter';
@@ -85,10 +88,10 @@ export class Game {
   /** A page of the menu hides the whole view. The world stands still then, and nothing is drawn. */
   covered = false;
   private post: Post;
-  private field!: Field;
+  field!: Field;
   /** What one stands on, and the bed below the water. They differ where there is ice. */
-  private ground: (x: number, z: number) => number = () => 0;
-  private bed: (x: number, z: number) => number = () => 0;
+  ground: (x: number, z: number) => number = () => 0;
+  bed: (x: number, z: number) => number = () => 0;
   ice: IceSheet | null = null;
   private kit: IceKit | null = null;
   private auger: AugerModel | null = null; private flasher: Flasher | null = null;
@@ -99,7 +102,7 @@ export class Game {
   private lamp = false; private dusky = false;
   /** How far the eyes have opened for the dark of a hole, 0..1. */
   private adapted = 0;
-  private scatter: Scatter | null = null; private inView: Sight | null = null;
+  scatter: Scatter | null = null; private inView: Sight | null = null;
   private updaters: ((dt: number, time: number) => void)[] = [];
   /** What is in the scene at every place. */
   private always: Set<THREE.Object3D>;
@@ -110,8 +113,10 @@ export class Game {
   private fishModels = new Map<Fish, FishModel>();
   /** The landed fish in the hands of the player, until it has swum away. */
   hold: Hold | null = null;
-  private body: Body;
-  private drops: SplashDrops;
+  readonly body: Body;
+  readonly drops: SplashDrops;
+  /** The boats for hire, and the one that the player is in. */
+  readonly harbour = new Harbour(this);
   /** Rods that fish by themselves on the bank. */
   readonly stands: StandModel[] = [];
   private readonly crumbs = new Crumbs();
@@ -146,10 +151,10 @@ export class Game {
     this.sky = new Sky(r, q);
     this.water = new Water(r, q, noise);
     this.post = new Post(r, q);
-    this.player = new Player(this.camera, (x, z) => this.location.floor?.(x, z) ?? this.ground(x, z));
+    this.player = new Player(this.camera, (x, z) => this.harbour.walk(x, z));
     this.desktop = new DesktopControls(this.player, canvas, () => this.onHelp());
     this.xr = new XRControls(r, this.player);
-    this.body = new Body((x, z) => this.location.floor?.(x, z) ?? this.ground(x, z));
+    this.body = new Body((x, z) => this.harbour.footing(x, z));
     this.drops = new SplashDrops((x, z, s) => this.water.ripples.add(x, z, 0.05, -s * 0.6));
     this.falling = new Precipitation(q);
     this.panel = new XRPanel(this);
@@ -160,6 +165,8 @@ export class Game {
     this.desktop.onLamp = this.xr.onLamp = () => { this.headlamp.toggle(); this.xr.pulse(0.3, 15); this.audio.press(); };
     bus.on('splash', (e) => { this.water.ripples.add(e.x, e.z, 0.1 + e.strength * 0.1, -0.03 - e.strength * 0.05); this.drops.burst(e.x, e.z, e.strength * 0.4); });
     bus.on('jump', (e) => { this.water.ripples.add(e.x, e.z, 0.35, -0.14); this.drops.burst(e.x, e.z, clamp(0.4 + e.weight * 0.15)); });
+    beforeLids(this.body.group);
+    this.desktop.onDeed = (key) => { this.harbour.press(key); }; this.xr.onAnchor = () => { this.harbour.press('G'); };
     const tell = (why: string | null) => { if (why) bus.emit('message', { text: why }); };
     this.desktop.onStand = () => tell(this.useStand()); this.desktop.onFeed = () => tell(this.throwFeed());
     this.desktop.onDrag = () => { this.xr.pulse(0.2, 10); this.audio.dial(); };
@@ -195,7 +202,7 @@ export class Game {
     for (const o of [...this.scene.children]) if (!this.always.has(o)) { this.scene.remove(o); disposeTree(o); }
     this.terrain?.dispose(); this.scatter?.dispose(); this.field?.texture.dispose();
     this.terrain = null; this.scatter = null; this.inView = null; this.hold = null; this.fishModels.clear(); this.updaters = [];
-    this.stands.length = 0; this.crumbs.clear(); this.contest = this.result = null; this.hungry = false;
+    this.stands.length = 0; this.crumbs.clear(); this.harbour.leave(); this.water.wake.clear(); this.contest = this.result = null; this.hungry = false;
     this.kit = null; this.auger = null; this.flasher = null; this.ice = null; this.lamp = false; this.adapted = 0;
     this.water.thaw(); this.veil.edge = 0;
     G.uLamp.value.set(0, -100, 0); G.uLampColor.value.setRGB(0, 0, 0); G.uCaustics.value = 1;
@@ -274,11 +281,13 @@ export class Game {
     for (const [i, s] of def.scatter.entries()) { await report('Growing the forest', 0.5 + (0.35 * i) / def.scatter.length); await this.scatter.add(s, 100 + i * 17); }
     this.scene.add(this.scatter.group);
     await def.build?.({ scene: this.scene, rng: rng(99), ground: this.ground, loadModel, onUpdate: (f) => this.updaters.push(f), lamp: (x, y, z) => { G.uLamp.value.set(x, y, z); this.lamp = true; }, sound: (id, x, y, z, gain) => this.audio.call(id, x, y, z, gain), viewer: this.player.feet, density: this.q.density });
+    await report('Tying up the boats', 0.87);
+    await this.harbour.load();
     this.inView = new Sight(this.scene);
     await report('Rigging the rod', 0.9);
     if (!this.hand || !this.offHand) {
       [this.hand, this.offHand] = await Promise.all([Hand.load('right', this.renderer), Hand.load('left', this.renderer)]);
-      this.scene.add(this.hand.group, this.offHand.group);
+      this.scene.add(this.hand.group, this.offHand.group); beforeLids(this.hand.group); beforeLids(this.offHand.group);
       this.always.add(this.hand.group).add(this.offHand.group);
     }
     this.hand.fist(); this.offHand.pose(RELAXED);
@@ -322,6 +331,7 @@ export class Game {
     const { session: s, progress: p, player } = this, near = this.within;
     if (near && (near.fish || s.phase === 'ready')) return this.pickUp(near);
     if (s.phase === 'ready' && s.rests.length) return 'Go to a rod on its stand to take it';
+    if (this.aboard) return 'A stand needs firm ground';
     const why = s.whyNotRest();
     if (why) return why;
     const { rig, rigs } = p.profile, free = rigs.map((l, i) => ({ l, i })).filter(({ i }) => i !== rig && !s.rests.some((r) => r.rig === i)), next = (free.find((f) => f.l) ?? free[0])?.i;
@@ -337,7 +347,7 @@ export class Game {
   }
   /** A place for a stand: a step ahead, beside the others, and not over the edge of a jetty. */
   private footing(feet: THREE.Vector3, line: THREE.Vector3) {
-    const ahead = new THREE.Vector3().subVectors(line, feet).setY(0).normalize(), side = new THREE.Vector3(-ahead.z, 0, ahead.x), floor = (x: number, z: number) => this.location.floor?.(x, z) ?? this.ground(x, z);
+    const ahead = new THREE.Vector3().subVectors(line, feet).setY(0).normalize(), side = new THREE.Vector3(-ahead.z, 0, ahead.x), floor = (x: number, z: number) => this.harbour.footing(x, z);
     for (const [f, r] of [[0.45, -0.55], [0.45, 0.6], [0.3, -1.1], [0.3, 1.2], [0, -0.6], [0, 0.6]]) {
       const x = feet.x + ahead.x * f + side.x * r, z = feet.z + ahead.z * f + side.z * r, y = floor(x, z);
       if (Math.abs(y - feet.y) < 0.35 && !this.session.rests.some((o) => Math.hypot(o.at.x - x, o.at.z - z) < 0.5)) return new THREE.Vector3(x, y, z);
@@ -419,7 +429,7 @@ export class Game {
     for (const o of [this.rod?.group, this.lure?.group, this.lure?.bait, this.line?.mesh]) if (o) this.scene.remove(o);
     const t = this.session.tether;
     this.rod = new RodModel(t.rod, t.reel); this.lure = new LureModel(this.session.terminal); this.line = new LineModel(t.line.color);
-    this.scene.add(this.rod.group, this.lure.group, this.lure.bait, this.line.mesh);
+    this.scene.add(this.rod.group, this.lure.group, this.lure.bait, this.line.mesh); beforeLids(this.rod.group);
     this.panel.attach(this.rod);
   }
   equip(l: Loadout) {
@@ -464,7 +474,11 @@ export class Game {
     s.conditions = this.env.conditions();
     // While the menu of the headset is in front, the fish wait.
     const away = xr && ['hidden', 'visible-blurred'].includes(renderer.xr.getSession()?.visibilityState ?? '');
+    this.harbour.update(dt);
     if (xr) { if (this.head()) this.xr.update(dt, s, input); } else this.desktop.update(dt, s, input);
+    this.harbour.hold(dt, input);
+    // A boat comes first, where there is one to board or to leave.
+    if (xr && this.playing && s.phase !== 'fight' && s.phase !== 'landed' && (input.action === 'land' ? this.harbour.press('E') : input.action === 'release' && this.harbour.press('Q'))) input.action = null;
     // The button that lands a fish has nothing else to do while no fish is on: it puts the rod down, or takes one up.
     if (xr && this.playing && input.action === 'land' && s.phase !== 'fight' && !this.ice) { const why = this.useStand(); if (why) this.bus.emit('message', { text: why }); }
     if (xr && this.playing && input.action === 'release' && s.phase !== 'fight' && s.phase !== 'landed' && !this.ice) { const why = this.throwFeed(); if (why) this.bus.emit('message', { text: why }); }
@@ -498,7 +512,9 @@ export class Game {
     // Before a cast, the rings are ahead, where one looks for fish.
     const ahead = new THREE.Vector3(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw)).multiplyScalar(11).add(p);
     const focus = this.ice?.nearest(p.x, p.z) ?? (s.phase === 'ready' ? ahead : t.pos);
-    this.water.update(dt, focus, this.camera.getWorldPosition(new THREE.Vector3()));
+    // A boat that moves makes the waves worth seeing.
+    const craft = this.harbour.craft?.sim, far = this.harbour.crafts.find((c) => Math.abs(c.sim.speed) > 0.3)?.sim;
+    this.water.update(dt, craft && s.phase !== 'fishing' && s.phase !== 'fight' ? craft : focus, this.camera.getWorldPosition(new THREE.Vector3()), craft ?? far);
     this.audio.update(dt, input.angler, this.camera.getWorldDirection(new THREE.Vector3()), new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.getWorldQuaternion(new THREE.Quaternion())), input.rodBase, this.env.wind, this.env.rain, this.env.daylight, this.env.hour);
     this.audio.sing(s.phase === 'fight' ? loadOf(s) : 0); this.audio.run(s.phase === 'flying' && !this.ice ? t.vel.length() : 0, s.phase === 'landed' ? 0 : t.slip, input.reel);
     this.panel.update(dt, xr);
@@ -619,7 +635,11 @@ export class Game {
   }
   private get exposure() { return this.sky.exposure * (this.location.exposure ?? 1) * (1 + 0.35 * (this.location.snow ?? 0) * smoothstep(0.5, 0.95, this.sky.state.cloudCover)) * (1 + 6 * this.adapted); }
 
+  /** Is the player in a boat? */
+  get aboard() { return !!this.harbour.craft; }
+
   private pose(dt: number, xr: boolean) {
+    this.harbour.show(dt);
     const s = this.session, t = s.tether, cam = this.camera;
     const down = new THREE.Vector3(0, -1, 0);
     if (xr) { const g = this.xr.grip(this.xr.rodHand); if (g) down.set(0, -1, 0).applyQuaternion(g.getWorldQuaternion(new THREE.Quaternion())); }
@@ -670,7 +690,7 @@ export class Game {
   }
   private modelOf(f: Fish) {
     const m = new FishModel(f.species);
-    this.fishModels.set(f, m); this.scene.add(m.group);
+    this.fishModels.set(f, m); this.scene.add(m.group); beforeLids(m.group);
     return m;
   }
 
@@ -680,7 +700,7 @@ export class Game {
     const hole = ice?.nearest(eye.x, eye.z, 2.6), off = xr.freeHand;
     return {
       eye, yaw: inside ? Math.atan2(-d.x, -d.z) : player.yaw, pitch: Math.asin(clamp(d.y, -1, 1)), rig: player.rig, real: inside ? [xr.grip(off), xr.grip(xr.rodHand)] : null,
-      stand: (x, z) => this.location.floor?.(x, z) ?? this.ground(x, z), bed: (x, z) => this.bed(x, z), hole: hole && ice ? { x: hole.x, z: hole.z, y: ice.top } : null,
+      stand: (x, z) => this.harbour.footing(x, z), bed: (x, z) => this.bed(x, z), hole: hole && ice ? { x: hole.x, z: hole.z, y: ice.top } : null,
     };
   }
   /** A fish has been landed: into the hands with it. */
@@ -688,7 +708,9 @@ export class Game {
     const [held, rodded] = this.pair;
     if (!held || !rodded) return;
     const model = this.fishModels.get(f) ?? this.modelOf(f), free = this.xr.freeHand;
-    this.hold = new Hold(f, model, [held.bones, rodded.bones], this.angler(), {
+    const a = this.angler(), room = holdKind(f.species, f.length, f.weight) === 'ground' ? this.harbour.makeRoom() : null;
+    if (room) { a.eye.copy(room.eye); a.yaw = room.yaw; }
+    this.hold = new Hold(f, model, [held.bones, rodded.bones], a, {
       drip: (p, spray) => this.drops.drip(p, spray),
       struggle: (k) => { this.xr.pulse(0.3 + 0.6 * k, 120 + 260 * k, free); if (this.hold?.twoHands) this.xr.pulse(0.3 + 0.6 * k, 120 + 260 * k); },
       splash: (x, z, strength) => { this.water.ripples.add(x, z, 0.2 + strength * 0.3, -0.05 - strength * 0.08); this.drops.burst(x, z, strength * 0.6); this.audio.splash(clamp(0.15 + strength * 0.5), 1000, { x, y: 0, z }); },
@@ -713,7 +735,7 @@ export class Game {
       const e = m.elements;
       yaw = Math.atan2(e[8] - e[4] * e[9], e[10] - e[6] * e[9]);
     } else m.makeRotationFromEuler(new THREE.Euler(cam.getWorldDirection(new THREE.Vector3()).y * 1.3, yaw, 0, 'YXZ')).setPosition(player.feet.x, eye.y, player.feet.z);
-    this.body.update(dt, m, player.feet, yaw, xr ? this.xr.tall : 1.66);
+    this.body.update(dt, m, player.feet, yaw, xr ? this.xr.tall : 1.66, this.harbour.seat);
   }
   private hands(dt: number, xr: boolean) {
     const { hold } = this, winding = xr && this.xr.handle !== null;
@@ -734,6 +756,10 @@ export class Game {
         const side = hand.side === 'right' ? 1 : -1, turn = new THREE.Quaternion().setFromAxisAngle(UP, this.body.yaw);
         h.position.set(side * 0.1, -0.52, -0.06).applyQuaternion(turn).add(this.body.shoulder(side, new THREE.Vector3()));
         h.quaternion.copy(turn).multiply(HANG[hand.side]);
+      }
+      const grasp = this.harbour.grip(hand.side === 'right' ? 1 : -1);
+      if (grasp) {
+        const q = grasp.turn; h.quaternion.slerp(q, grasp.weight); h.position.lerp(grasp.at.clone().sub(STICK.clone().applyQuaternion(q)), grasp.weight); pose = mixPose(pose, hand.closed, grasp.weight);
       }
       if (on && w > 0) {
         const p = new THREE.Vector3(), q = new THREE.Quaternion(); on.matrix.decompose(p, q, new THREE.Vector3());

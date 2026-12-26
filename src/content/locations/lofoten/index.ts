@@ -17,7 +17,7 @@ const lofoten: LocationDef = {
   lat: 67.9472, lon: 13.1296, altitude: 0,
   dayOfYear: 160, startHour: 6.2, unlockLevel: 3,
   spawn: { x: -6.6, z: -0.6, heading: 330 },
-  dock: { boats: ['kayak-kingfisher', 'boat-mallard', 'boat-petrel'], jetty: { x: 2, z: 13, heading: 270, length: 14 }, sign: { x: 3.4, z: 14.6, heading: 330 } },
+  dock: { boats: ['kayak-kingfisher', 'boat-mallard', 'boat-petrel'], jetty: { x: 2.7, z: 13, heading: 270, length: 16 }, sign: { x: 3.4, z: 14.6, heading: 330 } },
   height, flow, floor,
   backdrop: { blend: [150, 265], minHeight: -60 },
   water: { absorption: [0.34, 0.062, 0.07], scattering: [0.006, 0.013, 0.0155], foam: 0.4, calmChop: 0.007, windExposure: 0.6 },

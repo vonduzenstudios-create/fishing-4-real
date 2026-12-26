@@ -173,7 +173,7 @@ async function camp(ctx: BuildContext) {
   show(ctx, dock, true);
   show(ctx, cabin, false).position.set(CAMP.x, 0, CAMP.z);
   const b = show(ctx, boat, true);
-  ctx.onUpdate((_, t) => { b.position.set(11.6 + 0.02 * Math.sin(t * 0.4), 0.012 * Math.sin(t * 0.9), 2.35 + 0.04 * Math.sin(t * 0.31)); b.rotation.set(0.012 * Math.sin(t * 0.8), Math.PI + 0.02 * Math.sin(t * 0.27), 0.007 * Math.sin(t * 1.1)); });
+  ctx.onUpdate((_, t) => { b.position.set(17.9 + 0.02 * Math.sin(t * 0.4), 0.012 * Math.sin(t * 0.9), -1.85 + 0.04 * Math.sin(t * 0.31)); b.rotation.set(0.012 * Math.sin(t * 0.8), Math.PI + 0.02 * Math.sin(t * 0.27), 0.007 * Math.sin(t * 1.1)); });
 }
 
 /** A lantern on the corner post of the dock. It burns from dusk to dawn. */

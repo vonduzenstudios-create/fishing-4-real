@@ -3,6 +3,8 @@ import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS, G, LAYER_REFLECT, LAYER_REFRACT }
 import { Waves, type WaveParams } from './waves';
 import { AREA as OPEN, Ripples } from './ripples';
 import { MIRROR_GLSL } from './mirror';
+import { Wake, WAKE_AREA } from './wake';
+import { smoothstep } from '../core/math';
 import type { Field } from './field';
 import type { Quality } from '../core/quality';
 
@@ -40,7 +42,8 @@ precision highp float;
 ${ATMOSPHERE_GLSL}
 varying vec3 vP, vHole; // the hole in the ice: x, z, radius
 ${MIRROR_GLSL}
-uniform sampler2D uWaveA, uWaveB, uField, uRipple, uRefr, uRefrDepth, uNoise2;
+uniform sampler2D uWaveA, uWaveB, uField, uRipple, uWake, uRefr, uRefrDepth, uNoise2;
+uniform vec3 uWakeAt;          // centre, and whether there is any
 uniform mat4 uVP, uInvVP;
 uniform vec4 uEye;            // this eye's rectangle in the refraction buffer: offset, scale
 uniform vec4 uViewportPx;     // this eye's rectangle on screen, pixels
@@ -55,6 +58,7 @@ vec3 worldAt(vec2 uv, float depth) { vec4 p = uInvVP * vec4(vec3(uv, depth) * 2.
 vec2 eyeUv(vec2 uv) { return uEye.xy + clamp(uv, 0.002, 0.998) * uEye.zw; }
 vec3 sceneAt(vec2 uv) { return worldAt(uv, textureLod(uRefrDepth, eyeUv(uv), 0.0).r); }
 
+vec2 churnDrift(float t) { return vec2(0.013, -0.009) * t; }
 vec4 waves(vec2 p, vec2 flow, float ga, float gb, vec2 off) {
   vec4 a = texture2D(uWaveA, (p - flow) / 37.0 + off), b = texture2D(uWaveB, (p - flow * 1.0) / 4.3 + off * 3.7);
   // A second, rotated copy at another scale hides the repetition of the tile.
@@ -111,6 +115,16 @@ void main() {
     float tx = uRippleArea / float(textureSize(uRipple, 0).x);
     slope += clamp(textureLod(uRipple, ruv, 0.0).zw / (2.0 * tx), -0.9, 0.9);
   }
+  // Behind a boat the water is torn up. It stays rough for a while after the white has gone.
+  float wake = 0.0;
+  if (uWakeAt.z > 0.0) {
+    vec2 kuv = (vP.xz - uWakeAt.xy) / ${WAKE_AREA.toFixed(1)} + 0.5;
+    if (all(greaterThan(kuv, vec2(0.0))) && all(lessThan(kuv, vec2(1.0)))) wake = textureLod(uWake, kuv, 0.0).r;
+    if (wake > 0.004) {
+      vec2 churn = texture2D(uNoise2, vP.xz / 1.9 + uTime * 0.05).rg + texture2D(uNoise2, vP.zx / 0.83 - uTime * 0.07).ba - 1.0;
+      slope += churn * wake * 0.42; var += wake * 0.02;
+    }
+  }
   if (uRain > 0.0) { slope += rain(vP.xz) * (1.0 - smoothstep(10.0, 30.0, dist)); var += uRain * 0.004; }
 
   // Meniscus where the surface climbs the shore.
@@ -155,6 +169,8 @@ void main() {
 
   // ---- Refraction: follow the bent ray to the bed, then find that point on screen.
   vec3 T = refract(-V, N, 0.7502);
+  // Under the surface, and not in front of it: the hull of a boat hangs between the eye and the water behind the boat.
+  #define seenBelow(s) ((s).y < vP.y + 0.03 && dot((s) - vP, V) < 0.25 + dist * 0.02)
   vec2 suv = ((gl_FragCoord.xy - uViewportPx.xy) / uViewportPx.zw - 0.5) / ${OVERSCAN.toFixed(3)} + 0.5;
   float down = max(-T.y, 0.05);
   float d = depth;
@@ -181,10 +197,19 @@ void main() {
       vec4 q = uVP * vec4(vP + T * (d / down), 1.0);
       vec2 u = q.xy / q.w * 0.5 + 0.5;
       vec3 s = sceneAt(u);
-      if (s.y < vP.y + 0.03) { uvR = u; S = s; ok = true; if (known < 0.5) d = clamp(vP.y - s.y, 0.0, 60.0); }
+      if (seenBelow(s)) { uvR = u; S = s; ok = true; if (known < 0.5) d = clamp(vP.y - s.y, 0.0, 60.0); }
       if (known > 0.5) break;
     }
-    if (!ok) S = sceneAt(suv);
+    if (!ok) {
+      // A boat or a jetty hides that point. Go back towards the straight line of sight, and look just past the edge of it.
+      vec4 q = uVP * vec4(vP + T * (d / down), 1.0);
+      vec2 near = q.xy / q.w * 0.5 + 0.5, a = near, b = suv;
+      for (int i = 1; i <= 6; i++) { b = mix(near, suv, float(i) / 6.0); if (seenBelow(sceneAt(b))) { ok = true; break; } a = b; }
+      if (ok) for (int i = 0; i < 4; i++) { vec2 m = (a + b) * 0.5; if (seenBelow(sceneAt(m))) b = m; else a = m; }
+      // A little further on, so that none of its color comes along.
+      if (ok) { vec2 past = suv - near; b += past / max(length(past * vec2(textureSize(uRefr, 0))), 1.0) * 2.5; uvR = b; }
+      S = sceneAt(ok ? b : suv);
+    }
     known *= bedAt;
   }
   float path = ok ? max(length(S - vP), 0.0) : min(length(S - vP), depth * 1.5 + 0.3);
@@ -214,6 +239,14 @@ void main() {
     float want = uFoam * smoothstep(0.35, 1.1, froude) * smoothstep(0.0, 0.05, depth);
     want += uFoam * 0.18 * smoothstep(0.35, 0.8, lanes) * smoothstep(0.15, 0.5, speed);
     foam = smoothstep(1.0 - want * 0.62, 1.12 - want * 0.35, n);
+  }
+
+  if (wake > 0.004) {
+    // Fresh foam covers the water. As it gets older it breaks up into strings and patches.
+    float n = texture2D(uNoise2, vP.xz / 1.7 + churnDrift(uTime)).b * 0.55 + texture2D(uNoise2, vP.zx / 0.47).a * 0.45;
+    foam = max(foam, smoothstep(0.98 - wake * 0.95, 1.12 - wake * 0.6, n) * smoothstep(0.0, 0.12, wake));
+    // Air under the surface makes it pale.
+    body = mix(body, E * vec3(0.045, 0.06, 0.062), min(wake * 0.55, 0.45));
   }
 
   float edge = smoothstep(0.0, 0.025, depth);
@@ -253,6 +286,7 @@ export class Water {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   readonly waves: Waves;
   readonly ripples: Ripples;
+  readonly wake: Wake;
   rain = 0;
   /** The mirrored scene, for other flat surfaces that reflect: clear ice. See mirror.ts. */
   readonly mirror = { uPlanar: { value: null as THREE.Texture | null }, uPlanarDepth: { value: null as THREE.Texture | null }, uPlanarVP: { value: new THREE.Matrix4() }, uPlanarInv: { value: new THREE.Matrix4() } };
@@ -270,6 +304,7 @@ export class Water {
   constructor(private renderer: THREE.WebGLRenderer, private q: Quality, noise: THREE.Texture) {
     this.waves = new Waves(renderer, q);
     this.ripples = new Ripples(renderer, q.rippleSize);
+    this.wake = new Wake(renderer, q.name === 'low' ? 384 : 768);
     const opts = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: true } as const;
     this.refr = new THREE.WebGLRenderTarget(16, 16, { ...opts, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType) });
     this.planar = new THREE.WebGLRenderTarget(16, 16, {
@@ -282,7 +317,7 @@ export class Water {
         ...ATMOSPHERE_UNIFORMS, ...this.mirror, uIce: G.uIce, uRippleArea: { value: OPEN }, uRefrOn: { value: 1 }, uIceBottom: { value: -1 }, uTime: G.uTime, uAmbient: G.uAmbient, uWind: G.uWind,
         uWaveA: { value: this.waves.large.target.texture }, uWaveB: { value: this.waves.small.target.texture },
         uField: { value: null }, uFieldSize: { value: 1 }, uNoise2: { value: noise },
-        uRipple: { value: null }, uRippleCenter: { value: this.ripples.center },
+        uRipple: { value: null }, uRippleCenter: { value: this.ripples.center }, uWake: { value: null }, uWakeAt: { value: new THREE.Vector3() },
         uRefr: { value: this.refr.texture }, uRefrDepth: { value: this.refr.depthTexture },
         uVP: { value: new THREE.Matrix4() }, uInvVP: { value: new THREE.Matrix4() },
         uEye: { value: new THREE.Vector4(0, 0, 1, 1) }, uViewportPx: { value: new THREE.Vector4() },
@@ -333,11 +368,16 @@ export class Water {
     u.uRippleArea.value = OPEN; u.uDisplace.value = 1; u.uIceBottom.value = -1; u.uRefrOn.value = 1;
   }
 
-  update(dt: number, focus: { x: number; z: number }, viewer: THREE.Vector3) {
+  /** Height of the surface at a point, as the shader draws it near the player. `depth` is that of the water. */
+  height(x: number, z: number, depth: number) { return this.waves.large.height(x, z, G.uTime.value) * smoothstep(0.1, 1.5, depth); }
+
+  /** `boat` is where white water is being made, or was. */
+  update(dt: number, focus: { x: number; z: number }, viewer: THREE.Vector3, boat: { x: number; z: number } = viewer) {
     this.waves.update(this.params);
     this.ripples.update(dt, focus.x, focus.z);
     const u = this.mesh.material.uniforms;
     u.uRipple.value = this.ripples.texture;
+    this.wake.update(dt, boat.x, boat.z); u.uWake.value = this.wake.texture; u.uWakeAt.value.set(this.wake.center.x, this.wake.center.y, this.wake.life > 0 ? 1 : 0);
     u.uRain.value = this.rain;
     if (!this.holes) this.mesh.position.set(viewer.x, 0, viewer.z);
   }

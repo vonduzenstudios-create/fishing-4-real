@@ -3,7 +3,7 @@ import type { Berth, BoatDef, LocationDef } from '../content/types';
 import { clamp, lerp, smoothstep } from '../core/math';
 
 /** Half the width of a jetty, and the height of its boards above the water, metres. */
-export const JETTY = { half: 0.8, top: 0.42, /** The gangway that leads down to it from the shore. */ ramp: 3.2 };
+export const JETTY = { half: 0.8, top: 0.42, /** The shortest gangway from the shore. */ ramp: 3.2 };
 
 export const bearing = (heading: number) => { const a = (heading * Math.PI) / 180; return { x: Math.sin(a), z: -Math.cos(a) }; };
 
@@ -20,11 +20,18 @@ export function berthsOf(l: LocationDef): { boat: BoatDef; berth: Berth }[] {
   });
 }
 
-/** Height of the boards of the jetty under a point, or null beside them. `shore` is the height of what it starts from. */
-export function jettyFloor(l: LocationDef, shore: number, x: number, z: number): number | null {
+/** Where the gangway of a jetty begins, and how long it is: a high quay needs a longer one. */
+export function gangway(l: LocationDef) {
+  const { x, z } = l.dock!.jetty!, top = Math.max(l.floor?.(x, z) ?? l.height(x, z), 0.1) + 0.04;
+  return { top, long: clamp((top - JETTY.top) * 2.6, JETTY.ramp, 8) };
+}
+
+/** Height of the boards of the jetty under a point, or null beside them. */
+export function jettyFloor(l: LocationDef, x: number, z: number): number | null {
   const j = l.dock?.jetty;
   if (!j) return null;
   const f = bearing(j.heading), dx = x - j.x, dz = z - j.z, out = dx * f.x + dz * f.z, off = Math.abs(dz * f.x - dx * f.z);
   if (out < -0.5 || out > j.length || off > JETTY.half) return null;
-  return lerp(Math.max(shore, 0.1) + 0.04, JETTY.top, smoothstep(0, 1, clamp(out / JETTY.ramp)));
+  const g = gangway(l);
+  return lerp(g.top, JETTY.top, smoothstep(0, 1, clamp(out / g.long)));
 }

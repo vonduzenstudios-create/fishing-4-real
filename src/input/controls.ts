@@ -17,6 +17,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** Field of view on the desktop, degrees from top to bottom. */
 export const VIEW = 62;
 
+/** What the boat under the player does to them. */
+export interface Ride { fixed: boolean; eye: number; /** How the view leans with the boat, for a flat screen: forward or back, and to the side. */ pitch: number; roll: number }
+
 /** The body of the player. The camera is a child of it, so a headset moves inside it. */
 export class Player {
   readonly rig = new THREE.Group();
@@ -28,6 +31,8 @@ export class Player {
   lift = 0;
   /** Set when the player was put somewhere, instead of walking there. */
   placed = true;
+  /** In a boat. `fixed` = at the helm, where the keys drive the boat. `eye` = height of the eyes above the feet there. */
+  ride: Ride | null = null;
   private bob = 0;
   constructor(readonly camera: THREE.PerspectiveCamera, private ground: (x: number, z: number) => number) { this.rig.add(camera); }
   place(x: number, z: number, heading: number) { this.placed = true; this.yaw = (-heading * Math.PI) / 180; this.feet.set(x, this.ground(x, z), z); this.rig.position.copy(this.feet); this.rig.rotation.y = this.yaw; }
@@ -36,10 +41,11 @@ export class Player {
     const p = this.feet, d = Math.hypot(x - p.x, z - p.z);
     if (d < 1e-6) return false;
     const k = STRIDE / d, ahead = this.ground(p.x + (x - p.x) * k, p.z + (z - p.z) * k);
-    return this.ground(x, z) > -0.85 && ahead - this.ground(p.x, p.z) < STRIDE * 1.3 && Math.hypot(x, z) < 90;
+    return this.ground(x, z) > -0.85 && ahead - this.ground(p.x, p.z) < STRIDE * 1.3 && (!!this.ride || Math.hypot(x, z) < 90);
   }
   /** Walk on land and wade to the hips. */
   move(dx: number, dz: number, dt: number) {
+    if (this.ride?.fixed) { this.rig.position.y = this.feet.y + this.lift; return 0; }
     const p = this.feet, x0 = p.x, z0 = p.z, slow = clamp(1 + this.ground(p.x, p.z) * 0.7, 0.35, 1);
     const nx = p.x + dx * slow * dt, nz = p.z + dz * slow * dt;
     if (this.open(nx, nz)) { p.x = nx; p.z = nz; } else if (this.open(nx, p.z)) p.x = nx; else if (this.open(p.x, nz)) p.z = nz;
@@ -51,6 +57,7 @@ export class Player {
   }
   /** The head has moved by itself, in the room of the player. The feet come along, but not over an edge: there one only leans out. */
   follow(x: number, z: number) {
+    if (this.ride?.fixed) return;
     const p = this.feet, d = Math.hypot(x - p.x, z - p.z);
     if (d <= LEAN) return;
     const k = (d - LEAN) / d, nx = p.x + (x - p.x) * k, nz = p.z + (z - p.z) * k;
@@ -114,14 +121,21 @@ export class DesktopControls implements Controls {
   onDrag: () => void = () => {};
   /** Put the rod on its stand or take it, and throw groundbait. */
   onStand: () => void = () => {}; onFeed: () => void = () => {};
+  /** Do what is offered (E), the other thing that is offered (Q), and the anchor (G). */
+  onDeed: (key: 'E' | 'Q' | 'G') => void = () => {};
+  /** What the keys ask of a boat: ahead or astern, and to the side. */
+  readonly steer = { throttle: 0, steer: 0 };
+  /** What the player stands on has turned. */
+  carry(turn: number) { this.look.carry(turn); }
 
   constructor(private player: Player, private canvas: HTMLCanvasElement, private toggleHelp: () => void) {
     addEventListener('keydown', (e) => {
       if (!this.enabled || e.repeat) return;
       this.keys.add(e.code);
       if (e.code === 'Space') { this.pending = 'land'; e.preventDefault(); }
-      if (e.code === 'KeyE') this.pending = 'keep';
-      if (e.code === 'KeyQ') this.pending = 'release';
+      if (e.code === 'KeyE') { this.pending = 'keep'; this.onDeed('E'); }
+      if (e.code === 'KeyQ') { this.pending = 'release'; this.onDeed('Q'); }
+      if (e.code === 'KeyG') this.onDeed('G');
       if (e.code === 'KeyC') this.stance.kneeling = !this.stance.kneeling;
       if (e.code === 'KeyL') this.onLamp();
       if (e.code === 'KeyN') this.onStand();
@@ -190,14 +204,15 @@ export class DesktopControls implements Controls {
     look.update(dt);
     player.yaw = look.yaw;
     const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0), r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-    const sp = (stay * (keys.has('ShiftLeft') ? 3.4 : 1.7)) / Math.max(1, Math.hypot(f, r)), sn = Math.sin(player.yaw), cs = Math.cos(player.yaw);
+    const { ride } = player; this.steer.throttle = ride?.fixed ? f : 0; this.steer.steer = ride?.fixed ? r : 0;
+    const sp = (stay * (keys.has('ShiftLeft') && !ride ? 3.4 : ride ? 1.4 : 1.7)) / Math.max(1, Math.hypot(f, r)), sn = Math.sin(player.yaw), cs = Math.cos(player.yaw);
     const bob = player.move((-sn * f + cs * r) * sp, (-cs * f - sn * r) * sp, dt);
     const { ice } = s, held = ice ? this.stance.weight : 0;
     if (!ice || Math.abs(f) + Math.abs(r) > 0) this.stance.kneeling = false;
     s.carry(from, player.rig.position, player.yaw - yaw0, 1 - held);
-    player.rig.rotation.y = player.yaw;
+    player.rig.rotation.set(ride?.pitch ?? 0, player.yaw, ride?.roll ?? 0, 'YXZ');
     this.crouch += (1 - stay - this.crouch) * damp(3.5, dt);
-    const stand = ice ? this.stance.eye : 1.66;
+    const stand = ice ? this.stance.eye : ride?.fixed ? ride.eye : 1.66;
     cam.position.set(0, lerp(stand, Math.min(stand, 0.98), smoothstep(0, 1, this.crouch)) + bob, 0);
     if (ice) cam.position.add(this.stance.lean);
     cam.rotation.set(look.pitch + this.jolt * 0.035 * Math.cos(this.jolt * 14), 0, this.jolt * 0.02 * Math.sin(this.jolt * 23), 'YXZ');
@@ -266,6 +281,8 @@ export class XRControls implements Controls {
   readonly comfort = new Comfort();
   /** How fast the stick carries the player, 0..1. Real steps do not count. */
   gliding = 0;
+  /** How hard a boat swings or shoves the player about, 0..1. */
+  swept = 0;
   /** The angle of the hand on the handle of the reel, in turns, or null when it is not there. */
   handle: number | null = null;
   /** Put the head over the feet in the next frame. */
@@ -275,6 +292,12 @@ export class XRControls implements Controls {
   private held = false; private snapReady = true;
   private crank: number | null = null; private spin = 0;
   private buttons = new Map<string, boolean>();
+  /** What the stick of the free hand asks of a boat. */
+  readonly steer = { throttle: 0, steer: 0 };
+  /** The stick of the rod hand was pulled back. */
+  onAnchor: () => void = () => {};
+  /** Which hands are closed: the free one and the one with the rod. */
+  squeeze: [boolean, boolean] = [false, false];
   onMenu: () => void = () => {};
   onLamp: () => void = () => {};
 
@@ -294,6 +317,7 @@ export class XRControls implements Controls {
     if (Math.hypot(d.x, d.z) > 0.2) rig.rotation.y += player.yaw - Math.atan2(-d.x, -d.z);
     this.chair = this.comfort.settings.seated ? clamp(STANDING - cam.position.y, 0, 1) : 0;
     this.tall = clamp(cam.position.y + this.chair, 1.2, 2.1);
+    this.sat = cam.position.y;
     player.lift = this.lift(s);
     rig.updateMatrixWorld(true);
     const head = cam.getWorldPosition(new THREE.Vector3());
@@ -303,8 +327,10 @@ export class XRControls implements Controls {
   private chair = 0;
   /** The height of the eyes of the player when they stand up straight. */
   tall = STANDING;
+  /** Height of the head in the room when the player arrived. */
+  private sat = STANDING;
   /** Beside a big fish one kneels, which a chair does not allow. */
-  private lift(s: Session) { return this.chair - (this.comfort.settings.seated && holding(s) === 'ground' ? STANDING - KNEELING : 0); }
+  private lift(s: Session) { const { ride } = this.player; if (ride?.fixed && ride.eye < 1.4) return ride.eye - this.sat; return this.chair - (this.comfort.settings.seated && holding(s) === 'ground' ? STANDING - KNEELING : 0); }
   private find(hand: 'left' | 'right') { const i = this.sources.findIndex((s) => s?.handedness === hand); return i < 0 ? null : { grip: this.grips[i], pad: this.sources[i]!.gamepad ?? null }; }
   grip(hand: 'left' | 'right') { return this.find(hand)?.grip ?? null; }
   private pressed(key: string, now: boolean) { const old = this.buttons.get(key) ?? false; this.buttons.set(key, now); return now && !old; }
@@ -330,13 +356,16 @@ export class XRControls implements Controls {
     // Walk in the direction of the head.
     const dir = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), [mx, my] = axes(other?.pad).map(dead);
     player.move((dir.x * -my - dir.z * mx) * 1.6, (dir.z * -my + dir.x * mx) * 1.6, dt);
-    const [tx] = axes(rod?.pad);
+    const [tx, ty] = axes(rod?.pad);
+    this.steer.throttle = player.ride?.fixed ? -my : 0; this.steer.steer = player.ride?.fixed ? mx : 0;
+    if (this.pressed('back', ty > 0.8 && Math.abs(tx) < 0.5)) this.onAnchor();
+    this.squeeze = [btn(other?.pad, 1) > 0.5, btn(rod?.pad, 1) > 0.5];
     let turn = 0;
     if (smoothTurn) turn = -dead(tx) * 1.7 * dt;
     else if (Math.abs(tx) > 0.7 && this.snapReady) { this.snapReady = false; turn = -Math.sign(tx) * (Math.PI / 6); }
     if (Math.abs(tx) < 0.3) this.snapReady = true;
     if (turn) { rig.updateMatrixWorld(true); cam.getWorldPosition(head); rig.position.sub(head).applyAxisAngle(UP, turn).add(head); rig.rotation.y += turn; dir.applyAxisAngle(UP, turn); }
-    const glide = Math.max(Math.hypot(mx, my), smoothTurn ? Math.abs(dead(tx)) : 0);
+    const glide = Math.max(player.ride?.fixed ? this.swept : Math.hypot(mx, my), smoothTurn ? Math.abs(dead(tx)) : 0);
     this.gliding += (Math.min(1, glide) - this.gliding) * damp(glide > this.gliding ? 8 : 4, dt);
     rig.updateMatrixWorld(true);
     player.yaw = Math.atan2(-dir.x, -dir.z);

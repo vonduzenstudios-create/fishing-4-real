@@ -23,6 +23,10 @@
    - `height(x, z)`: the bed below 0, the land above. It must be smooth and fast, because it runs millions of times.
    - `floor(x, z)`, optional: where the angler stands on a jetty, a boat or the like. Return null to stand on the ground.
      Steps higher than about 0.4 m cannot be climbed.
+   - `dock`, optional: the boats for hire. `boats` lists their ids, `jetty` is a floating jetty (`x`, `z` on the shore, `heading`, `length`),
+     and the boats find their places along it. Without a jetty give each boat one of the `berths` (`x`, `z`, `heading`), for example on a
+     beach. `sign` is the board with the prices. Leave it out where a boat makes no sense, such as on ice. `tests/boats.test.ts` checks
+     that every berth floats and that one can walk to it.
    - `flow(x, z)`: the current in m/s. Return `[0, 0]` for a lake.
    - `water`: absorption and scattering per metre give the colour. Clear alpine `[0.36, 0.055, 0.075]` with little
      scattering. Silty rivers scatter about `[0.5, 0.35, 0.15]`. Sea water absorbs about `[0.35, 0.05, 0.03]`.
@@ -119,6 +123,13 @@ locations show up in them on their own. Some rules:
 - `value.credits: 0` protects a species: it cannot be kept.
 - Groundbait (`type: 'groundbait'`) draws the fish that eat one of its `likes`.
 - Weather with `snow` (0..1) lets snow fall in place of rain.
+
+## A boat
+
+A boat is a file in `src/content/boats/`: name, size, weight, top speed, how it is driven (`paddle`, `pedal`, `tiller`, `wheel`), rent, price
+and level. Name it in the `dock` of the places that should have it. The shop and the inventory show it on their own. Its deck is in
+`src/sim/deck.ts` and its model in `src/render/boats/`, one for each way of driving. Look at it with
+`node tools/boat.mjs shots/a.jpg <id>`, without a location, and run `tests/boat.test.ts`: it drives every boat.
 
 ## Animal sounds
 

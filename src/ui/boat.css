@@ -1,0 +1,20 @@
+.boat-offers { position: absolute; left: 50%; bottom: 196px; transform: translateX(-50%); margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; width: min(500px, 88vw); text-shadow: none; }
+.boat-offers li { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 12px; padding: 7px 14px 7px 8px; border-radius: 6px; background: var(--glass); }
+.boat-offers kbd { font: 600 18px Barlow, sans-serif; text-align: center; border-radius: 4px; padding: 2px 0; background: var(--brass); color: #1b1606; }
+.boat-offers em { font-style: normal; color: var(--brass); font-size: 15px; }
+.boat-offers li[data-no] span { color: var(--dim); } .boat-offers li[data-no] kbd { background: var(--rule); color: var(--ink); }
+.boat-offers .what { grid-template-columns: auto 1fr; padding: 12px 16px; } .boat-offers .what b { font: 600 28px/1 var(--head); } .boat-offers .what span { color: var(--dim); text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
+.boat-offers .what p { grid-column: 1 / -1; margin: 0; font-size: 15px; line-height: 1.4; }
+.boat-offers.aboard { width: max-content; display: flex; } .boat-offers.aboard li { grid-template-columns: 28px auto auto; font-size: 15px; } .boat-offers.aboard kbd { font-size: 15px; }
+.boat-dash { position: absolute; left: 24px; top: 172px; width: 236px; padding: 12px 14px; border-radius: 8px; background: var(--glass); text-shadow: none; font-variant-numeric: tabular-nums; }
+.boat-dash header { display: grid; } .boat-dash header b { font: 600 22px/1.1 var(--head); } .boat-dash header small { color: var(--brass); font-size: 14px; min-height: 21px; }
+.boat-dash .speedo { display: flex; justify-content: space-between; align-items: center; } .boat-dash strong { font: 600 46px/1 var(--head); margin-right: 6px; } .boat-dash .speedo span { color: var(--dim); font-size: 14px; } .boat-dash .speedo > div:first-child > span:last-child { display: block; min-height: 21px; color: var(--ink); }
+.boat-dash .lever { display: grid; justify-items: center; gap: 2px; } .boat-dash .lever[hidden] { display: none; } .boat-dash .lever > div { position: relative; width: 12px; height: 62px; border-radius: 3px; background: rgba(0, 0, 0, 0.45); }
+.boat-dash .lever > div::after { content: ''; position: absolute; left: -4px; right: -4px; bottom: 34%; height: 2px; background: var(--ink); } .boat-dash .lever i { position: absolute; left: 0; right: 0; bottom: 34%; height: 0; background: var(--brass); border-radius: 2px; } .boat-dash .lever > span { font-size: 12px; line-height: 1; }
+.boat-dash canvas { display: block; width: 100%; height: auto; border-radius: 4px; margin-top: 8px; } .boat-dash canvas[hidden] { display: none; }
+.boat-dash p { margin: 8px 0 0; font-size: 14px; line-height: 1.35; color: var(--dim); }
+.hud.landed .boat-offers, .hud.landed .boat-dash { visibility: hidden; }
+.hud:has(.stands li) .boat-dash { top: 300px; } .hud:has(.stands li) .boat-dash canvas { display: none; }
+@media (max-height: 640px) { .boat-dash p, .boat-dash canvas, .boat-offers .what p { display: none; } .boat-offers { bottom: 176px; } }
+@media (max-width: 1100px) { .boat-dash { width: 210px; } .boat-offers.aboard { flex-direction: column; } }
+@media (max-width: 560px) { .boat-dash { left: 10px; width: 172px; } .boat-dash p { display: none; } }
