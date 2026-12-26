@@ -23,8 +23,8 @@ const NAMES = ['Noor', 'Ilse', 'Tomasz', 'Amara', 'Henrik', 'Lucia', 'Kofi', 'Me
 const seedOf = (text: string) => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); return h >>> 0; };
 const TIERS = [
   { id: 'open', name: 'Open', level: 1, fee: 0, minutes: 5, prizes: [160, 90, 45], xp: 120, rivals: 5, pace: 0.34 },
-  { id: 'cup', name: 'Cup', level: 6, fee: 80, minutes: 8, prizes: [620, 300, 140], xp: 420, rivals: 7, pace: 0.5 },
-  { id: 'masters', name: 'Masters', level: 14, fee: 300, minutes: 10, prizes: [2400, 1100, 500], xp: 1500, rivals: 9, pace: 0.68 },
+  { id: 'cup', name: 'Cup', level: 6, fee: 80, minutes: 8, prizes: [620, 300, 140], xp: 420, rivals: 7, pace: 0.75 },
+  { id: 'masters', name: 'Masters', level: 14, fee: 300, minutes: 10, prizes: [2400, 1100, 500], xp: 1500, rivals: 9, pace: 1.15 },
 ] as const;
 
 /** Three contests a day at every place, from one that anybody can win to one for experts. */

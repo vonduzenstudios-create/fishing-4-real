@@ -57,7 +57,7 @@ export function contestPage(game: Game, go: () => void = () => {}) {
   };
   const card = (d: ContestDef, place: number | undefined) => {
     const why = p.whyNotEnter(d), button = el('button', { class: 'main', disabled: !!why, click: () => { const no = game.enterContest(d); if (no) draw(no); else { draw(); go(); } } }, d.fee ? `Enter for ${d.fee} credits` : 'Enter, no fee');
-    return el('article', { class: 'contest-card' }, el('h3', {}, d.name), el('strong', {}, `${d.minutes} min`), el('p', {}, `${ruleText(d)}. You meet ${d.rivals} others${d.pace > 0.6 ? ', and they are very good' : d.pace > 0.4 ? ' who know the water' : ''}.`),
+    return el('article', { class: 'contest-card' }, el('h3', {}, d.name), el('strong', {}, `${d.minutes} min`), el('p', {}, `${ruleText(d)}. You meet ${d.rivals} others${d.pace > 1 ? ', and they are very good' : d.pace > 0.5 ? ' who know the water' : ''}.`),
       el('ul', { class: 'prizes', 'aria-label': 'Prizes in credits' }, ...d.prizes.map((n, i) => el('li', { 'data-medal': ['gold', 'silver', 'bronze'][i] }, n.toLocaleString('en')))),
       el('div', { class: 'enter' }, place === undefined ? button : el('b', {}, place ? `You came ${nth(place)} today` : 'You did not finish today'), ...(place === undefined && why ? [el('small', {}, why)] : [])));
   };
