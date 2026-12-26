@@ -82,6 +82,8 @@ export class Game {
   playing = false;
   time = 0;
   onHelp: () => void = () => {};
+  /** A page of the menu hides the whole view. The world stands still then, and nothing is drawn. */
+  covered = false;
   private post: Post;
   private field!: Field;
   /** What one stands on, and the bed below the water. They differ where there is ice. */
@@ -214,7 +216,7 @@ export class Game {
     const { passage } = this, sign = passage ?? (this.passage = new Passage()), eye = this.camera.getWorldPosition(new THREE.Vector3());
     this.sight.eye.copy(eye); this.sight.dir.copy(this.camera.getWorldDirection(new THREE.Vector3()));
     const go = async (place: LocationDef) => {
-      sign.open(place.name, place.region, this.sight.eye, this.sight.dir);
+      sign.open(place, this.sight.eye, this.sight.dir);
       await wait(30);
       this.leave();
       await this.load(place.id, (part, done) => sign.report(part, done * 0.92));
@@ -438,6 +440,7 @@ export class Game {
     this.last = now;
     if (this.between) return this.journey();
     if (this.renderer.xr.isPresenting) this.keepPace(real);
+    if (this.covered && !this.renderer.xr.isPresenting) { this.audio.sing(0); this.audio.run(0, 0, 0); return; }
     if (real > 0 && real < 0.4) this.fps += (1 / real - this.fps) * 0.03;
     this.step(dt); this.draw();
     if (!this.renderer.xr.isPresenting) this.onDrawn(dt);

@@ -9,10 +9,11 @@ import type { Loadout } from '../sim/types';
 
 // What the menu on the screen and the menu in the headset have in common: which tackle there is, and what can be done with it.
 
-export type Slot = 'rod' | 'reel' | 'line' | 'terminal' | 'bait' | 'hook' | 'leader' | 'net';
+export type Slot = 'rod' | 'reel' | 'line' | 'terminal' | 'bait' | 'hook' | 'leader' | 'net' | 'feed';
 export const SLOTS: { slot: Slot; title: string; types: TackleDef['type'][] }[] = [
   { slot: 'terminal', title: 'Lure or rig', types: ['lure', 'floatRig'] }, { slot: 'bait', title: 'Bait', types: ['bait'] }, { slot: 'hook', title: 'Hook', types: ['hook'] }, { slot: 'leader', title: 'Leader', types: ['leader'] },
   { slot: 'line', title: 'Line', types: ['line'] }, { slot: 'reel', title: 'Reel', types: ['reel'] }, { slot: 'rod', title: 'Rod', types: ['rod'] }, { slot: 'net', title: 'Net', types: ['net'] },
+  { slot: 'feed', title: 'Groundbait', types: ['groundbait'] },
 ];
 export const GROUPS: [name: string, test: (t: TackleDef) => boolean][] = [
   ['All', () => true], ['Spinners', (t) => t.type === 'lure' && t.look === 'spinner'], ['Spoons', (t) => t.type === 'lure' && t.look === 'spoon'], ['Divers', (t) => t.type === 'lure' && t.look === 'crankbait'],
@@ -29,8 +30,8 @@ const seen = (v: number) => (v < 0.13 ? 'nearly invisible' : v < 0.3 ? 'hard to 
 const RETRIEVE = { spinner: 'pull steadily', spoon: 'pull, then let it fall', crankbait: 'stop and go', popper: 'short jerks, then wait', frog: 'short jerks, then wait', jig: 'lift and drop', soft: 'lift and drop' } as const;
 
 export const isBaited = (game: Game) => terminalOf(game.progress.loadout).type === 'floatRig';
-export const current = (game: Game, slot: Slot) => { const id = slot === 'net' ? game.progress.profile.net : game.progress.loadout[slot]; return id ? tackle.get(id) ?? null : null; };
-export const slotUsable = (game: Game, slot: Slot) => (slot !== 'bait' && slot !== 'hook') || isBaited(game);
+export const current = (game: Game, slot: Slot): TackleDef | null => { if (slot === 'feed') return game.progress.feed; const id = slot === 'net' ? game.progress.profile.net : game.progress.loadout[slot]; return id ? tackle.get(id) ?? null : null; };
+export const slotUsable = (game: Game, slot: Slot) => slot === 'feed' ? !game.progress.onIce : (slot !== 'bait' && slot !== 'hook') || isBaited(game);
 
 export function itemsFor(game: Game, slot: Slot, group = 0) {
   const types = SLOTS.find((s) => s.slot === slot)!.types, p = game.progress, ice = p.onIce;
@@ -55,6 +56,7 @@ export function facts(game: Game, t: TackleDef): Fact[] {
     case 'hook': return [];
     case 'groundbait': return [f(`lasts ${Math.round(t.seconds / 60)} minutes`), f(`for fish that eat ${t.likes.slice(0, 3).map((k) => KIND_NAME[k]).join(', ')}`)];
     case 'net': { const o = now?.type === 'net' ? now : undefined; return [f(`holds ${t.capacity} kg`, than(t.capacity, o?.capacity)), f(`fish up to ${t.maxFish} kg`, than(t.maxFish, o?.maxFish))]; }
+    default: return [];
   }
 }
 
@@ -69,28 +71,40 @@ export function likedHere(game: Game, t: TackleDef) {
 export function equip(game: Game, change: Partial<Loadout>): string | null {
   return game.equip(game.progress.with(change)) ? null : 'Reel in first';
 }
+/** Use an item in its place, whichever that is. */
+export function use(game: Game, slot: Slot, id: string): string | null {
+  if (slot === 'net') game.progress.useNet(id); else if (slot === 'feed') game.progress.useFeed(id); else return equip(game, { [slot]: id });
+  return null;
+}
 export function takeRig(game: Game, n: number): string | null {
   if (game.progress.onIce) return 'One rod is enough on the ice';
   return game.takeRod(n);
 }
 
-export interface Action { label: string; enabled: boolean; main?: boolean; /** Returns a problem, or null. */ run(): string | null }
+export interface Action {
+  kind: 'use' | 'off' | 'repair' | 'buy'; label: string; enabled: boolean;
+  /** Why it cannot be done, where that is not plain to see. */
+  why?: string;
+  /** Returns a problem, or null. */
+  run(): string | null;
+}
+export const slotOf = (t: TackleDef) => SLOTS.find((s) => s.types.includes(t.type))?.slot;
+export const inUse = (game: Game, t: TackleDef) => { const slot = slotOf(t); return !!slot && current(game, slot)?.id === t.id; };
+/** What can be done with an item now, the most likely thing first. */
 export function actionsFor(game: Game, t: TackleDef): Action[] {
-  const p = game.progress, own = p.owns(t.id), slot = SLOTS.find((s) => s.types.includes(t.type))!.slot, on = current(game, slot)?.id === t.id, out: Action[] = [];
-  const locked = p.level < t.unlockLevel, use = (): string | null => {
-    if (slot === 'net') { p.useNet(t.id); return null; }
-    return equip(game, { [slot]: t.id });
-  };
-  const broken = p.profile.broken.includes(t.id), cost = p.repairCost(t.id), optional = slot === 'leader' || slot === 'hook';
-  if (own && !broken) out.push(on && optional ? { label: 'Take off', enabled: true, run: () => equip(game, { [slot]: undefined }) } : { label: on ? 'In use' : 'Use', enabled: !on && slotUsable(game, slot), main: true, run: use });
-  if (own && cost > 0 && (broken || (p.profile.wear[t.id] ?? 0) > 0.05)) out.push({ label: `Repair ${cost} cr`, enabled: p.profile.credits >= cost, run: () => p.repair(t.id) });
+  const p = game.progress, { credits } = p.profile, own = p.owns(t.id), slot = slotOf(t), on = inUse(game, t), out: Action[] = [], broken = p.profile.broken.includes(t.id), cost = p.repairCost(t.id);
+  const short = (n: number) => (credits < n ? `You need ${(n - credits).toLocaleString('en')} more credits` : undefined);
+  if (own && slot && !broken) {
+    if (on && (slot === 'leader' || slot === 'hook')) out.push({ kind: 'off', label: 'Take off', enabled: true, run: () => equip(game, { [slot]: undefined }) });
+    else {
+      const why = !suits(t, p.onIce) ? (p.onIce ? 'Not for fishing through the ice' : 'Only for fishing through the ice') : !slotUsable(game, slot) ? 'Only with a float or a bottom rig' : undefined;
+      out.push({ kind: 'use', label: on ? 'In use' : slot === 'net' ? 'Use this net' : slot === 'feed' ? 'Throw this one' : 'Put on the rod', enabled: !on && !why, why: on ? undefined : why, run: () => use(game, slot, t.id) });
+    }
+  }
+  if (own && cost > 0 && (broken || (p.profile.wear[t.id] ?? 0) > 0.05)) out.push({ kind: 'repair', label: `Repair for ${cost.toLocaleString('en')}`, enabled: credits >= cost, why: short(cost), run: () => p.repair(t.id) });
   if (p.canBuy(t)) {
-    const pack = t.type === 'line' ? '' : packOf(t) > 1 ? ` for ${packOf(t)}` : '';
-    out.push({
-      label: locked ? `Level ${t.unlockLevel}` : own ? (t.type === 'line' ? `Refill ${t.price} cr` : `${packOf(t)} more, ${t.price} cr`) : `${t.price} cr${pack}`, enabled: !locked && p.profile.credits >= t.price, main: !own,
-      // New tackle goes straight onto the rod if nothing is in the water.
-      run: () => { const e = p.buy(t.id); if (e) return e; if (!own && slotUsable(game, slot) && (slot === 'net' || game.session.phase === 'ready')) use(); return null; },
-    });
+    const locked = p.level < t.unlockLevel, n = packOf(t), price = t.price.toLocaleString('en');
+    out.push({ kind: 'buy', label: t.type === 'line' && own ? `Refill for ${price}` : n > 1 && t.type !== 'line' ? `Buy ${n} for ${price}` : own ? `Buy another for ${price}` : `Buy for ${price}`, enabled: !locked && credits >= t.price, why: locked ? `Opens at level ${t.unlockLevel}` : short(t.price), run: () => p.buy(t.id) });
   }
   return out;
 }
@@ -103,3 +117,16 @@ export function stateOf(game: Game, t: TackleDef) {
   if (t.type === 'net') return '';
   return n === Infinity ? (t.type === 'bait' ? 'Never runs out' : '') : t.type === 'line' ? `${Math.round(n)} m left` : `${n} left`;
 }
+
+/** The departments of the shop. A new type of tackle gets one by itself. */
+export interface Category { id: string; name: string; types: string[] }
+const KNOWN: Category[] = [
+  { id: 'lures', name: 'Lures', types: ['lure'] }, { id: 'rigs', name: 'Floats and rigs', types: ['floatRig'] }, { id: 'bait', name: 'Bait', types: ['bait'] }, { id: 'rods', name: 'Rods', types: ['rod'] }, { id: 'reels', name: 'Reels', types: ['reel'] },
+  { id: 'lines', name: 'Lines', types: ['line'] }, { id: 'leaders', name: 'Leaders', types: ['leader'] }, { id: 'hooks', name: 'Hooks', types: ['hook'] }, { id: 'nets', name: 'Nets', types: ['net'] }, { id: 'groundbait', name: 'Groundbait', types: ['groundbait'] },
+];
+export const categories: Category[] = [...KNOWN, ...[...new Set([...tackle.values()].map((t) => t.type as string))].filter((x) => !KNOWN.some((c) => c.types.includes(x))).map((x) => ({ id: x, name: x.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()).toLowerCase().replace(/^./, (c) => c.toUpperCase()), types: [x] }))];
+export const categoryOf = (t: TackleDef) => categories.find((c) => c.types.includes(t.type))!;
+/** Finer kinds of lures, for the row of buttons above them. */
+export const LURE_KINDS = GROUPS.slice(0, 7);
+/** Everything in a department, simple and cheap things first. */
+export const itemsOf = (c: Category) => [...tackle.values()].filter((t) => c.types.includes(t.type)).sort((a, b) => a.unlockLevel - b.unlockLevel || a.price - b.price);

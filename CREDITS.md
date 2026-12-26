@@ -53,6 +53,8 @@
 ## Other
 
 - `textures/snow-wind`, `textures/snow-soft`, `textures/lake-ice`: drawn for this game by `tools/make_snow_ice.py`
+- `ui/world.webp`: made by `tools/build_world_map.py` from NASA Blue Marble (public domain, from https://github.com/vasturiano/three-globe), Natural Earth coasts (public domain, from https://github.com/topojson/world-atlas) and Tilezen terrain tiles (see below)
+- `shop/*`, `fish/*`, `places/*`: photographed in this game by `tools/shop.mjs` and `tools/places.mjs`
 - `locations/*/satellite.webp`: contains modified Copernicus Sentinel data, https://registry.opendata.aws/sentinel-2-l2a-cogs/
 - `locations/*/height.bin`, unless named below: Tilezen terrain tiles, https://registry.opendata.aws/terrain-tiles/ (sources: https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 - `models/hand-left.glb`, `models/hand-right.glb`: WebXR Input Profiles, MIT, https://github.com/immersive-web/webxr-input-profiles

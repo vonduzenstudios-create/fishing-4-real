@@ -10,6 +10,16 @@
   <body>
     <canvas id="view"></canvas>
     <div id="ui"></div>
+    <script>
+      // After a journey, show the photo of the place at once, before the game has loaded.
+      const to = /[?&]at=([a-z0-9-]+)/.exec(location.search);
+      if (to) {
+        const boot = document.createElement('div');
+        boot.id = 'boot';
+        boot.style.cssText = `position:fixed;z-index:7;inset:0;scale:1.09;background:#0f1715 url("./assets/places/${to[1]}.webp") center / cover no-repeat`;
+        document.body.append(boot);
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -113,6 +113,22 @@ above the tackle, and the headset on the rod. B or the Comfort page hides it. It
   there. `Progression.feed` is the one that is thrown next, and `render/crumbs.ts` throws it.
 - `Session.snag` is set while a lure hangs on the bottom. `Session.snags` says how readily a place holds one.
 
+## The menu
+
+`src/ui/menu.ts` is the frame: the tabs, the level, the money. Each tab is a file in `src/ui/pages/` with a `Page` (an element
+and `render()`), and `Host` in `pages/page.ts` is all that a page may ask of the frame. Another part of the game adds a page of its
+own with `menu.add(tab, page)`. `render()` builds the page again after every change. `swap()` in `dom.ts` keeps the focus and
+the scrolling, for elements with a `data-key` or `data-scroll`.
+
+What the pages show comes from files without any elements in them, so that the menu in the headset (`vrMenu.ts`, drawn on a
+canvas) shows the same: `tackleList.ts` and `boatList.ts` (what there is, and what can be done with it), `stats.ts` (numbers as
+bars), `worldMap.ts` (the projection, the journey). Change these before you change a page.
+
+- Every page but Today covers the view. `game.covered` is set then: the world stands still, and nothing is drawn.
+- Pictures are found by name (`pictures.ts`): `public/assets/shop`, `fish` and `places`. `tests/menu.test.ts` fails while one is missing.
+- `news.ts` shows messages. A message with `news` becomes a card, one without a line of text. `levelUp` becomes the banner.
+- Styles: `theme.css` (colours, buttons, bars, the loading page), `menu.css`, `hud.css` (all that lies over the water).
+- Travel on the flat screen loads the page again with `?at=`. `index.html` shows the photo of the place before the game is there.
 ## Contests, legendary fish and the hour
 
 - `progression/contest.ts` draws three contests a day for each place (`contestsFor`) and runs one (`Contest`). What the rivals will catch is

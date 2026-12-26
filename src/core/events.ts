@@ -1,5 +1,7 @@
 import type { CatchRecord } from '../sim/types';
 
+export interface News { kind: 'job' | 'goal' | 'species' | 'best' | 'level' | 'legend' | 'contest'; title: string; credits?: number; xp?: number; /** The fish on the card. */ species?: string }
+
 /** Everything that happens in a session. Audio, UI, haptics and progression only listen here. */
 export interface GameEvents {
   /** `clean` is a cast let go at the very top of the swing. */
@@ -27,11 +29,12 @@ export interface GameEvents {
   /** A new hole in the ice. `depth` is the depth of the water below it. */
   drilled: { x: number; z: number; depth: number };
   reelClick: { slip: boolean };
-  /** A new level, and how many things it opened in the shop. */
-  levelUp: { level: number };
   /** A contest begins, the lead changes, the last minute runs, or it is over. */
   contest: { state: 'start' | 'lead' | 'behind' | 'minute' | 'over' };
-  message: { text: string };
+  /** A new level, and what it opened in the shop: ids of tackle and boats. */
+  levelUp: { level: number; opens: string[] };
+  /** Something to tell the player. With `news`, the flat screen shows it as a card instead of a line of text. */
+  message: { text: string; news?: News };
   progress: Record<string, never>;
 }
 

@@ -127,7 +127,7 @@ export class DesktopControls implements Controls {
       if (e.code === 'KeyN') this.onStand();
       if (e.code === 'KeyV') this.onFeed();
       if (e.code === 'KeyH') this.toggleHelp();
-      if (e.code === 'Tab' || e.code === 'KeyM') { e.preventDefault(); this.onMenu(); }
+      if (e.code === 'Tab') { e.preventDefault(); this.onMenu(); }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.left = this.right = this.peer = false; });
