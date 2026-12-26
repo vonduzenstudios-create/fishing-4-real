@@ -2,16 +2,18 @@ import type { Game } from '../game';
 import { tackle } from '../content/registry';
 import type { TackleDef } from '../content/types';
 import { adviceFor } from '../progression/advice';
+import { KIND_NAME } from '../progression/jobs';
 import { packOf, suits } from '../progression/profile';
 import { spoolRoom, terminalOf } from '../sim/rig';
 import type { Loadout } from '../sim/types';
 
 // What the menu on the screen and the menu in the headset have in common: which tackle there is, and what can be done with it.
 
-export type Slot = 'rod' | 'reel' | 'line' | 'terminal' | 'bait' | 'hook' | 'leader' | 'net';
+export type Slot = 'rod' | 'reel' | 'line' | 'terminal' | 'bait' | 'hook' | 'leader' | 'net' | 'feed';
 export const SLOTS: { slot: Slot; title: string; types: TackleDef['type'][] }[] = [
   { slot: 'terminal', title: 'Lure or rig', types: ['lure', 'floatRig'] }, { slot: 'bait', title: 'Bait', types: ['bait'] }, { slot: 'hook', title: 'Hook', types: ['hook'] }, { slot: 'leader', title: 'Leader', types: ['leader'] },
   { slot: 'line', title: 'Line', types: ['line'] }, { slot: 'reel', title: 'Reel', types: ['reel'] }, { slot: 'rod', title: 'Rod', types: ['rod'] }, { slot: 'net', title: 'Net', types: ['net'] },
+  { slot: 'feed', title: 'Groundbait', types: ['groundbait'] },
 ];
 export const GROUPS: [name: string, test: (t: TackleDef) => boolean][] = [
   ['All', () => true], ['Spinners', (t) => t.type === 'lure' && t.look === 'spinner'], ['Spoons', (t) => t.type === 'lure' && t.look === 'spoon'], ['Divers', (t) => t.type === 'lure' && t.look === 'crankbait'],
@@ -28,8 +30,8 @@ const seen = (v: number) => (v < 0.13 ? 'nearly invisible' : v < 0.3 ? 'hard to 
 const RETRIEVE = { spinner: 'pull steadily', spoon: 'pull, then let it fall', crankbait: 'stop and go', popper: 'short jerks, then wait', frog: 'short jerks, then wait', jig: 'lift and drop', soft: 'lift and drop' } as const;
 
 export const isBaited = (game: Game) => terminalOf(game.progress.loadout).type === 'floatRig';
-export const current = (game: Game, slot: Slot) => { const id = slot === 'net' ? game.progress.profile.net : game.progress.loadout[slot]; return id ? tackle.get(id) ?? null : null; };
-export const slotUsable = (game: Game, slot: Slot) => (slot !== 'bait' && slot !== 'hook') || isBaited(game);
+export const current = (game: Game, slot: Slot): TackleDef | null => { if (slot === 'feed') return game.progress.feed; const id = slot === 'net' ? game.progress.profile.net : game.progress.loadout[slot]; return id ? tackle.get(id) ?? null : null; };
+export const slotUsable = (game: Game, slot: Slot) => slot === 'feed' ? !game.progress.onIce : (slot !== 'bait' && slot !== 'hook') || isBaited(game);
 
 export function itemsFor(game: Game, slot: Slot, group = 0) {
   const types = SLOTS.find((s) => s.slot === slot)!.types, p = game.progress, ice = p.onIce;
@@ -52,6 +54,7 @@ export function facts(game: Game, t: TackleDef): Fact[] {
     case 'floatRig': return [f(grams(t.mass)), f(t.rig === 'bottom' ? `bait ${t.leader} m behind the sinker` : 'depth can be set')];
     case 'bait': return [f(`${t.size < 0.1 ? (t.size * 100).toFixed(1).replace('.0', '') : Math.round(t.size * 100)} cm`)];
     case 'hook': return [];
+    case 'groundbait': return [f(`lasts ${Math.round(t.seconds / 60)} minutes`), f(`for fish that eat ${t.likes.slice(0, 3).map((k) => KIND_NAME[k]).join(', ')}`)];
     case 'net': { const o = now?.type === 'net' ? now : undefined; return [f(`holds ${t.capacity} kg`, than(t.capacity, o?.capacity)), f(`fish up to ${t.maxFish} kg`, than(t.maxFish, o?.maxFish))]; }
     default: return [];
   }
@@ -68,10 +71,14 @@ export function likedHere(game: Game, t: TackleDef) {
 export function equip(game: Game, change: Partial<Loadout>): string | null {
   return game.equip(game.progress.with(change)) ? null : 'Reel in first';
 }
+/** Use an item in its place, whichever that is. */
+export function use(game: Game, slot: Slot, id: string): string | null {
+  if (slot === 'net') game.progress.useNet(id); else if (slot === 'feed') game.progress.useFeed(id); else return equip(game, { [slot]: id });
+  return null;
+}
 export function takeRig(game: Game, n: number): string | null {
   if (game.progress.onIce) return 'One rod is enough on the ice';
-  if (game.session.phase !== 'ready') return 'Reel in first';
-  return game.equip(game.progress.pickRig(n)) ? null : 'Reel in first';
+  return game.takeRod(n);
 }
 
 export interface Action {
@@ -91,7 +98,7 @@ export function actionsFor(game: Game, t: TackleDef): Action[] {
     if (on && (slot === 'leader' || slot === 'hook')) out.push({ kind: 'off', label: 'Take off', enabled: true, run: () => equip(game, { [slot]: undefined }) });
     else {
       const why = !suits(t, p.onIce) ? (p.onIce ? 'Not for fishing through the ice' : 'Only for fishing through the ice') : !slotUsable(game, slot) ? 'Only with a float or a bottom rig' : undefined;
-      out.push({ kind: 'use', label: on ? 'In use' : slot === 'net' ? 'Use this net' : 'Put on the rod', enabled: !on && !why, why: on ? undefined : why, run: () => { if (slot !== 'net') return equip(game, { [slot]: t.id }); p.useNet(t.id); return null; } });
+      out.push({ kind: 'use', label: on ? 'In use' : slot === 'net' ? 'Use this net' : slot === 'feed' ? 'Throw this one' : 'Put on the rod', enabled: !on && !why, why: on ? undefined : why, run: () => use(game, slot, t.id) });
     }
   }
   if (own && cost > 0 && (broken || (p.profile.wear[t.id] ?? 0) > 0.05)) out.push({ kind: 'repair', label: `Repair for ${cost.toLocaleString('en')}`, enabled: credits >= cost, why: short(cost), run: () => p.repair(t.id) });
@@ -115,7 +122,7 @@ export function stateOf(game: Game, t: TackleDef) {
 export interface Category { id: string; name: string; types: string[] }
 const KNOWN: Category[] = [
   { id: 'lures', name: 'Lures', types: ['lure'] }, { id: 'rigs', name: 'Floats and rigs', types: ['floatRig'] }, { id: 'bait', name: 'Bait', types: ['bait'] }, { id: 'rods', name: 'Rods', types: ['rod'] }, { id: 'reels', name: 'Reels', types: ['reel'] },
-  { id: 'lines', name: 'Lines', types: ['line'] }, { id: 'leaders', name: 'Leaders', types: ['leader'] }, { id: 'hooks', name: 'Hooks', types: ['hook'] }, { id: 'nets', name: 'Nets', types: ['net'] },
+  { id: 'lines', name: 'Lines', types: ['line'] }, { id: 'leaders', name: 'Leaders', types: ['leader'] }, { id: 'hooks', name: 'Hooks', types: ['hook'] }, { id: 'nets', name: 'Nets', types: ['net'] }, { id: 'groundbait', name: 'Groundbait', types: ['groundbait'] },
 ];
 export const categories: Category[] = [...KNOWN, ...[...new Set([...tackle.values()].map((t) => t.type as string))].filter((x) => !KNOWN.some((c) => c.types.includes(x))).map((x) => ({ id: x, name: x.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()).toLowerCase().replace(/^./, (c) => c.toUpperCase()), types: [x] }))];
 export const categoryOf = (t: TackleDef) => categories.find((c) => c.types.includes(t.type))!;

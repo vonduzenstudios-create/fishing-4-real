@@ -5,12 +5,12 @@ import type { Host, Page } from './page';
 const KEYS: [string, string][] = [
   ['W A S D', 'Walk and wade. Shift goes faster.'], ['Left button', 'Hold to load the cast, let go to throw. Afterwards: reel in.'], ['Wheel', 'Reel speed'],
   ['Right button', 'Lift the rod. Do it when a fish bites, to set the hook.'], ['R  F', 'More or less drag'], ['Space', 'Land a tired fish'], ['E  Q', 'Keep or release'],
-  ['1 to 4', 'Take another of your rods'], ['[  ]', 'Set the bait shallower or deeper below the float, also while it is out'], ['Z', 'Hold to look closely at your float, lure or fish. The middle button does the same.'], ['T', 'Fishing guide on or off'], ['B', 'Depth picture on or off'], ['L', 'Headlamp on or off'],
+  ['1 to 4', 'Take another of your rods'], ['N', 'Put a rod with a float or bottom rig on its stand and take the next one. Near a stand: take that rod. An alarm calls you when a fish bites.'], ['V', 'Throw groundbait to your bait, or to where you look'], ['[  ]', 'Set the bait shallower or deeper below the float, also while it is out'], ['Z', 'Hold to look closely at your float, lure or fish. The middle button does the same.'], ['T', 'Fishing guide on or off'], ['B', 'Depth picture on or off'], ['L', 'Headlamp on or off'],
 ];
-const MENU: [string, string][] = [['Tab', 'Open and close the menu'], ['M', 'World map'], ['I', 'Inventory'], ['P', 'Shop'], ['J', 'Journal'], ['H', 'This page']];
+const MENU: [string, string][] = [['Tab', 'Open the menu'], ['Esc', 'Back to the water'], ['M', 'World map'], ['I', 'Inventory'], ['P', 'Shop'], ['J', 'Journal'], ['H', 'This page']];
 const VR_KEYS: [string, string][] = [
   ['Rod hand trigger', 'Hold, swing the rod, and let go to cast.'], ['Free hand grip', 'Squeeze beside the reel and turn your hand to wind. The trigger winds for you.'],
-  ['Lift the rod', 'Sets the hook'], ['A  B', 'Land and keep, or release'], ['X  Y', 'Less or more drag'], ['Sticks', 'Walk and turn. Press the left stick for the menu, and the right one for the headlamp.'],
+  ['Lift the rod', 'Sets the hook'], ['A  B', 'Land and keep, or release'], ['X  Y', 'Less or more drag'], ['A  B', 'With no fish on: put the rod on its stand or take it, and throw groundbait'], ['Sticks', 'Walk and turn. Press the left stick for the menu, and the right one for the headlamp.'],
 ];
 const ICE_KEYS: [string, string][] = [
   ['Left button', 'Drop the lure down the hole. Afterwards: reel in.'], ['Right button', 'Tap to jig. Hold it to strike.'], ['X', 'Give line'], ['G', 'Hold to drill a hole'], ['C', 'Kneel and look into the hole'],

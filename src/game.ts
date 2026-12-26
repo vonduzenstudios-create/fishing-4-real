@@ -11,7 +11,9 @@ import { DesktopControls, Player, VIEW, XRControls } from './input/controls';
 import { GameAudio } from './audio/audio';
 import { Coach, DESK, headset, loadOf } from './progression/coach';
 import { Progression } from './progression/save';
+import { feedTaste } from './sim/feed';
 import type { Fish } from './sim/fish';
+import type { Rest } from './sim/rest';
 import { DepthGauge } from './sim/gauge';
 import { Session, type AnglerInput } from './sim/session';
 import type { Loadout } from './sim/types';
@@ -28,6 +30,7 @@ import { Hand, RELAXED, STICK } from './render/hands';
 import { mixPose } from './render/grip';
 import { Hold, type Angler } from './render/hold';
 import { AimRing } from './render/aim';
+import { Crumbs } from './render/crumbs';
 import { bakeNoise2D } from './render/noise';
 import { disposeTree } from './render/dispose';
 import { Passage } from './ui/passage';
@@ -41,11 +44,15 @@ import { Sight, TURN } from './render/sight';
 import { Sky } from './render/sky';
 import { SplashDrops } from './render/splash';
 import { setSharedNoise } from './render/surface';
+import { StandModel } from './render/stand';
 import { LineModel, LureModel, RodModel } from './render/tackleModel';
 import { Backdrop, buildTerrain, groundFunction, SPLAT_EXTENT, surfaceFunction } from './render/terrain';
 import { installToneMapping } from './render/tonemap';
 import { Water } from './render/water';
 import { XRPanel } from './ui/xrPanel';
+
+/** From this near one can take a rod from its stand, and this far one can throw groundbait, metres. */
+const ARM = 3.2, FEED_REACH = 24;
 
 /** Puts the parts together and runs the frame. Rules live in sim/, looks in render/, data in content/. */
 export class Game {
@@ -102,11 +109,14 @@ export class Game {
   hold: Hold | null = null;
   private body: Body;
   private drops: SplashDrops;
+  /** Rods that fish by themselves on the bank. */
+  readonly stands: StandModel[] = [];
+  private readonly crumbs = new Crumbs();
   private readonly ring = new AimRing();
   /** Where the cast that is being loaded will come down, and how far that is. */
   readonly mark = new THREE.Vector3(); reach = 0;
   private turns = 0;
-  private input: AnglerInput = { rodBase: new THREE.Vector3(), rodAxis: new THREE.Vector3(0, 1, 0), reel: 0, release: null, action: null, angler: new THREE.Vector3() };
+  readonly input: AnglerInput = { rodBase: new THREE.Vector3(), rodAxis: new THREE.Vector3(0, 1, 0), reel: 0, release: null, action: null, angler: new THREE.Vector3() };
   private panel: XRPanel;
   private last = 0;
   /** Frames a second, averaged. */
@@ -140,16 +150,21 @@ export class Game {
     this.drops = new SplashDrops((x, z, s) => this.water.ripples.add(x, z, 0.05, -s * 0.6));
     this.falling = new Precipitation(q);
     this.panel = new XRPanel(this);
-    this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.body.group, this.drops.mesh, this.falling.group, this.panel.group, this.veil.mesh, this.ring.mesh);
+    this.scene.add(this.sky.dome, this.sky.night.group, this.sky.sun, this.sky.sun.target, this.water.mesh, this.player.rig, this.body.group, this.drops.mesh, this.falling.group, this.panel.group, this.veil.mesh, this.ring.mesh, this.crumbs.group);
     this.always = new Set(this.scene.children);
     this.scene.matrixWorldAutoUpdate = true;
     const { bus } = this;
     this.desktop.onLamp = this.xr.onLamp = () => { this.headlamp.toggle(); this.xr.pulse(0.3, 15); this.audio.press(); };
     bus.on('splash', (e) => { this.water.ripples.add(e.x, e.z, 0.1 + e.strength * 0.1, -0.03 - e.strength * 0.05); this.drops.burst(e.x, e.z, e.strength * 0.4); });
     bus.on('jump', (e) => { this.water.ripples.add(e.x, e.z, 0.35, -0.14); this.drops.burst(e.x, e.z, clamp(0.4 + e.weight * 0.15)); });
+    const tell = (why: string | null) => { if (why) bus.emit('message', { text: why }); };
+    this.desktop.onStand = () => tell(this.useStand()); this.desktop.onFeed = () => tell(this.throwFeed());
     this.desktop.onDrag = () => { this.xr.pulse(0.2, 10); this.audio.dial(); };
     bus.on('hooked', () => { const p = this.session.hook; this.water.ripples.add(p.x, p.z, 0.3, -0.08); if (p.y > -1) this.drops.burst(p.x, p.z, clamp(0.25 + this.session.hooked!.weight * 0.08)); this.xr.pulse(1, 160); this.desktop.kick(clamp(0.5 + this.session.hooked!.weight * 0.05)); });
     bus.on('thrash', (e) => { this.water.ripples.add(e.x, e.z, 0.12 + e.strength * 0.2, -0.02 - e.strength * 0.06); this.drops.burst(e.x, e.z, e.strength * 0.7); });
+    bus.on('fed', (e) => { this.water.ripples.add(e.x, e.z, 0.22, -0.07); this.drops.burst(e.x, e.z, 0.35); });
+    bus.on('alarm', (e) => { if (e.state === 'touch') this.stands.find((s) => s.rest.rig === e.rig)?.ring(this.beeper(e.rig)); if (e.state === 'bite' || e.state === 'run') bus.emit('message', { text: e.state === 'bite' ? `Bite on rod ${e.rig + 1}!` : `Fish on rod ${e.rig + 1}! Go and take it` }); });
+    bus.on('snag', ({ on }) => { this.xr.pulse(on ? 0.9 : 0.4, on ? 120 : 40); bus.emit('message', { text: on ? 'Stuck on the bottom. Free it with short jerks of the rod' : 'It came free' }); });
     bus.on('turned', () => { this.xr.pulse(0.8, 70); this.desktop.kick(0.25); });
     bus.on('lost', () => this.desktop.kick(0.7));
     bus.on('strike', () => { const p = this.session.hook; if (p.y > -0.6) { this.water.ripples.add(p.x, p.z, 0.25, 0.07); this.drops.burst(p.x, p.z, 0.25); } this.xr.pulse(0.8, 90); });
@@ -176,6 +191,7 @@ export class Game {
     for (const o of [...this.scene.children]) if (!this.always.has(o)) { this.scene.remove(o); disposeTree(o); }
     this.terrain?.dispose(); this.scatter?.dispose(); this.field?.texture.dispose();
     this.terrain = null; this.scatter = null; this.inView = null; this.hold = null; this.fishModels.clear(); this.updaters = [];
+    this.stands.length = 0; this.crumbs.clear();
     this.kit = null; this.auger = null; this.flasher = null; this.ice = null; this.lamp = false; this.adapted = 0;
     this.water.thaw(); this.veil.edge = 0;
     G.uLamp.value.set(0, -100, 0); G.uLampColor.value.setRGB(0, 0, 0); G.uCaustics.value = 1;
@@ -271,6 +287,78 @@ export class Game {
     await report('Ready', 1);
   }
 
+  // --- Several rods, and groundbait ---------------------------------------------------------------------------------
+
+  private beeper = (rig: number) => (gain: number) => { const r = this.session.rests.find((x) => x.rig === rig); if (r) this.audio.alarm(r.tether.base, rig, gain); };
+  /** Metres from the player to a rod on its stand. */
+  private away(r: Rest) { return Math.hypot(r.at.x - this.player.feet.x, r.at.z - this.player.feet.z); }
+  /** The stand that the player can reach, one with a fish first. */
+  get within() { return this.session.rests.filter((r) => this.away(r) < ARM).sort((a, b) => Number(!!b.fish) - Number(!!a.fish) || this.away(a) - this.away(b))[0] ?? null; }
+
+  /** Take another of the rods. One that stands on the bank must be fetched. Returns why it does not work, or null. */
+  takeRod(n: number): string | null {
+    const { session: s, progress: p } = this, r = s.rests.find((x) => x.rig === n);
+    if (r) return this.away(r) < ARM ? this.pickUp(r) : `Rod ${n + 1} stands on the bank. Go there and take it`;
+    if (s.phase !== 'ready') return 'Reel in first';
+    return this.equip(p.pickRig(n)) ? null : 'Reel in first';
+  }
+  private pickUp(r: Rest) {
+    const { session: s, progress: p } = this, done = s.pickUp(r, p.profile.rig);
+    if (typeof done === 'string') return done;
+    const model = this.stands.splice(this.stands.findIndex((m) => m.rest === r), 1)[0], { rod, lure, line } = this;
+    if (done.down) this.show(done.down, rod, lure, line); else this.scene.remove(rod.group, lure.group, lure.bait, line.mesh);
+    this.scene.remove(model.group); ({ rod: this.rod, lure: this.lure, line: this.line } = model); this.panel.attach(this.rod);
+    p.pickRig(r.rig); p.setLoadout(this.location, r.loadout);
+    return null;
+  }
+  private show(r: Rest, rod: RodModel, lure: LureModel, line: LineModel) { const m = new StandModel(r, rod, lure, line); rod.handSide = 1; this.stands.push(m); this.scene.add(m.group); }
+
+  /** Put the rod in the hand on a stand, or take the one that is near. Returns what to tell the player if it does not work. */
+  useStand(): string | null {
+    const { session: s, progress: p, player } = this, near = this.within;
+    if (near && (near.fish || s.phase === 'ready')) return this.pickUp(near);
+    if (s.phase === 'ready' && s.rests.length) return 'Go to a rod on its stand to take it';
+    const why = s.whyNotRest();
+    if (why) return why;
+    const { rig, rigs } = p.profile, free = rigs.map((l, i) => ({ l, i })).filter(({ i }) => i !== rig && !s.rests.some((r) => r.rig === i)), next = (free.find((f) => f.l) ?? free[0])?.i;
+    if (next === undefined) return 'You have no other rod ready';
+    const { rod, lure, line } = this, down = s.rest(rig, this.footing(player.feet, s.tether.pos), p.pickRig(next));
+    if (!down) return 'Cast out first';
+    p.setLoadout(this.location, s.loadout);
+    // Its model stays with it, and the next rod gets a new one.
+    this.show(down, rod, lure, line);
+    this.rod = undefined!; this.lure = undefined!; this.line = undefined!; this.buildTackle();
+    this.bus.emit('message', { text: `Rod ${rig + 1} fishes by itself. Rod ${next + 1} is in your hand` });
+    return null;
+  }
+  /** A place for a stand: a step ahead, beside the others, and not over the edge of a jetty. */
+  private footing(feet: THREE.Vector3, line: THREE.Vector3) {
+    const ahead = new THREE.Vector3().subVectors(line, feet).setY(0).normalize(), side = new THREE.Vector3(-ahead.z, 0, ahead.x), floor = (x: number, z: number) => this.location.floor?.(x, z) ?? this.ground(x, z);
+    for (const [f, r] of [[0.45, -0.55], [0.45, 0.6], [0.3, -1.1], [0.3, 1.2], [0, -0.6], [0, 0.6]]) {
+      const x = feet.x + ahead.x * f + side.x * r, z = feet.z + ahead.z * f + side.z * r, y = floor(x, z);
+      if (Math.abs(y - feet.y) < 0.35 && !this.session.rests.some((o) => Math.hypot(o.at.x - x, o.at.z - z) < 0.5)) return new THREE.Vector3(x, y, z);
+    }
+    return feet.clone();
+  }
+
+  /** Throw groundbait to the lure, or to where the player looks. Returns what to tell the player if it does not work. */
+  throwFeed(): string | null {
+    const { session: s, progress: p } = this, def = p.feed, eye = this.camera.getWorldPosition(new THREE.Vector3()), look = this.camera.getWorldDirection(new THREE.Vector3());
+    if (!def) return 'No groundbait left. The shop has more';
+    if (this.throwing > 0) return null;
+    const out = s.phase === 'fishing' && s.tether.pos.distanceTo(eye) < FEED_REACH, to = out ? s.tether.pos.clone() : eye.clone().addScaledVector(look.setY(Math.min(look.y, -0.02)), clamp(eye.y / Math.max(-look.y, 0.02), 4, FEED_REACH));
+    if (!out) { const flat = Math.hypot(to.x - eye.x, to.z - eye.z); if (flat > FEED_REACH) to.lerp(eye, 1 - FEED_REACH / flat); }
+    to.y = 0;
+    const why = s.whyNotFeed(to.x, to.z);
+    if (why) return why;
+    this.throwing = 1.2;
+    const at = s; // travelling on before it lands
+    this.crumbs.throw(this.body.shoulder(-1, new THREE.Vector3()).add(new THREE.Vector3(0, 0.1, 0)), to, def.color, () => { if (this.session === at) at.feed(def, to.x, to.z); });
+    if (!s.fish.some((f) => feedTaste(def, f.species) >= 0.4)) this.bus.emit('message', { text: 'Few fish here eat this' });
+    return null;
+  }
+  private throwing = 0;
+
   private buildTackle() {
     for (const o of [this.rod?.group, this.lure?.group, this.lure?.bait, this.line?.mesh]) if (o) this.scene.remove(o);
     const t = this.session.tether;
@@ -321,6 +409,9 @@ export class Game {
     // While the menu of the headset is in front, the fish wait.
     const away = xr && ['hidden', 'visible-blurred'].includes(renderer.xr.getSession()?.visibilityState ?? '');
     if (xr) { if (this.head()) this.xr.update(dt, s, input); } else this.desktop.update(dt, s, input);
+    // The button that lands a fish has nothing else to do while no fish is on: it puts the rod down, or takes one up.
+    if (xr && this.playing && input.action === 'land' && s.phase !== 'fight' && !this.ice) { const why = this.useStand(); if (why) this.bus.emit('message', { text: why }); }
+    if (xr && this.playing && input.action === 'release' && s.phase !== 'fight' && s.phase !== 'landed' && !this.ice) { const why = this.throwFeed(); if (why) this.bus.emit('message', { text: why }); }
     if (!this.playing) { input.reel = 0; input.release = null; input.action = null; }
     // Lowered into the water, it swims off.
     if (this.hold && this.hold.dipped > 0.45 && s.phase === 'landed') input.action = 'release';
@@ -346,7 +437,7 @@ export class Game {
       this.rise = 2.5 + Math.random() * 5;
       this.showRise(eye, view.look);
     }
-    this.drops.update(dt);
+    this.drops.update(dt); this.throwing -= dt; this.crumbs.update(dt, (x, z, o) => this.field.flow(x, z, o));
     this.aimAt(dt, eye, xr);
     // Before a cast, the rings are ahead, where one looks for fish.
     const ahead = new THREE.Vector3(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw)).multiplyScalar(11).add(p);
@@ -495,6 +586,7 @@ export class Game {
       this.lure.update(t.pos, s.hook, new THREE.Vector3().subVectors(t.tip, t.pos).normalize(), t.vel.length(), t.inWater, dt, this.time, this.input.angler, this.exposure);
       this.lure.group.visible = true;
     }
+    for (const m of this.stands) m.update(dt, this.time, light, this.input.angler, this.exposure, (x, z) => this.ground(x, z), this.beeper(m.rest.rig));
     this.stand(dt, xr); this.hands(dt, xr);
 
     // Fish: only the nearest ones need a model.

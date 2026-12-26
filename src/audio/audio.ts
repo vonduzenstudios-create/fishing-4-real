@@ -38,6 +38,8 @@ export class GameAudio {
   constructor(bus: EventBus) {
     bus.on('cast', ({ power, clean }) => { this.sweep(0.35, 700, clean ? 3400 : 2600, 0.12 + power * 0.18, clean ? 2 : 1.2); });
     bus.on('thrash', ({ x, z, strength }) => this.splash(0.08 + strength * 0.34, 1500 - strength * 700, { x, y: 0, z }));
+    bus.on('fed', ({ x, z }) => this.splash(0.3, 800, { x, y: 0, z }));
+    bus.on('snag', ({ on }) => (on ? this.thump(0.22) : this.click(1200, 0.12)));
     bus.on('turned', () => this.thump(0.16));
     bus.on('splash', ({ x, z, strength }) => this.splash(0.12 + strength * 0.3, 1500, { x, y: 0, z }));
     bus.on('jump', ({ x, z, weight }) => this.splash(clamp(0.3 + weight * 0.12), 700, { x, y: 0, z }));
@@ -213,6 +215,13 @@ export class GameAudio {
     set(air.frequency, 1300 + flight * 110, 0.05); set(peel.gain, clamp(flight / 26) ** 1.5 * 0.1, 0.05);
     set(drag.o.frequency, 14 + Math.min(slip, 6) * 34); set(drag.g.gain, slip > 0.04 ? 0.2 + 0.25 * clamp(slip / 2) : 0, 0.02);
     set(gear.o.frequency, 8 + turns * 17); set(gear.g.gain, turns > 0.05 ? 0.05 + 0.02 * turns : 0);
+  }
+  /** The bite alarm of a rod on its stand, at its place. Each rod has its own note. */
+  alarm(at: At, rig: number, gain = 0.12) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, out = this.spot(at, 5, 0.5), o = c.createOscillator(), g = c.createGain();
+    o.type = 'square'; o.frequency.value = [1320, 1568, 1175, 1760][rig % 4]; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.004); g.gain.setValueAtTime(gain, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+    o.connect(g).connect(out); o.start(t); o.stop(t + 0.1); o.onended = () => out.disconnect();
   }
   /** One click of the knob of the drag. */
   dial() { this.click(1700, 0.05, this.reel); }

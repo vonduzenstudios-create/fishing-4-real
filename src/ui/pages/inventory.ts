@@ -6,13 +6,13 @@ import { choice, bar, el, percent, swap, type Kid } from '../dom';
 import { kg } from '../format';
 import { fishPic, tacklePic } from '../pictures';
 import { chain } from '../stats';
-import { categories, current, equip, inUse, itemsFor, SLOTS, slotUsable, stateOf, takeRig, type Slot } from '../tackleList';
+import { categories, current, equip, inUse, itemsFor, SLOTS, slotUsable, stateOf, takeRig, use, type Slot } from '../tackleList';
 import { number, plural, type Host, type Page } from './page';
 import { boatCard, boatDetail, detail } from './wares';
 
 type Shelf = 'rods' | 'net' | 'boats';
 /** From the hand to the hook, the way the line runs. */
-const ORDER: Slot[] = ['rod', 'reel', 'line', 'leader', 'terminal', 'hook', 'bait'];
+const ORDER: Slot[] = ['rod', 'reel', 'line', 'leader', 'terminal', 'hook', 'bait', 'feed'];
 const TITLE = Object.fromEntries(SLOTS.map((s) => [s.slot, s.title])) as Record<Slot, string>;
 
 /** Your things: the rods that stand ready with everything on them, the net with the catch, and your boats. */
@@ -38,7 +38,7 @@ export class InventoryPage implements Page {
     const slot = this.slot, mine = itemsFor(game, slot).filter((t) => p.owns(t.id)), on = current(game, slot), shown = mine.find((t) => t.id === this.item) ?? on ?? mine[0] ?? null;
     const wall = p.onIce ? null : el('div', { class: 'rigs', role: 'group', 'aria-label': 'Your rods' }, ...Array.from({ length: RIGS }, (_, i) => {
       const hand = i === p.profile.rig, r = hand ? p.loadout : p.profile.rigs[i], t = r && tackle.get(r.terminal), rod = r && tackle.get(r.rod);
-      return el('button', { 'data-key': `rig-${i}`, 'aria-pressed': String(hand), title: `Key ${i + 1}`, click: () => { if (!hand) { this.item = null; this.act(takeRig(game, i)); } } }, el('b', {}, String(i + 1)), t ? tacklePic(t) : el('span', { class: 'pic none' }), el('span', {}, el('strong', {}, r && t ? terminalOf(r).name : 'Empty stand'), el('small', {}, hand ? 'In your hand' : rod ? rod.name : 'Take it to set it up')));
+      return el('button', { 'data-key': `rig-${i}`, 'aria-pressed': String(hand), title: `Key ${i + 1}`, click: () => { if (!hand) { this.item = null; this.act(takeRig(game, i)); } } }, el('b', {}, String(i + 1)), t ? tacklePic(t) : el('span', { class: 'pic none' }), el('span', {}, el('strong', {}, r && t ? terminalOf(r).name : 'Empty stand'), el('small', {}, hand ? 'In your hand' : game.session.rests.some((x) => x.rig === i) ? 'On its stand, line in the water' : rod ? rod.name : 'Take it to set it up')));
     }));
     const tile = (s: Slot) => {
       const t = current(game, s), ok = slotUsable(game, s), state = t ? stateOf(game, t) : '';
@@ -46,7 +46,7 @@ export class InventoryPage implements Page {
         el('small', {}, TITLE[s]), t ? tacklePic(t) : el('span', { class: 'pic none' }, ok ? '+' : ''), el('strong', {}, t?.name ?? (!ok ? 'Not for a lure' : s === 'hook' ? 'Comes with the rig' : 'None')), !!state && el('em', { class: state === 'Broken' ? 'bad' : '' }, state));
       // Tackle can be dropped on its place.
       e.addEventListener('dragover', (d) => { if (ok && d.dataTransfer?.types.includes(`f4r/${s}`)) d.preventDefault(); });
-      e.addEventListener('drop', (d) => { const id = d.dataTransfer?.getData(`f4r/${s}`); if (id) { d.preventDefault(); this.act(equip(game, { [s]: id })); } });
+      e.addEventListener('drop', (d) => { const id = d.dataTransfer?.getData(`f4r/${s}`); if (id) { d.preventDefault(); this.act(use(game, s, id)); } });
       return e;
     };
     const term = terminalOf(p.loadout), float = term.type === 'floatRig' && term.rig !== 'bottom', out = el('output', {}, `${term.type === 'floatRig' ? term.leader.toFixed(1) : ''} m`);
@@ -57,7 +57,7 @@ export class InventoryPage implements Page {
         el('section', { class: 'chain' }, el('h3', {}, 'What gives way first'), ...chain(game).map((c) => { const i = el('i'); i.style.width = percent(c.part); return el('div', { class: `link${c.weakest ? ' weakest' : ''}${c.brake ? ' brake' : ''}` }, el('span', {}, c.name), el('div', { class: 'track' }, i), el('b', {}, c.text)); })),
         el('section', {}, el('h3', {}, `At ${game.location.name}`), el('ul', { class: 'remarks' }, ...review(p.loadout, game.location).map((r) => el('li', { class: r.good ? 'good' : 'bad' }, r.text))))));
     const cat = categories.find((c) => SLOTS.find((s) => s.slot === slot)!.types.some((x) => c.types.includes(x)))!, bag = el('div', { class: 'bag', 'data-scroll': `bag-${slot}`, role: 'group', 'aria-label': `Your ${cat.name.toLowerCase()}` }, ...mine.map((t) => {
-      const e = el('button', { 'data-key': `bag-${t.id}`, class: inUse(game, t) ? 'used' : '', draggable: 'true', title: t.name, 'aria-label': t.name, 'aria-pressed': String(t === shown), click: () => { this.item = t.id; this.render(); }, dblclick: () => { if (!inUse(game, t)) this.act(slot === 'net' ? null : equip(game, { [slot]: t.id })); } }, tacklePic(t), Number.isFinite(p.left(t.id)) && t.type !== 'line' && p.left(t.id) > 1 && el('small', {}, String(p.left(t.id))));
+      const e = el('button', { 'data-key': `bag-${t.id}`, class: inUse(game, t) ? 'used' : '', draggable: 'true', title: t.name, 'aria-label': t.name, 'aria-pressed': String(t === shown), click: () => { this.item = t.id; this.render(); }, dblclick: () => { if (!inUse(game, t)) this.act(use(game, slot, t.id)); } }, tacklePic(t), Number.isFinite(p.left(t.id)) && t.type !== 'line' && p.left(t.id) > 1 && el('small', {}, String(p.left(t.id))));
       e.addEventListener('dragstart', (d) => { d.dataTransfer?.setData(`f4r/${slot}`, t.id); });
       return e;
     }), el('button', { class: 'more', 'data-key': 'to-shop', title: 'More in the shop', 'aria-label': 'More in the shop', click: () => host.shop({ category: cat.id }) }, '+'));

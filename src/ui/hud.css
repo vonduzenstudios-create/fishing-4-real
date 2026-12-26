@@ -57,3 +57,7 @@
   .hud .where { left: 12px; top: 12px; max-width: 56vw; } .hud .who { right: 12px; top: 12px; } .hud .tackle { right: 10px; bottom: 10px; width: 184px; padding: 9px 10px; } .hud .gauge { width: 150px; } .hud .gear { grid-template-columns: 1fr auto; } .hud .on-line { display: none; } .hud .hint, .hud .hint.low { bottom: 330px; font-size: 17px; }
   .guide { width: 172px; left: 10px; bottom: 10px; font-size: 13px; padding: 10px 12px; } .guide li { grid-template-columns: 14px 1fr; } .guide li b { display: none; } .catch { right: 6vw; top: 12px; } .banner { width: 100vw; padding: 20px 14px; } .banner button { width: 60px; height: 48px; }
 }
+
+/* The list of rods on their stands sits below the job. */
+.hud .stands ul { top: 168px; }
+@media (max-width: 560px) { .hud .stands ul { left: 12px; } }

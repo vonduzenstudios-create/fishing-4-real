@@ -1,0 +1,9 @@
+.stands ul { position: absolute; left: 24px; top: 78px; margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.stands li { display: flex; align-items: center; gap: 10px; padding: 5px 12px; border-radius: 6px; background: rgba(17, 25, 23, 0.7); text-shadow: none; font-variant-numeric: tabular-nums; }
+.stands li b { font-weight: 600; } .stands li span { color: var(--dim); }
+.stands li::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--leaf); }
+.stands li[data-state='dry']::before { background: var(--dim); }
+.stands li[data-state='fish'] { background: var(--brass); color: #1b1606; } .stands li[data-state='fish'] span { color: inherit; font-weight: 600; } .stands li[data-state='fish']::before { background: var(--alarm); animation: beat 0.3s ease-in-out infinite alternate; }
+.stands kbd { font: 600 14px Barlow, sans-serif; border: 1px solid currentColor; border-radius: 4px; padding: 0 7px; }
+.stand-call { position: absolute; left: 0; top: 0; width: max-content; margin: -20px 0 0 -90px; min-width: 180px; text-align: center; font: 600 24px 'Barlow Condensed'; padding: 3px 14px; border-radius: 6px; background: var(--brass); color: #1b1606; text-shadow: none; will-change: transform; }
+.hud.landed .stand-call { visibility: hidden; }

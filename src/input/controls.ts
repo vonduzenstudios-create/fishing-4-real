@@ -112,6 +112,8 @@ export class DesktopControls implements Controls {
   onLamp: () => void = () => {};
   /** The knob of the drag moved by one click. */
   onDrag: () => void = () => {};
+  /** Put the rod on its stand or take it, and throw groundbait. */
+  onStand: () => void = () => {}; onFeed: () => void = () => {};
 
   constructor(private player: Player, private canvas: HTMLCanvasElement, private toggleHelp: () => void) {
     addEventListener('keydown', (e) => {
@@ -122,6 +124,8 @@ export class DesktopControls implements Controls {
       if (e.code === 'KeyQ') this.pending = 'release';
       if (e.code === 'KeyC') this.stance.kneeling = !this.stance.kneeling;
       if (e.code === 'KeyL') this.onLamp();
+      if (e.code === 'KeyN') this.onStand();
+      if (e.code === 'KeyV') this.onFeed();
       if (e.code === 'KeyH') this.toggleHelp();
       if (e.code === 'Tab') { e.preventDefault(); this.onMenu(); }
     });
