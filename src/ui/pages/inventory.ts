@@ -2,6 +2,8 @@ import { boats, species, tackle } from '../../content/registry';
 import { review } from '../../progression/advice';
 import { RIGS } from '../../progression/profile';
 import { terminalOf } from '../../sim/rig';
+import type { BoatDef } from '../../content/types';
+import { allBoats, boatState } from '../boatList';
 import { choice, bar, el, percent, swap, type Kid } from '../dom';
 import { kg } from '../format';
 import { fishPic, tacklePic } from '../pictures';
@@ -22,9 +24,9 @@ export class InventoryPage implements Page {
   constructor(private host: Host) {}
 
   render() {
-    const { game } = this.host, p = game.progress, n = p.profile.catch.length, mine = [...boats.values()].filter((b) => p.ownsBoat(b.id) || p.canUseBoat(b.id));
+    const { game } = this.host, p = game.progress, n = p.profile.catch.length, mine = allBoats().filter((b) => boatState(game, b));
     const tabs: [Shelf, string][] = [['rods', p.onIce ? 'Ice rod' : 'Rods'], ['net', n ? `Net, ${plural(n, 'fish', 'fish')}` : 'Net'], ...(boats.size ? [['boats', mine.length ? `Boats, ${mine.length}` : 'Boats'] as [Shelf, string]] : [])];
-    const body = { rods: () => this.rods(), net: () => this.net(), boats: () => this.boats(mine) }[this.shelf]();
+    const body = { rods: () => this.rods(), net: () => this.net(), boats: () => this.fleet(mine) }[this.shelf]();
     this.root.dataset.shelf = this.shelf;
     swap(this.root, choice('Your things', tabs, this.shelf, (v) => { this.shelf = v; this.render(); }, 'choice shelves-of'), ...body);
   }
@@ -38,7 +40,7 @@ export class InventoryPage implements Page {
     const slot = this.slot, mine = itemsFor(game, slot).filter((t) => p.owns(t.id)), on = current(game, slot), shown = mine.find((t) => t.id === this.item) ?? on ?? mine[0] ?? null;
     const wall = p.onIce ? null : el('div', { class: 'rigs', role: 'group', 'aria-label': 'Your rods' }, ...Array.from({ length: RIGS }, (_, i) => {
       const hand = i === p.profile.rig, r = hand ? p.loadout : p.profile.rigs[i], t = r && tackle.get(r.terminal), rod = r && tackle.get(r.rod);
-      return el('button', { 'data-key': `rig-${i}`, 'aria-pressed': String(hand), title: `Key ${i + 1}`, click: () => { if (!hand) { this.item = null; this.act(takeRig(game, i)); } } }, el('b', {}, String(i + 1)), t ? tacklePic(t) : el('span', { class: 'pic none' }), el('span', {}, el('strong', {}, r && t ? terminalOf(r).name : 'Empty stand'), el('small', {}, hand ? 'In your hand' : game.session.rests.some((x) => x.rig === i) ? 'On its stand, line in the water' : rod ? rod.name : 'Take it to set it up')));
+      return el('button', { 'data-key': `rig-${i}`, 'aria-pressed': String(hand), title: `Key ${i + 1}`, click: () => { if (!hand) { this.item = null; this.act(takeRig(game, i)); } } }, el('b', {}, String(i + 1)), t ? tacklePic(t) : el('span', { class: 'pic none' }), el('span', {}, el('strong', {}, r && t ? terminalOf(r).name : 'Empty'), el('small', {}, hand ? 'In your hand' : game.session.rests.some((x) => x.rig === i) ? 'On its stand, line in the water' : rod ? rod.name : 'Take it to set it up')));
     }));
     const tile = (s: Slot) => {
       const t = current(game, s), ok = slotUsable(game, s), state = t ? stateOf(game, t) : '';
@@ -74,9 +76,9 @@ export class InventoryPage implements Page {
     return [main, el('aside', { class: 'counter' }, el('h3', { class: 'bag-title' }, 'Your nets'), el('div', { class: 'bag' }, ...nets.map((x) => el('button', { 'data-key': `bag-${x.id}`, class: inUse(game, x) ? 'used' : '', 'aria-label': x.name, 'aria-pressed': String(x === t), click: () => { this.item = x.id; this.render(); } }, tacklePic(x))), el('button', { class: 'more', 'aria-label': 'More in the shop', click: () => host.shop({ category: 'nets' }) }, '+')), ...detail(host, t))];
   }
 
-  private boats(mine: ReturnType<typeof boats.get>[]): Kid[] {
-    const { host } = this, all = [...boats.values()].sort((a, b) => a.price - b.price), list = all.filter((b) => mine.includes(b)), on = list.find((b) => b.id === this.boat) ?? list[0];
+  private fleet(list: BoatDef[]): Kid[] {
+    const { host } = this, on = list.find((b) => b.id === this.boat) ?? list[0];
     if (!on) return [el('div', { class: 'bench' }, el('p', { class: 'empty' }, 'You have no boat yet. Rent one at a dock for the day, or buy one in the shop.'), el('button', { class: 'main', click: () => host.shop({ category: 'boats' }) }, 'See the boats'))];
-    return [el('div', { class: 'bench', 'data-scroll': 'boats' }, el('div', { class: 'shelves' }, ...list.map((b) => boatCard(host.game, b, b === on, () => { this.boat = b.id; this.render(); })))), el('aside', { class: 'counter' }, ...boatDetail(host, on, all))];
+    return [el('div', { class: 'bench', 'data-scroll': 'boats' }, el('div', { class: 'shelves' }, ...list.map((b) => boatCard(host.game, b, b === on, () => { this.boat = b.id; this.render(); })))), el('aside', { class: 'counter' }, ...boatDetail(host, on))];
   }
 }

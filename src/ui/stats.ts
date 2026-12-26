@@ -70,7 +70,7 @@ export function takers(game: Game, t: TackleDef): { known: SpeciesDef[]; more: n
 /** How strong each part of the tackle is, so that one can see which gives way first. */
 export function chain(game: Game) {
   const l = game.progress.loadout, rod = tackle.get(l.rod), reel = tackle.get(l.reel), line = tackle.get(l.line), leader = l.leader ? tackle.get(l.leader) : null, out: { name: string; load: number; brake?: true }[] = [];
-  if (reel?.type === 'reel') out.push({ name: 'Brake of the reel', load: reel.maxDrag * worn(l.reelWear), brake: true });
+  if (reel?.type === 'reel') out.push({ name: 'Reel brake', load: reel.maxDrag * worn(l.reelWear), brake: true });
   if (rod?.type === 'rod') out.push({ name: 'Rod', load: rod.maxLoad * worn(l.rodWear) });
   if (line?.type === 'line') out.push({ name: 'Line', load: line.strength });
   if (leader?.type === 'leader') out.push({ name: 'Leader', load: leader.strength });

@@ -128,3 +128,5 @@ export const categories: Category[] = [...KNOWN, ...[...new Set([...tackle.value
 export const categoryOf = (t: TackleDef) => categories.find((c) => c.types.includes(t.type))!;
 /** Finer kinds of lures, for the row of buttons above them. */
 export const LURE_KINDS = GROUPS.slice(0, 7);
+/** Everything in a department, simple and cheap things first. */
+export const itemsOf = (c: Category) => [...tackle.values()].filter((t) => c.types.includes(t.type)).sort((a, b) => a.unlockLevel - b.unlockLevel || a.price - b.price);

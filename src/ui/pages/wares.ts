@@ -1,7 +1,7 @@
 import type { BoatDef, TackleDef } from '../../content/types';
 import type { Game } from '../../game';
-import { canUseBoat, ownsBoat } from '../../progression/boats';
 import { watersFor } from '../../content/registry';
+import { boatActions, boatFacts, boatState, boatStats } from '../boatList';
 import { el, percent, type Kid } from '../dom';
 import { fishPic, shopPic, tacklePic } from '../pictures';
 import { statsOf, takers, type Stat } from '../stats';
@@ -44,21 +44,15 @@ export function detail(host: Host, t: TackleDef, extra: Kid = null): Kid[] {
 
 // --- Boats ----------------------------------------------------------------------------------------------------------
 
-const knots = (ms: number) => `${Math.round(ms * 3.6)} km/h`;
 export function boatCard(game: Game, b: BoatDef, on: boolean, pick: () => void) {
-  const p = game.progress, own = ownsBoat(p.profile, b.id), locked = !own && p.level < b.unlockLevel;
-  return el('button', { class: `ware wide${locked ? ' locked' : ''}${own ? ' own' : ''}`, 'data-key': `ware-${b.id}`, 'aria-pressed': String(on), click: pick }, el('span', { class: 'shelf' }, shopPic(b.id)), el('strong', {}, b.name), el('small', {}, b.use),
-    el('span', { class: 'price' }, own ? 'Yours' : canUseBoat(p.profile, b.id) ? 'Rented today' : locked ? el('span', { class: 'lock' }, `Level ${b.unlockLevel}`) : el('span', { class: `cr${p.profile.credits < b.price ? ' short' : ''}` }, number(b.price))));
+  const p = game.progress, state = boatState(game, b), locked = !state && p.level < b.unlockLevel;
+  return el('button', { class: `ware${locked ? ' locked' : ''}${state ? ' own' : ''}`, 'data-key': `ware-${b.id}`, 'aria-pressed': String(on), click: pick }, el('span', { class: 'shelf' }, shopPic(b.id)), el('strong', {}, b.name), el('small', {}, b.use),
+    el('span', { class: 'price' }, state || (locked ? el('span', { class: 'lock' }, `Level ${b.unlockLevel}`) : el('span', { class: `cr${p.profile.credits < b.price ? ' short' : ''}` }, number(b.price)))));
 }
-const DRIVE = { paddle: 'Paddle, needs both hands', pedal: 'Pedals, leave your hands free', tiller: 'Outboard with a tiller', wheel: 'Wheel at a console' };
-export function boatDetail(host: Host, b: BoatDef, all: BoatDef[]): Kid[] {
-  const { game } = host, p = game.progress, { credits } = p.profile, own = ownsBoat(p.profile, b.id), most = (f: (x: BoatDef) => number) => Math.max(...all.map(f)), waters = watersFor(b.id), here = waters.includes(game.location);
-  const short = (n: number) => (p.level < b.unlockLevel ? `Opens at level ${b.unlockLevel}` : credits < n ? `You need ${number(n - credits)} more credits` : undefined), list: Action[] = [];
-  if (!own) list.push({ kind: 'buy', label: `Buy for ${number(b.price)}`, enabled: !short(b.price), why: short(b.price), run: () => p.buyBoat(b.id) });
-  if (!own && here) list.push(canUseBoat(p.profile, b.id) ? { kind: 'use', label: 'Rented until the end of the day', enabled: false, run: () => null } : { kind: 'buy', label: `Rent today for ${number(b.rent)}`, enabled: !short(b.rent), why: short(b.rent) === short(b.price) ? undefined : short(b.rent), run: () => p.rentBoat(b.id) });
+export function boatDetail(host: Host, b: BoatDef): Kid[] {
+  const { game } = host;
   return [el('div', { class: 'stage' }, shopPic(b.id)),
-    el('div', { class: 'words', 'data-scroll': `words-${b.id}` }, el('h2', {}, b.name), own && el('p', { class: 'state' }, 'Yours. It waits at every dock that suits it.'), el('p', {}, b.blurb), el('p', { class: 'more' }, `${DRIVE[b.drive]}.${b.sonar ? ' Has an echo sounder.' : ''}`),
-      el('div', { class: 'stats' }, statRow({ label: 'Speed', text: knots(b.topSpeed), part: b.topSpeed / most((x) => x.topSpeed) }), statRow({ label: 'Length', text: `${b.length} m`, part: b.length / most((x) => x.length) }), statRow({ label: 'Anchor holds to', text: `${b.anchor} m`, part: b.anchor / most((x) => x.anchor) }), statRow({ label: 'Heard by fish', text: b.noise < 0.15 ? 'hardly' : b.noise < 0.5 ? 'a little' : 'from afar', part: Math.max(0.05, b.noise) })),
-      el('div', { class: 'takers' }, el('h3', {}, 'Waits for you at'), el('p', {}, waters.map((l) => l.name).join(', ') || 'No place yet'))),
-    acts(host, list, b.id)];
+    el('div', { class: 'words', 'data-scroll': `words-${b.id}` }, el('h2', {}, b.name), game.progress.ownsBoat(b.id) && el('p', { class: 'state' }, 'Yours. It waits at every dock that suits it.'), el('p', {}, b.blurb), el('p', { class: 'more' }, boatFacts(b)),
+      el('div', { class: 'stats' }, ...boatStats(b).map(statRow)), el('div', { class: 'takers' }, el('h3', {}, 'Waits for you at'), el('p', {}, watersFor(b.id).map((l) => l.name).join(', ') || 'No place yet'))),
+    acts(host, boatActions(game, b), b.id)];
 }

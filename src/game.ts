@@ -212,7 +212,7 @@ export class Game {
     const { passage } = this, sign = passage ?? (this.passage = new Passage()), eye = this.camera.getWorldPosition(new THREE.Vector3());
     this.sight.eye.copy(eye); this.sight.dir.copy(this.camera.getWorldDirection(new THREE.Vector3()));
     const go = async (place: LocationDef) => {
-      sign.open(place.name, place.region, this.sight.eye, this.sight.dir);
+      sign.open(place, this.sight.eye, this.sight.dir);
       await wait(30);
       this.leave();
       await this.load(place.id, (part, done) => sign.report(part, done * 0.92));

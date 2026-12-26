@@ -36,11 +36,12 @@ svg.icon { stroke: #dfe3e2; stroke-width: 1.6; stroke-linecap: round; stroke-lin
 [hidden] { display: none !important; }
 
 /* The way to a place. */
-.load { position: fixed; z-index: 6; inset: 0; background: var(--deep); overflow: hidden; transition: opacity 0.9s, visibility 0.9s; }
-.load.gone { opacity: 0; visibility: hidden; pointer-events: none; }
+.load { position: fixed; z-index: 6; inset: 0; background: var(--deep); overflow: hidden; transition: opacity 0.35s; }
+.load.gone { transition: opacity 0.9s, visibility 0.9s; opacity: 0; visibility: hidden; pointer-events: none; }
 .load .photo { position: absolute; inset: 0; background: center / cover no-repeat; opacity: 0; transition: opacity 0.7s; }
 .load .photo.on { opacity: 1; animation: drift 24s ease-out both; }
 .load.gone .photo { animation-play-state: paused; }
+.load .photo.now { transition: none; }
 @keyframes drift { from { scale: 1.09; } to { scale: 1; } }
 .load::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(10, 15, 14, 0.9), rgba(10, 15, 14, 0.35) 42%, rgba(10, 15, 14, 0.1) 70%, rgba(10, 15, 14, 0.45)); }
 .load .brand { position: absolute; z-index: 1; left: 48px; top: 36px; }

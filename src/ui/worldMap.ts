@@ -22,13 +22,16 @@ export function clampView(v: View, w: number, h: number): View {
   const k = clamp(v.k, 1, 5), s = sheet(w, h, k), mx = Math.min(0.5, w / 2 / s.width), my = Math.min(0.5, h / 2 / s.height);
   return { k, x: clamp(v.x, mx, 1 - mx), y: clamp(v.y, my, 1 - my) };
 }
-/** Draw the map so that `v` is in the middle of the first `w` pixels. The canvas may go on to the right, up to `full`. */
+/** Draw the map so that `v` is in the middle of the first `w` pixels. The canvas may go on to the right, up to `full`, and there the world begins again. */
 export function drawMap(g: CanvasRenderingContext2D, img: HTMLImageElement, v: View, w: number, h: number, full = w) {
   const s = sheet(w, h, v.k), left = w / 2 - v.x * s.width, top = h / 2 - v.y * s.height;
   g.fillStyle = '#10313a'; g.fillRect(0, 0, full, h);
   g.imageSmoothingQuality = 'high';
-  const sx = Math.max(0, -left), sy = Math.max(0, -top), sw = Math.min(s.width - sx, full - Math.max(0, left)), sh = Math.min(s.height - sy, h), q = img.naturalWidth / s.width;
-  if (sw > 0 && sh > 0) g.drawImage(img, sx * q, sy * q, sw * q, sh * q, Math.max(0, left), Math.max(0, top), sw, sh);
+  const sy = Math.max(0, -top), sh = Math.min(s.height - sy, h), q = img.naturalWidth / s.width;
+  for (const from of [left, left + s.width]) {
+    const sx = Math.max(0, -from), at = Math.max(0, from), sw = Math.min(s.width - sx, full - at);
+    if (sw > 0 && sh > 0) g.drawImage(img, sx * q, sy * q, sw * q, sh * q, at, Math.max(0, top), sw, sh);
+  }
   g.lineWidth = 1; g.strokeStyle = 'rgba(214,232,226,0.07)'; g.beginPath();
   for (let lon = -150; lon <= 180; lon += 30) { const x = Math.round(left + project(0, lon)[0] * s.width) + 0.5; g.moveTo(x, 0); g.lineTo(x, h); }
   for (let lat = -30; lat <= 60; lat += 30) { const y = Math.round(top + project(lat, 0)[1] * s.height) + 0.5; g.moveTo(0, y); g.lineTo(full, y); }

@@ -51,6 +51,11 @@
 Bow River is the bar: no visible texture repeats, no bare edges between ground types, plants down to the bank, stones in the
 shallows, and a view worth sitting in front of.
 
+### Its picture
+
+`node tools/places.mjs <id>` takes the photo for the map, the menu and the way there (about 2 minutes, with `npx vite` running).
+Choose the view with `--yaw`, `--pitch`, `--hour`, `--weather`, `--x` and `--z`. The pin on the map follows from `lat` and `lon`.
+
 ### A frozen lake
 
 Copy `src/content/locations/chelatna-ice/`. `height` stays the bed of the lake. `ice` lays a sheet over all of the water: its
@@ -100,6 +105,8 @@ locations show up in them on their own. Some rules:
 - `price: 0` means that everyone has it and that it never runs out. Give everything else a price. Lures, floats, hooks and
   leaders are lost when the line breaks, a bait is gone after a bite, and rods and reels wear down.
 - `unlockLevel` belongs to tackle. A location's `unlockLevel` is only a hint in the menu: every place stays open.
+- The shop needs a picture of it: start `npx vite`, then `node tools/shop.mjs new` takes one of everything that has none, new
+  fish included. `--sheet shots/a.jpg` shows them without writing anything. What looks wrong gets a model in `tools/studio/models.ts`.
 - `src/sim/rig.ts` combines the parts on the rod. Hook sizes: 10 is small, 1 is medium, -4 stands for 4/0.
 - A rod or lure with `ice: true` is only offered where people fish through the ice.
 - Give a species with sharp teeth `teeth` (0..1). It bites through every leader that is not wire. (`look.teeth` only draws them.)

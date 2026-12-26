@@ -1,6 +1,6 @@
 import type { TackleDef } from '../content/types';
 import { assetUrl } from '../render/assets';
-import { el } from './dom';
+import { el, svg } from './dom';
 import { icon } from './icons';
 
 // Every picture is found by its name: public/assets/shop/<id>.webp, fish/<id>.webp and places/<id>.webp. tools/shop.mjs and
@@ -17,7 +17,7 @@ function image(src: string, cls: string, alt: string, other: () => Node | null) 
 }
 export const tacklePic = (t: TackleDef, cls = 'pic') => image(urls.shop(t.id), cls, '', () => icon(t));
 /** A picture from the shop for something that is no tackle, such as a boat. */
-export const shopPic = (id: string, cls = 'pic') => image(urls.shop(id), cls, '', () => null);
+export const shopPic = (id: string, cls = 'pic') => image(urls.shop(id), cls, '', () => { const i = svg('svg', { viewBox: '0 0 64 36', class: 'icon', fill: 'none' }); i.append(svg('path', { d: 'M4 17h56c-4 9-10 12-18 12H18C11 29 6 25 4 17zM10 17l4-4h34l6 4' })); return i; });
 /** A fish that has not been caught is only an outline. */
 export const fishPic = (id: string, caught = true, cls = 'pic') => image(urls.fish(id), caught ? cls : `${cls} unknown`, '', () => null);
 export const placePic = (id: string, cls = 'photo') => image(urls.places(id), cls, '', () => null);

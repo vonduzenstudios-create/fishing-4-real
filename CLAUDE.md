@@ -7,6 +7,7 @@ A first-person fishing game in Three.js (WebGL 2, WebXR, TypeScript, Vite). Real
 - `node tools/shot.mjs shots/a.jpg --js "look(338, -3)"` takes a picture without a graphics card. Look at your work before you open a pull request.
 - `node tools/xrshot.mjs shots/b.jpg --at bow-river` shows both eyes in an emulated headset and can press its buttons.
 - `node tools/hold.mjs shots/c.jpg rainbow-trout:0.8 --view eye,front` shows a fish in the hands, without a location.
+- `node tools/shop.mjs new` takes the shop and journal pictures that are missing, and `node tools/places.mjs <id>` the photo of a place. The tests fail while one is missing.
 - Content is found by file name. Never add a central list that every location has to edit.
 - Every opaque material goes through `surface()`. Otherwise it has no haze, wet shore, caustics or wind, and it stands out.
 - `src/sim` has no rendering and no DOM, so the rules can be tested. Keep it that way.

@@ -36,7 +36,7 @@ export class NewsDesk {
   /** At most three cards at a time. */
   private deal() {
     while (this.waiting.length && this.cards.childElementCount < 3) {
-      const n = this.waiting.shift()!, card = el('article', { class: n.kind }, n.species ? fishPic(n.species) : el('i', { class: 'seal' }), el('div', {}, el('small', {}, KINDS[n.kind]), el('strong', {}, n.title),
+      const n = this.waiting.shift()!, card = el('article', { 'data-kind': n.kind }, n.species ? fishPic(n.species) : el('i', { class: 'seal' }), el('div', {}, el('small', {}, KINDS[n.kind]), el('strong', {}, n.title),
         (n.credits || n.xp) ? el('span', { class: 'reward' }, !!n.credits && el('span', { class: 'cr' }, n.credits.toLocaleString('en')), !!n.xp && el('span', {}, `${n.xp} XP`)) : null));
       this.cards.append(card);
       setTimeout(() => { card.classList.add('leaving'); setTimeout(() => { card.remove(); this.deal(); }, 320); }, 5200);

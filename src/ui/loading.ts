@@ -11,9 +11,9 @@ export class Loading {
   show(l: LocationDef, over: string) {
     this.over.textContent = over; this.name.textContent = l.name; this.region.textContent = l.region; this.part.textContent = '';
     this.fill.style.width = '0'; this.root.classList.remove('gone');
-    // The photo comes up when it is there. Until then the page is dark, and never a broken picture.
-    const i = new Image(), src = placeUrl(l.id); this.photo.classList.remove('on');
-    return new Promise<void>((done) => { i.onload = () => { this.photo.style.backgroundImage = `url("${src}")`; this.photo.classList.add('on'); done(); }; i.onerror = () => done(); i.src = src; });
+    // The photo comes up when it is there. Until then the page is dark, and never a broken picture. After a journey, index.html already shows it.
+    const i = new Image(), src = placeUrl(l.id), boot = document.querySelector('#boot'); this.photo.classList.remove('on'); this.photo.classList.toggle('now', !!boot);
+    return new Promise<void>((done) => { i.onload = () => { this.photo.style.backgroundImage = `url("${src}")`; this.photo.classList.add('on'); requestAnimationFrame(() => boot?.remove()); done(); }; i.onerror = () => { boot?.remove(); done(); }; i.src = src; });
   }
   report(part: string, done: number) { this.part.textContent = part; this.fill.style.width = percent(done); }
   hide() { this.root.classList.add('gone'); }
