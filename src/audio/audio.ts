@@ -37,9 +37,13 @@ export class GameAudio {
     bus.on('splash', ({ x, z, strength }) => this.splash(0.12 + strength * 0.3, 1500, { x, y: 0, z }));
     bus.on('jump', ({ x, z, weight }) => this.splash(clamp(0.3 + weight * 0.12), 700, { x, y: 0, z }));
     bus.on('reelClick', ({ slip }) => this.click(slip ? 3400 : 2300, slip ? 0.07 : 0.035, this.reel));
-    bus.on('hooked', () => this.splash(0.35, 900));
-    bus.on('lost', ({ reason }) => { if (reason !== 'hook') this.click(900, 0.5); });
-    bus.on('landed', () => this.splash(0.3, 1200));
+    // A bell on the rod, as anglers use them. One light touch for a nibble, and it rings when the fish has the bait.
+    bus.on('nibble', () => { if (this.now > this.rung + 0.9) this.bell(2350, 0, 0.018); });
+    bus.on('strike', () => { this.rung = this.now; for (const [f, at] of [[2350, 0], [2960, 0.09], [2350, 0.2], [2960, 0.29]]) this.bell(f, at, 0.06); });
+    bus.on('hooked', () => { this.splash(0.35, 900); this.thump(); });
+    bus.on('lost', ({ reason }) => { if (reason !== 'hook') this.click(900, 0.5); this.tune([330, 262, 220], 0.16, 0.05); });
+    bus.on('landed', ({ tier }) => { this.splash(0.3, 1200); this.tune(tier === 'common' ? [392, 494, 587] : tier === 'trophy' ? [392, 494, 587, 784, 988] : [392, 494, 587, 784, 988, 1175, 1568], 0.12, 0.07); });
+    bus.on('levelUp', () => this.tune([523, 659, 784, 1047], 0.11, 0.06, 0.9));
   }
 
   /** Browsers allow sound only after the player has clicked. */
@@ -155,6 +159,30 @@ export class GameAudio {
     this.sweep(0.5, freq, freq * 0.45, gain * 1.4, 0.6, out);
     for (let i = 0; i < 5; i++) { const t = c.currentTime + 0.03 + Math.random() * 0.35, o = c.createOscillator(), g = c.createGain(), f = 380 + Math.random() * 900; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.9, t + 0.06); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * 0.16, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07); o.connect(g).connect(out); o.start(t); o.stop(t + 0.1); }
     if (at) setTimeout(() => out.disconnect(), 1500);
+  }
+  private rung = -9;
+  private get now() { return this.ctx?.currentTime ?? 0; }
+  private bell(freq: number, after: number, gain: number) {
+    if (!this.ctx) return;
+    // The overtones of a small brass bell are not whole multiples, and die first.
+    for (const [k, part, len] of [[1, 1, 0.7], [2.41, 0.5, 0.35], [3.9, 0.25, 0.18]]) this.note(freq * k, after, len, gain * part, 'sine', 0.002);
+  }
+  private note(freq: number, after: number, len: number, gain: number, type: OscillatorType, attack: number) {
+    const c = this.ctx!, t = c.currentTime + after, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + len);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + attack + len + 0.05);
+  }
+  /** A few plucked notes, for a catch or a loss. */
+  private tune(notes: number[], step: number, gain: number, after = 0.15) { if (this.ctx) notes.forEach((f, i) => { this.note(f, after + i * step, 0.9, gain, 'triangle', 0.008); this.note(f * 2, after + i * step, 0.4, gain * 0.3, 'sine', 0.005); }); }
+  /** The rod loads up. */
+  private thump() { if (!this.ctx) return; const c = this.ctx, o = c.createOscillator(), t = c.currentTime; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.2); o.connect(this.env(0.4, 0.004, 0.24)); o.start(t); o.stop(t + 0.3); }
+  private hum: { o: OscillatorNode; g: GainNode } | null = null;
+  /** A line under a heavy load sings, higher and louder the closer it is to breaking. `load` is 0..1. */
+  sing(load: number) {
+    const c = this.ctx;
+    if (!c || (!this.hum && load < 0.6)) return;
+    if (!this.hum) { const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; g.gain.value = 0; o.connect(g).connect(this.master); o.start(); this.hum = { o, g }; }
+    this.hum.o.frequency.setTargetAtTime(420 + 640 * load, c.currentTime, 0.05); this.hum.g.gain.setTargetAtTime(smoothstep(0.62, 1, load) * 0.05, c.currentTime, 0.06);
   }
   /** The button of the headlamp. */
   press() { this.click(2600, 0.05); }

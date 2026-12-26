@@ -17,11 +17,11 @@ export interface BiteFeel {
   /** How readily it hooks itself on a lure that is being wound in. */ self: number;
 }
 export const BITES: Record<BiteStyle, BiteFeel> = {
-  slam: { taps: [0, 1], gap: 0.4, bait: 2.4, lure: 1.8, early: 0, pull: 0.45, self: 1.4 },
-  inhale: { taps: [0, 2], gap: 0.7, bait: 3, lure: 1.7, early: 0.15, pull: 0.25, self: 0.9 },
-  peck: { taps: [2, 5], gap: 0.45, bait: 2.4, lure: 1.3, early: 0, pull: 0.18, self: 0.6 },
-  run: { taps: [1, 3], gap: 0.9, bait: 5, lure: 1.8, early: 0.5, pull: 0.5, self: 1 },
-  lift: { taps: [1, 3], gap: 0.8, bait: 3.2, lure: 1.5, early: 0.3, pull: 0.2, self: 0.6 },
+  slam: { taps: [0, 1], gap: 0.4, bait: 2.6, lure: 2.4, early: 0, pull: 0.45, self: 1.4 },
+  inhale: { taps: [0, 2], gap: 0.7, bait: 3.2, lure: 2.3, early: 0.15, pull: 0.25, self: 0.9 },
+  peck: { taps: [2, 5], gap: 0.45, bait: 2.6, lure: 2, early: 0, pull: 0.18, self: 0.6 },
+  run: { taps: [1, 3], gap: 0.9, bait: 5, lure: 2.4, early: 0.5, pull: 0.5, self: 1 },
+  lift: { taps: [1, 3], gap: 0.8, bait: 3.2, lure: 2.1, early: 0.3, pull: 0.2, self: 0.6 },
 };
 
 const HUNT: BaitKind[] = ['spinner', 'spoon', 'crankbait', 'baitfish'], GRAZE: BaitKind[] = ['worm', 'eggs', 'insect', 'dough', 'crustacean'];

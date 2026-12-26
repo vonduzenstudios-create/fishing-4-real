@@ -51,8 +51,16 @@ export const STARTER: Loadout = { rod: 'rod-creek-210', reel: 'reel-2500', line:
 
 export const ICE_STARTER: Loadout = { rod: 'rod-ice-70', reel: 'reel-2500', line: 'line-mono-3', terminal: 'lure-ice-spoon-7' };
 
+/** A second rod stands ready from the start: a float for who holds a spinner, and the other way round. */
+const spare = (rigs: (Loadout | null)[] | null, rig = 0, inHand = STARTER.terminal): (Loadout | null)[] => {
+  const out = rigs ?? Array<Loadout | null>(RIGS).fill(null);
+  if (out.some((r, i) => r && i !== rig)) return out;
+  out[(rig + 1) % RIGS] = { ...STARTER, terminal: tackle.get(inHand)?.type === 'floatRig' ? STARTER.terminal : 'float-worm' };
+  return out;
+};
+
 export const fresh = (): Profile => ({
-  version: 2, xp: 0, credits: 250, owned: [], stock: {}, wear: {}, broken: [], loadout: { ...STARTER }, rigs: Array(RIGS).fill(null), rig: 0, net: 'net-basket', catch: [], day: 1,
+  version: 2, xp: 0, credits: 250, owned: [], stock: {}, wear: {}, broken: [], loadout: { ...STARTER }, rigs: spare(null), rig: 0, net: 'net-basket', catch: [], day: 1,
   records: {}, journal: {}, jobs: {}, goals: [], stats: { released: 0, kept: 0, trophies: 0, uniques: 0, lost: 0, earned: 0, jobs: 0, lightLine: 0 }, caught: 0, visited: [], lastLocation: 'bow-river',
 });
 
@@ -74,6 +82,7 @@ export function restore(saved: unknown): Profile {
     if (p.loadout.terminal === 'float-eggs') p.loadout = { ...p.loadout, terminal: 'float-worm', bait: 'bait-eggs' };
     for (const r of Object.values(p.records)) p.journal[r.speciesId] = { caught: 1, released: 0, on: {}, places: [r.locationId] };
   } else p = { ...base, ...s, stats: { ...base.stats, ...s.stats } };
+  p.rigs = spare(p.rigs, p.rig, p.loadout.terminal);
   p.owned = p.owned.filter((id) => tackle.has(id));
   p.broken = p.broken.filter((id) => tackle.has(id));
   if (tackle.get(p.net)?.type !== 'net') p.net = base.net;

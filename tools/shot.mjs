@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
  * Take pictures of the game without a graphics card.
- *   node tools/shot.mjs out.jpg [--at bow-river] [--quality high] [--w 1280] [--h 720] [--frames 40] [--js "game.env.hour = 6"]
+ *   node tools/shot.mjs out.jpg [--at bow-river] [--quality high] [--w 1280] [--h 720] [--frames 40] [--dpr 1] [--js "game.env.hour = 6"]
  * Start `npx vite` first. --js runs after loading, with `game`, `THREE`-free helpers and `look(yawDeg, pitchDeg)`.
  */
 import { chromium } from 'playwright-core';
-const a = process.argv.slice(2), opt = { at: 'bow-river', quality: 'high', w: 1280, h: 720, frames: 40, js: '', port: 5173 };
+const a = process.argv.slice(2), opt = { at: 'bow-river', quality: 'high', w: 1280, h: 720, frames: 40, js: '', port: 5173, dpr: 1 };
 const out = a[0];
 for (let i = 1; i < a.length; i += 2) opt[a[i].replace('--', '')] = a[i + 1];
 const b = await chromium.launch({ executablePath: process.env.CHROME ?? '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const p = await b.newPage({ viewport: { width: +opt.w, height: +opt.h } });
+const p = await b.newPage({ viewport: { width: +opt.w, height: +opt.h }, deviceScaleFactor: +opt.dpr });
 const seen = new Set();
 p.on('console', (m) => { const t = m.text().replace(/0x[0-9a-f]+/g, ''); if ((m.type() === 'error' || m.type() === 'warning') && !seen.has(t) && !/ReadPixels/.test(t)) { seen.add(t); console.log(m.type(), t.slice(0, 1500)); } });
 p.on('pageerror', (e) => console.log('pageerror', e.message, e.stack?.slice(0, 400)));
@@ -27,10 +27,10 @@ for (let i = 0; i < shots.length; i++) {
     new Function('g', js)(g);
     if (/env|sky/.test(js)) { g.env.apply(); g.sky.bakeNow(); }
     window.steps(+frames); g.draw(); g.draw();
-    window.ui.update(); window.ui.drawDepth();
+    window.ui.update(); window.ui.drawDepth(); g.onDrawn(0.016);
   }, [shots[i], opt.frames]);
   const path = shots.length > 1 ? out.replace(/(\.\w+)$/, `-${i}$1`) : out;
-  await p.screenshot({ path, type: 'jpeg', quality: 90, timeout: 120000 });
+  await p.screenshot({ path, type: 'jpeg', quality: 90, animations: 'disabled', timeout: 120000 });
 }
 console.log(await p.evaluate(() => JSON.stringify({ calls: window.game.renderer.info.render.calls, tris: window.game.renderer.info.render.triangles, exposure: window.game.sky.exposure })));
 console.log('done', ((Date.now() - t0) / 1000).toFixed(1), 's');

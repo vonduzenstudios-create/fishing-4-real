@@ -15,7 +15,7 @@ import { actionsFor, current, equip, facts, GROUPS, isBaited, itemsFor, likedHer
 const KEYS: [string, string][] = [
   ['W A S D', 'Walk and wade. Shift goes faster.'], ['Hold left button', 'Load the cast, let go to throw. Afterwards: reel in.'], ['Wheel', 'Reel speed'],
   ['Right button', 'Lift the rod. Do it when a fish bites, to set the hook.'], ['R / F', 'More or less drag'], ['Space', 'Land a tired fish'], ['E / Q', 'Keep or release'],
-  ['1 to 4', 'Take another of your rods'], ['[ and ]', 'Set the bait shallower or deeper below the float'], ['B', 'Depth picture on or off'], ['L', 'Headlamp on or off'], ['Tab', 'Menu'],
+  ['1 to 4', 'Take another of your rods'], ['[ and ]', 'Set the bait shallower or deeper below the float, also while it is out'], ['Z', 'Hold to look closely at your float, lure or fish. The middle button does the same.'], ['T', 'Fishing guide on or off'], ['B', 'Depth picture on or off'], ['L', 'Headlamp on or off'], ['Tab', 'Menu'],
 ];
 const VR_KEYS: [string, string][] = [
   ['Rod hand trigger', 'Hold, swing the rod, and let go to cast.'], ['Free hand grip', 'Squeeze beside the reel and turn your hand to wind. The trigger winds for you.'],
@@ -164,6 +164,8 @@ export class Menu {
       el('button', { class: 'pick', 'aria-pressed': String(qualityChoice() === c), click: () => { chooseQuality(c); location.reload(); } }, c === 'auto' ? `Auto (${game.q.name})` : c[0].toUpperCase() + c.slice(1)))),
     el('h2', { class: 'group' }, 'Mouse speed'), el('input', { type: 'range', min: '0.3', max: '2.5', step: '0.1', value: String(game.desktop.mouse), 'aria-label': 'Mouse speed',
       input: (e) => { game.desktop.mouse = Number((e.target as HTMLInputElement).value); localStorage.setItem('f4r.mouse', String(game.desktop.mouse)); } }),
+    el('h2', { class: 'group' }, 'Help on the water'), el('div', { class: 'row', role: 'group', 'aria-label': 'Help on the water' }, ...([['guide', 'Fishing guide'], ['marker', 'Marker over the float'], ['gauge', 'Depth picture']] as const).map(([k, name]) =>
+      el('button', { class: 'pick', 'data-key': `help-${k}`, 'aria-pressed': String(game.xr.comfort.settings[k]), click: () => { game.xr.comfort.set({ [k]: !game.xr.comfort.settings[k] }); this.render(); } }, name))),
     ...((game.session.ice ? [['On the ice', ICE_KEYS], ['Mouse and keyboard', KEYS], ['Headset', VR_KEYS]] : [['Mouse and keyboard', KEYS], ['Headset', VR_KEYS], ['On the ice', ICE_KEYS]]) as [string, [string, string][]][]).flatMap(([t, k]) => [el('h2', { class: 'group' }, t), el('dl', { class: 'keys' }, ...k.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)]))]),
     el('p', { class: 'credit' }, 'Contains modified Copernicus Sentinel data. Elevation: Tilezen terrain tiles.'));
   }

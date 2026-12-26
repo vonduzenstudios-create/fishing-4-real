@@ -34,10 +34,10 @@ export function comfort(s: SpeciesDef, t: number) {
   return t < s.temp.min ? Math.exp(-(s.temp.min - t) / 4) : t > s.temp.max ? Math.exp(-(t - s.temp.max) / 3) : 1;
 }
 
-/** How much one fish wants what it sees, 0..1. Pure, so that it can be tested and tuned. */
-export function appeal(s: SpeciesDef, fishLength: number, p: Presentation, c: Conditions, wariness = s.wariness) {
+/** Everything that decides how much a fish wants what it sees. Each is about 1 when it is right, and 0 when it spoils the rest. */
+export interface Factors { taste: number; size: number; motion: number; column: number; warmth: number; flash: number; shy: number; hour: number }
+export function factors(s: SpeciesDef, fishLength: number, p: Presentation, c: Conditions, wariness = s.wariness): Factors {
   const taste = s.diet[p.kind] ?? 0;
-  if (taste <= 0) return 0;
   const ratio = p.size / Math.max(fishLength, 0.05); // about an eighth of its own length is ideal
   const size = Math.exp(-Math.pow(Math.log(ratio / 0.13) / 0.85, 2));
   // Cold fish are slow, and want a slow lure.
@@ -52,7 +52,13 @@ export function appeal(s: SpeciesDef, fishLength: number, p: Presentation, c: Co
   const column = 1 - 0.75 * Math.min(1, Math.abs(p.column - feedingColumn(s, c.light)) * 1.2);
   const flash = p.isBait ? 1 : 1 + (p.flash - 0.5) * (c.light < 0.4 ? 0.6 : c.clarity > 0.7 ? -0.3 : 0.3);
   const shy = 1 - wariness * p.lineVisibility * c.clarity * 0.7;
-  return clamp(taste * size * motion * column * warmth * flash * shy * activityAt(s, c.hour) * c.bite * (1 - 0.25 * c.pressure));
+  return { taste, size, motion, column, warmth, flash, shy, hour: activityAt(s, c.hour) };
+}
+/** How much one fish wants what it sees, 0..1. Pure, so that it can be tested and tuned. */
+export function appeal(s: SpeciesDef, fishLength: number, p: Presentation, c: Conditions, wariness = s.wariness) {
+  if (!((s.diet[p.kind] ?? 0) > 0)) return 0;
+  const f = factors(s, fishLength, p, c, wariness);
+  return clamp(f.taste * f.size * f.motion * f.column * f.warmth * f.flash * f.shy * f.hour * c.bite * (1 - 0.25 * c.pressure));
 }
 
 /** Weight in kg: most fish are near the common weight, a few are trophies. */

@@ -6,8 +6,9 @@ import { Pace, STEPS } from './core/pace';
 import { AutoScale, type Quality } from './core/quality';
 import { locations, species } from './content/registry';
 import type { LocationDef } from './content/types';
-import { DesktopControls, Player, XRControls } from './input/controls';
+import { DesktopControls, Player, VIEW, XRControls } from './input/controls';
 import { GameAudio } from './audio/audio';
+import { Coach, DESK, headset, loadOf } from './progression/coach';
 import { Progression } from './progression/save';
 import type { Fish } from './sim/fish';
 import { DepthGauge } from './sim/gauge';
@@ -48,12 +49,16 @@ import { XRPanel } from './ui/xrPanel';
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.06, 26000);
+  readonly camera = new THREE.PerspectiveCamera(VIEW, 1, 0.06, 26000);
   readonly bus = new EventBus();
   readonly progress = new Progression(this.bus);
   readonly audio = new GameAudio(this.bus);
   /** How deep the bait is and what lies below it, for the screen and the headset. */
   readonly gauge = new DepthGauge(this.bus);
+  /** What works and what does not, in words. */
+  readonly coach = new Coach();
+  /** Runs after every frame on the flat screen. */
+  onDrawn: (dt: number) => void = () => {};
   readonly sky: Sky;
   readonly water: Water;
   readonly player: Player;
@@ -263,6 +268,9 @@ export class Game {
     this.panel.attach(this.rod);
   }
   equip(l: Loadout) {
+    const now = this.session.loadout, same = (['rod', 'reel', 'line', 'terminal', 'bait', 'leader', 'hook'] as const).every((k) => l[k] === now[k]);
+    // The float slides up and down the line without winding in.
+    if (same && l.depth !== now.depth && this.session.phase === 'fishing' && this.session.setDepth(l)) { this.progress.setLoadout(this.location, l); return true; }
     if (!this.session.equip(l)) return false;
     this.progress.setLoadout(this.location, l); this.buildTackle();
     return true;
@@ -279,6 +287,7 @@ export class Game {
     if (this.renderer.xr.isPresenting) this.keepPace(real);
     if (real > 0 && real < 0.4) this.fps += (1 / real - this.fps) * 0.03;
     this.step(dt); this.draw();
+    if (!this.renderer.xr.isPresenting) this.onDrawn(dt);
   }
 
   /** On the way, there is only the sign. */
@@ -288,6 +297,9 @@ export class Game {
     if (r.xr.isPresenting) this.head();
     r.render(passage.scene, this.camera);
   }
+
+  /** How the player does things: with a mouse and keys, or with what is printed on the controllers. */
+  get ways() { return !this.renderer.xr.isPresenting ? DESK : this.xr.rodHand === 'right' ? headset('A', 'X') : headset('X', 'A'); }
 
   step(dt: number) {
     const { renderer, session: s, input } = this, xr = renderer.xr.isPresenting;
@@ -300,7 +312,7 @@ export class Game {
     if (!this.playing) { input.reel = 0; input.release = null; input.action = null; }
     // Lowered into the water, it swims off.
     if (this.hold && this.hold.dipped > 0.45 && s.phase === 'landed') input.action = 'release';
-    if (!away) { s.update(dt, input); this.gauge.update(dt, s); }
+    if (!away) { s.update(dt, input); this.gauge.update(dt, s); this.coach.update(dt, s, this.ways); }
     const { handle } = this.xr;
     // A hand on the handle turns it by itself.
     this.turns += xr && handle !== null ? THREE.MathUtils.euclideanModulo(handle - this.turns + 0.5, 1) - 0.5 : input.reel * dt;
@@ -319,19 +331,31 @@ export class Game {
     if (s.hooked && t.pos.y > -0.3 && t.pos.y < 0.05) this.water.ripples.add(t.pos.x, t.pos.z, 0.14, 0.02 * s.hooked.effort);
     this.rise -= dt;
     if (this.rise < 0 && !this.ice) {
-      this.rise = 4 + Math.random() * 9;
-      const f = s.fish[Math.floor(Math.random() * s.fish.length)];
-      if (f && f.state === 'hold' && f.species.depth.column < 0.7) this.water.ripples.add(f.pos.x, f.pos.z, 0.12, 0.05);
+      this.rise = 2.5 + Math.random() * 5;
+      this.showRise(eye, view.look);
     }
     this.drops.update(dt);
-    const focus = this.ice?.nearest(p.x, p.z) ?? (s.phase === 'ready' ? p : t.pos);
+    // Before a cast, the rings are ahead, where one looks for fish.
+    const ahead = new THREE.Vector3(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw)).multiplyScalar(11).add(p);
+    const focus = this.ice?.nearest(p.x, p.z) ?? (s.phase === 'ready' ? ahead : t.pos);
     this.water.update(dt, focus, this.camera.getWorldPosition(new THREE.Vector3()));
     this.audio.update(dt, input.angler, this.camera.getWorldDirection(new THREE.Vector3()), new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.getWorldQuaternion(new THREE.Quaternion())), input.rodBase, this.env.wind, this.env.rain, this.env.daylight, this.env.hour);
+    this.audio.sing(s.phase === 'fight' ? loadOf(s) : 0);
     this.panel.update(dt, xr);
     this.falling.update(dt, this.env.snow, this.env.rain, xr ? 0.0009 : (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / (innerHeight * this.renderer.getPixelRatio()));
     if (this.lamp) G.uLampColor.value.setRGB(0.32, 0.175, 0.07).multiplyScalar((1 - smoothstep(-0.12, 0.06, G.sun.value.y)) * (0.95 + 0.05 * Math.sin(this.time * 7.3) * Math.sin(this.time * 3.1)));
     this.adapt(dt);
     if (this.ice) this.camp(dt, input);
+  }
+
+  /** A fish that takes something from the surface leaves rings. They show the player where to cast. */
+  private showRise(eye: THREE.Vector3, look: THREE.Vector3) {
+    const s = this.session, seen = (f: Fish) => { const x = f.pos.x - eye.x, z = f.pos.z - eye.z, d = Math.hypot(x, z); return d > 4 && d < 32 && (x * look.x + z * look.z) / d > 0.5; };
+    const able = s.fish.filter((f) => f.state === 'hold' && f.species.depth.column < 0.85 && f.pos.distanceTo(s.hook) > 2 && seen(f)), f = able[Math.floor(Math.random() * able.length)];
+    if (!f) return;
+    const size = clamp(0.5 + f.length);
+    this.water.ripples.add(f.pos.x, f.pos.z, 0.16 + 0.14 * size, 0.09 * size); this.drops.burst(f.pos.x, f.pos.z, 0.12 + 0.2 * size);
+    this.audio.splash(0.05 + 0.08 * size, 900, { x: f.pos.x, y: 0, z: f.pos.z });
   }
 
   /** The angle from the middle of the view to its farthest corner. */
@@ -439,12 +463,12 @@ export class Game {
     if (s.held) {
       // The hook sits in the corner of the mouth, and the lure hangs from it.
       const lure = s.terminal.type === 'lure', size = lure ? s.terminal.size : 0, at = hold!.mouth.clone().add(new THREE.Vector3(0, -size * 0.55, 0));
-      this.lure.update(at, hold!.mouth, down.set(0, -1, 0), 0, false, dt, this.time);
+      this.lure.update(at, hold!.mouth, down.set(0, -1, 0), 0, false, dt, this.time, this.input.angler, this.exposure);
       this.lure.group.visible = lure;
       this.line.update(this.rod, t.tip, at.setY(at.y - size * 0.5), 0.12, null, (x, z) => this.ground(x, z), light);
     } else {
       this.line.update(this.rod, t.tip, t.pos, t.slack, float && !s.hooked ? s.hook : null, (x, z) => this.ground(x, z), light, t.bend);
-      this.lure.update(t.pos, s.hook, new THREE.Vector3().subVectors(t.tip, t.pos).normalize(), t.vel.length(), t.inWater, dt, this.time);
+      this.lure.update(t.pos, s.hook, new THREE.Vector3().subVectors(t.tip, t.pos).normalize(), t.vel.length(), t.inWater, dt, this.time, this.input.angler, this.exposure);
       this.lure.group.visible = true;
     }
     this.stand(dt, xr); this.hands(dt, xr);
@@ -595,7 +619,7 @@ export class Game {
     this.warmUp();
     const s = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'layers'] });
     s.addEventListener('visibilitychange', () => this.audio.mute(s.visibilityState === 'hidden'));
-    s.addEventListener('end', () => { this.camera.position.set(0, 1.66, 0); this.player.lift = 0; this.player.rig.position.copy(this.player.feet); this.player.placed = true; this.leaveOut(0); this.veil.black = this.veil.edge = 0; this.veil.update(); this.resize(); });
+    s.addEventListener('end', () => { this.camera.position.set(0, 1.66, 0); this.camera.fov = VIEW; this.player.lift = 0; this.player.rig.position.copy(this.player.feet); this.player.placed = true; this.leaveOut(0); this.veil.black = this.veil.edge = 0; this.veil.update(); this.resize(); });
     this.xr.arrive();
     await this.warm;
     await this.renderer.xr.setSession(s);
