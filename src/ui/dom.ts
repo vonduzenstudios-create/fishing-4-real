@@ -28,7 +28,9 @@ export const bar = (part: number, cls = 'bar') => { const i = el('i'); i.style.w
 export function swap(parent: HTMLElement, ...kids: Kid[]) {
   const active = document.activeElement as HTMLElement | null, focus = active && parent.contains(active) ? active.dataset.key : undefined;
   const lists = new Map([...parent.querySelectorAll<HTMLElement>('[data-scroll]')].map((l) => [l.dataset.scroll!, [l.scrollTop, l.scrollLeft]]));
+  const own = [parent.scrollTop, parent.scrollLeft];
   parent.replaceChildren(...kids.filter((k): k is Node | string => !!k));
+  [parent.scrollTop, parent.scrollLeft] = own;
   for (const l of parent.querySelectorAll<HTMLElement>('[data-scroll]')) { const at = lists.get(l.dataset.scroll!); if (at) [l.scrollTop, l.scrollLeft] = at; }
   if (focus) parent.querySelector<HTMLElement>(`[data-key="${focus}"]`)?.focus({ preventScroll: true });
 }

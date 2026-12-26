@@ -15,7 +15,7 @@ p.on('console', (m) => { const t = m.text().replace(/0x[0-9a-f]+/g, ''); if ((m.
 p.on('pageerror', (e) => console.log('pageerror', e.message, e.stack?.slice(0, 400)));
 const t0 = Date.now();
 await p.goto(`http://localhost:${opt.port}/?still=1&at=${opt.at}&quality=${opt.quality}`);
-await p.waitForFunction(() => document.querySelector('.load.gone') || /could not/.test(document.querySelector('.load p')?.textContent ?? ''), null, { timeout: 240000 });
+await p.waitForFunction(() => document.querySelector('.load.gone') || /could not/.test(document.querySelector('.load [role=status]')?.textContent ?? ''), null, { timeout: 240000 });
 console.log('loaded', ((Date.now() - t0) / 1000).toFixed(1), 's');
 const shots = opt.js.split('|||');
 for (let i = 0; i < shots.length; i++) {

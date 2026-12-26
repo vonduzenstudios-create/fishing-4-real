@@ -27,7 +27,7 @@ export class GameAudio {
   /** The hand with the reel. */
   private reel: At = { x: 0, y: 0, z: 0 };
   private ambience: LocationDef['ambience'] = { birds: 0, insects: 0, river: 0, wind: 0 };
-  volume = 0.8;
+  volume = Number(localStorage.getItem('f4r.volume') ?? 0.8);
   private r = rng(Date.now() & 0xffff);
   private echo!: ConvolverNode;
   private day: GainNode | null = null; private night: GainNode | null = null;
@@ -78,6 +78,8 @@ export class GameAudio {
     void this.prepare(this.ambience);
   }
   private sources: AudioScheduledSourceNode[] = [];
+  /** Set the volume, 0..1. It is kept for the next visit. */
+  loudness(v: number) { this.volume = v; localStorage.setItem('f4r.volume', String(v)); if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   mute(on: boolean) { if (this.ctx) this.master.gain.linearRampToValueAtTime(on ? 0 : this.volume, this.ctx.currentTime + 0.3); }
 
   private toBuffer(x: Float32Array, rate = RATE) { const b = this.ctx!.createBuffer(1, x.length, rate); b.getChannelData(0).set(x); return b; }
@@ -214,6 +216,8 @@ export class GameAudio {
   }
   /** One click of the knob of the drag. */
   dial() { this.click(1700, 0.05, this.reel); }
+  /** Coins on a counter, for a purchase or a sale. */
+  coin() { [[3120, 0], [4180, 0.07], [3650, 0.13]].forEach(([f, at]) => this.bell(f, at, 0.022)); }
   /** The button of the headlamp. */
   press() { this.click(2600, 0.05); }
   private click(freq: number, gain: number, at?: At) { if (!this.ctx) return; const c = this.ctx, s = this.loop(), f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq * (0.95 + Math.random() * 0.1); f.Q.value = 5; const out = at ? this.spot(at, 0.6, 1) : undefined; s.connect(f).connect(this.env(gain * 2, 0.001, 0.022, out)); s.stop(c.currentTime + 0.05); if (out) s.onended = () => out.disconnect(); }

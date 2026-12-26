@@ -34,8 +34,8 @@ export class Progression {
       const line = tackle.get(this.loadout.line);
       if (line?.type === 'line' && r.weight * 9.81 > line.strength) p.stats.lightLine++;
       p.xp += r.xp;
-      if (!best) { p.xp += 40; bus.emit('message', { text: `New species: ${species.get(r.speciesId)?.name ?? ''}. +40 XP` }); }
-      else if (r.weight > best.weight) bus.emit('message', { text: 'Your personal best' });
+      if (!best) { p.xp += 40; const name = species.get(r.speciesId)?.name ?? ''; bus.emit('message', { text: `New species: ${name}. +40 XP`, news: { kind: 'species', title: name, xp: 40, species: r.speciesId } }); }
+      else if (r.weight > best.weight) bus.emit('message', { text: 'Your personal best', news: { kind: 'best', title: species.get(r.speciesId)?.name ?? '', species: r.speciesId } });
       if (!best || r.weight > best.weight) p.records[r.speciesId] = { ...r };
       this.wearDown(r.speciesId, r.weight);
       this.advance('landed', r, kind);
@@ -227,7 +227,7 @@ export class Progression {
       p.jobs[j.id] = j.done + n;
       if (p.jobs[j.id] < j.target - 1e-6) continue;
       p.jobs[j.id] = j.target; p.credits += j.credits; p.xp += j.xp; p.stats.jobs++;
-      this.bus.emit('message', { text: `Job done. +${j.credits} credits, +${j.xp} XP` });
+      this.bus.emit('message', { text: `Job done. +${j.credits} credits, +${j.xp} XP`, news: { kind: 'job', title: j.text, credits: j.credits, xp: j.xp } });
     }
     this.checkGoals();
   }
@@ -235,15 +235,15 @@ export class Progression {
     const p = this.profile;
     for (const g of GOALS) if (!p.goals.includes(g.id) && g.value(p) >= g.target) {
       p.goals.push(g.id); p.credits += g.credits; p.xp += g.xp;
-      this.bus.emit('message', { text: `Goal reached: ${g.name}. +${g.credits} credits` });
+      this.bus.emit('message', { text: `Goal reached: ${g.name}. +${g.credits} credits`, news: { kind: 'goal', title: g.name, credits: g.credits, xp: g.xp } });
     }
   }
   private levelUp(before: number) {
     const now = this.level;
     if (now <= before) return;
-    this.bus.emit('levelUp', { level: now });
-    const found = [...boats.values(), ...tackle.values()].filter((t) => t.price && t.unlockLevel > before && t.unlockLevel <= now).map((t) => t.name);
-    this.bus.emit('message', { text: `Level ${now}.${found.length ? ` New in the shop: ${found.slice(0, 2).join(', ')}${found.length > 2 ? ' and more' : ''}` : ''}` });
+    const opens = [...boats.values(), ...tackle.values()].filter((t) => t.price && t.unlockLevel > before && t.unlockLevel <= now), found = opens.map((t) => t.name);
+    this.bus.emit('levelUp', { level: now, opens: opens.map((t) => t.id) });
+    this.bus.emit('message', { news: { kind: 'level', title: `Level ${now}` }, text: `Level ${now}.${found.length ? ` New in the shop: ${found.slice(0, 2).join(', ')}${found.length > 2 ? ' and more' : ''}` : ''}` });
   }
   /** Sell the catch and start a new day with new jobs. */
   endDay() {
