@@ -71,6 +71,13 @@ class Cascade {
     for (const w of this.waves) w.amp *= s;
   }
 
+  /** The same sum as the shader, at one point: the height in metres. */
+  height(x: number, z: number, t: number) {
+    let h = 0; const k = (2 * Math.PI) / this.size;
+    for (const w of this.waves) h += w.amp * Math.cos(k * (w.m * x + w.n * z) + w.phase - w.omega * t);
+    return h;
+  }
+
   update(renderer: THREE.WebGLRenderer, t: number) {
     this.waves.forEach((w, i) => this.uniform[i].set(w.m, w.n, (w.phase - w.omega * t) % (2 * Math.PI), w.amp));
     this.pass.render(renderer, this.target);

@@ -224,6 +224,34 @@ export class GameAudio {
     o.type = 'square'; o.frequency.value = [1320, 1568, 1175, 1760][rig % 4]; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.004); g.gain.setValueAtTime(gain, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
     o.connect(g).connect(out); o.start(t); o.stop(t + 0.1); o.onended = () => out.disconnect();
   }
+  /**
+   * An outboard, and the water that rushes along the hull. `power` and `speed` are 0..1, and `big` is a large motor. Null stops it.
+   * Each stroke of the engine is a little different, so it does not sound like a tone.
+   */
+  boat(run: { at: At; on: boolean; power: number; speed: number; big: boolean } | null) {
+    const c = this.ctx;
+    if (!c || (!run && !this.engine)) return;
+    const t = c.currentTime;
+    if (!run) { const e = this.engine!; this.engine = null; e.out.gain.setTargetAtTime(0, t, 0.12); setTimeout(() => { e.src.stop(); e.wash.stop(); e.pan.disconnect(); }, 900); return; }
+    if (!this.engine) {
+      const s = c.sampleRate, n = s * 2, buf = c.createBuffer(1, n, s), d = buf.getChannelData(0), fire = 24, gap = Math.floor(n / (fire * 2)), r = rng(5);
+      for (let i = 0; i < fire * 2; i++) {
+        const k = 0.75 + 0.5 * r(), body = 78 + 14 * r() + (i % 2) * 11; let low = 0;
+        for (let j = 0; j < gap * 2.4; j++) { const x = j / s; low += (r() * 2 - 1 - low) * 0.16; d[(i * gap + j) % n] += k * (Math.exp(-x * 46) * Math.sin(6.283 * body * x) + low * 0.7 * Math.exp(-x * 70) + 0.22 * Math.exp(-x * 120) * Math.sin(6.283 * 410 * x)); }
+      }
+      const pan = this.spot(run.at, 3, 0.35), out = c.createGain(), src = c.createBufferSource(), tone = c.createBiquadFilter(), gain = c.createGain(), wash = this.loop(), wf = c.createBiquadFilter(), wg = c.createGain();
+      src.buffer = buf; src.loop = true; tone.type = 'lowpass'; tone.frequency.value = 500; gain.gain.value = 0; wf.type = 'bandpass'; wf.frequency.value = 500; wf.Q.value = 0.5; wg.gain.value = 0;
+      src.connect(tone).connect(gain).connect(out); wash.connect(wf).connect(wg).connect(out); out.connect(pan); src.start();
+      this.engine = { src, tone, gain, wash, wf, wg, out, pan };
+    }
+    const e = this.engine, set = (p: AudioParam, v: number, lag = 0.09) => p.setTargetAtTime(v, t, lag), p = Math.abs(run.power);
+    e.pan.positionX.value = run.at.x; e.pan.positionY.value = run.at.y; e.pan.positionZ.value = run.at.z;
+    set(e.src.playbackRate, (run.big ? 0.8 : 1) * (0.62 + 2.5 * p)); set(e.tone.frequency, 380 + 2300 * p); set(e.gain.gain, run.on ? (0.16 + 0.3 * p) * (run.big ? 1.1 : 0.85) : 0, run.on ? 0.12 : 0.25);
+    set(e.wf.frequency, 380 + 900 * run.speed); set(e.wg.gain, 0.22 * run.speed ** 1.2);
+  }
+  private engine: { src: AudioBufferSourceNode; tone: BiquadFilterNode; gain: GainNode; wash: AudioBufferSourceNode; wf: BiquadFilterNode; wg: GainNode; out: GainNode; pan: PannerNode } | null = null;
+  /** A hull against a jetty or a stone. */
+  knock(strength: number) { this.thump(0.12 + 0.3 * clamp(strength / 3)); }
   /** The horn of the steward: a contest begins, has a minute to go, or is over. */
   horn(long: boolean) {
     if (!this.ctx) return;

@@ -81,6 +81,14 @@ export class Hold {
       this.desk(0, uf, flat ? 128 : 34, flat); this.desk(1, Math.min(0.36 + 0.3 / fish.length, tail), flat ? 128 : 138, true);
     }
   }
+  /** The boat under the angler moved, and the fish with it. */
+  carry(go: (p: THREE.Vector3) => void, turn: number) {
+    if (this.stage === 'leave') return;
+    const q = new THREE.Quaternion().setFromAxisAngle(UP, turn);
+    go(this.pos); go(this.low); this.quat.premultiply(q); if (this.stage !== 'fetch') { go(this.from); this.fromQ.premultiply(q); }
+    if (this.bed) { go(this.bed.at); this.bed.yaw += turn; }
+    if (this.lastYaw !== null) this.lastYaw += turn;
+  }
   /** The rod is out of the hand for now. */
   get twoHands() { return freesRod(this.kind); }
   private forward(a: Angler) { return V(-Math.sin(a.yaw), 0, -Math.cos(a.yaw)); }

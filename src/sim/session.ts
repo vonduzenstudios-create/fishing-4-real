@@ -31,6 +31,8 @@ export interface AnglerInput {
   pay?: boolean;
   /** On the ice: drill at this spot while it is set. */
   drill?: Vector3 | null;
+  /** A boat pulls the line along, at this speed in m/s, while the rod stands in its holder. */
+  trolling?: number;
 }
 
 /** How readily each kind of lure catches on the bottom. */
@@ -65,7 +67,7 @@ export class Session {
   snags = 1;
   /** The legendary fish of the place, while it is here. */
   legend: { def: LegendDef; fish: Fish } | null = null;
-  private worry = 0; private strain = 0;
+  private worry = 0; private strain = 0; private towed = 0;
   /** Seconds until the next fish comes to the groundbait. */
   private lure = 5;
   terminal: LureDef | FloatRigDef;
@@ -246,21 +248,39 @@ export class Session {
   private spawn(id: string, size: number, farFrom?: Vector3) {
     const s = this.species.get(id);
     if (!s) throw new Error(`Location ${this.location.id} asks for an unknown species: ${id}`);
-    this.settle(new Fish(s, rollWeight(s, this.r, size), this.r), farFrom);
+    this.arrive(new Fish(s, rollWeight(s, this.r, size), this.r), farFrom);
   }
-  /** Find water that suits a fish, and put it there. */
-  private settle(fish: Fish, farFrom?: Vector3) {
-    const s = fish.species, sp = this.location.spawn;
+  /** A fish comes to the water around the angler. */
+  private arrive(fish: Fish, farFrom?: Vector3) {
+    const { x, z } = this.home ?? this.location.spawn, found = this.settle(fish, x, z, 5, 70, farFrom);
+    if (found) this.fish.push(fish);
+    return found;
+  }
+  /** Find it a place in water of the right depth, in a ring around a point. */
+  private settle(fish: Fish, cx: number, cz: number, r0: number, r1: number, farFrom?: Vector3) {
+    const s = fish.species;
     for (let k = 0; k < 400; k++) {
-      const a = this.r() * 6.283, d = 5 + this.r() * 65, x = sp.x + Math.cos(a) * d, z = sp.z + Math.sin(a) * d;
+      const a = this.r() * 6.283, d = r0 + this.r() * (r1 - r0), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
       const depth = -this.world.ground(x, z);
       if (depth < Math.max(s.depth.min, fish.length * 0.7) || depth > s.depth.max) continue;
       if (farFrom && Math.hypot(farFrom.x - x, farFrom.z - z) < 20) continue;
       fish.place(this.world, x, z);
-      this.fish.push(fish);
       return true;
     }
     return false;
+  }
+  /** Where an angler in a boat is. New fish turn up around there. Null on the shore. */
+  private home: Vector3 | null = null;
+  /**
+   * There are fish all over the water, but only those near the angler need to exist. One that was left far behind gives way to
+   * another of its kind near the boat. Call this a few times a second. `size` is above 1 where the fish are bigger.
+   */
+  roam(at: Vector3, size: number, aboard: boolean) {
+    this.home = aboard ? (this.home ?? new Vector3()).copy(at) : null;
+    const left = this.fish.filter((f) => f.state === 'hold' && f !== this.biter && f !== this.legend?.fish && Math.hypot(f.pos.x - at.x, f.pos.z - at.z) > 88);
+    if (!left.length) return;
+    const old = left[Math.floor(this.r() * left.length)], own = this.location.fish.find((x) => x.species === old.species.id), next = new Fish(old.species, rollWeight(old.species, this.r, (own?.size ?? 1) * size), this.r);
+    if (this.settle(next, at.x, at.z, 20, 78)) this.fish[this.fish.indexOf(old)] = next;
   }
 
   /** The legendary fish comes in. Returns false where there is no water for it. */
@@ -268,7 +288,7 @@ export class Session {
     if (this.legend) return false;
     const fish = new Fish(this.species.get(def.species)!, def.weight, this.r);
     fish.only = def.baits; fish.keen = 1.6; fish.endurance *= 0.75;
-    if (!this.settle(fish)) return false;
+    if (!this.arrive(fish)) return false;
     this.legend = { def, fish };
     return true;
   }
@@ -307,7 +327,7 @@ export class Session {
     t.base.copy(input.rodBase); t.axis.copy(input.rodAxis);
     const turn = t.axis.angleTo(this.prevAxis) / Math.max(dt, 1e-3);
     this.prevAxis.copy(t.axis);
-    t.reeling = this.phase === 'landed' ? 0 : input.reel;
+    t.reeling = this.phase === 'landed' ? 0 : input.reel; this.towed = input.trolling ?? 0;
 
     const { ice } = this.world;
     if (ice) this.iceWork(dt, input, ice);
@@ -485,7 +505,7 @@ export class Session {
     if (jerk && !tight) this.loose = true;
     if (jerk && tight) return this.setHook(b, clamp(0.55 + turn * 0.12 + (t.line.stretch < 0.1 ? 0.12 : 0) - Math.max(0, t.slack - 0.5) * 0.12));
     // A lure that is being wound in can hook the fish by itself, but only lightly.
-    if (this.terminal.type === 'lure' && t.reeling > 0.4 && t.slack < 0.6 && this.r() < 0.9 * b.feel.self * dt) return this.setHook(b, 0.35);
+    if (this.terminal.type === 'lure' && (t.reeling > 0.4 || this.towed > 0.4) && t.slack < 0.6 && this.r() < 0.9 * b.feel.self * dt) return this.setHook(b, 0.35);
     if (this.strikeTime <= 0) this.letGo(b, this.loose ? 'Your line was slack, so the strike did not reach it. Wind in the loose line first.' : 'It let go. Strike sooner next time.');
   }
 

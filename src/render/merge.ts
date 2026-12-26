@@ -18,7 +18,7 @@ export function joinGeometries(parts: { geometry: THREE.BufferGeometry; matrix?:
  */
 export function mergeStatic(root: THREE.Object3D, keep: THREE.Object3D[] = []) {
   root.updateMatrixWorld(true);
-  const inverse = root.matrixWorld.clone().invert(), found: THREE.Mesh[] = [], byMaterial = new Map<THREE.Material, THREE.Mesh[]>();
+  const inverse = root.matrixWorld.clone().invert(), found: THREE.Mesh[] = [], byMaterial = new Map<THREE.Material, Map<number, THREE.Mesh[]>>();
   const visit = (o: THREE.Object3D) => {
     for (const c of o.children) {
       if (keep.includes(c)) continue;
@@ -27,8 +27,12 @@ export function mergeStatic(root: THREE.Object3D, keep: THREE.Object3D[] = []) {
     }
   };
   visit(root);
-  for (const m of found) byMaterial.set(m.material as THREE.Material, [...(byMaterial.get(m.material as THREE.Material) ?? []), m]);
-  for (const [material, list] of byMaterial) {
+  // Parts that show in different views, such as through the water, stay apart too.
+  for (const m of found) {
+    const material = m.material as THREE.Material, { mask } = m.layers, views = byMaterial.get(material) ?? new Map<number, THREE.Mesh[]>();
+    byMaterial.set(material, views); views.set(mask, [...(views.get(mask) ?? []), m]);
+  }
+  for (const [material, views] of byMaterial) for (const list of views.values()) {
     const mesh = new THREE.Mesh(joinGeometries(list.map((m) => ({ geometry: m.geometry, matrix: inverse.clone().multiply(m.matrixWorld) }))), material);
     mesh.castShadow = list.some((m) => m.castShadow); mesh.receiveShadow = list.some((m) => m.receiveShadow); mesh.layers.mask = list[0].layers.mask;
     root.add(mesh);

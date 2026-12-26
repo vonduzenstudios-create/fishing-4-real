@@ -89,6 +89,9 @@ function headShape() {
   return mergeGeometries([skull, cap, brim]);
 }
 
+/** Where someone sits: the hips, both boots, the way ahead, and how far the toes point up. */
+export interface Seat { hips: THREE.Vector3; boots: [THREE.Vector3, THREE.Vector3]; yaw: number; tip: number }
+
 export class Body {
   readonly group = new THREE.Group();
   /** The way the chest faces, and where the head turns on it. */
@@ -117,15 +120,19 @@ export class Body {
 
   /** The player was put somewhere. */
   reset() { this.fresh = true; }
+  /** The boat under the player moved, and the boots with it. */
+  carry(go: (p: THREE.Vector3) => void, turn: number) { this.yaw += turn; for (const f of this.feet) { go(f.at); go(f.from); f.yaw += turn; f.yaw0 += turn; } }
   /** Where the arm of a side begins: -1 is left. */
   shoulder(side: number, out: THREE.Vector3) { return out.set(side * 0.19, -0.12, -0.04).multiplyScalar(this.size).applyAxisAngle(UP, this.yaw).add(this.neck); }
 
   /** `head` is the world matrix of the point between the eyes, `feet` where the player stands, and `yaw` the way they face. */
-  update(dt: number, head: THREE.Matrix4, feet: THREE.Vector3, yaw: number, tall: number) {
+  update(dt: number, head: THREE.Matrix4, feet: THREE.Vector3, yaw: number, tall: number, seat: Seat | null = null) {
     const turn = (a: number, b: number) => THREE.MathUtils.euclideanModulo(b - a + Math.PI, 2 * Math.PI) - Math.PI;
     if (this.fresh) { this.yaw = yaw; this.size = clamp(tall / EYES, 0.75, 1.2); }
     this.size += (clamp(tall / EYES, 0.75, 1.2) - this.size) * damp(2, dt);
     // The head turns a good way before the chest follows.
+    // On a seat the hips face ahead, and only the back twists.
+    if (seat) yaw = seat.yaw + clamp(turn(seat.yaw, yaw), -0.6, 0.6);
     const off = turn(this.yaw, yaw), free = 0.45;
     if (Math.abs(off) > free) this.yaw += (off - Math.sign(off) * free) * damp(10, dt);
     this.yaw += off * damp(0.8, dt);
@@ -139,6 +146,7 @@ export class Body {
     let dx = Math.hypot(hips.x - neck.x, hips.z - neck.z);
     const most = SPINE * k * 0.85; if (dx > most) { hips.x = neck.x + ((hips.x - neck.x) * most) / dx; hips.z = neck.z + ((hips.z - neck.z) * most) / dx; dx = most; }
     hips.y = Math.max(neck.y - Math.sqrt((SPINE * k) ** 2 - dx * dx), feet.y + 0.16 * k);
+    if (seat) hips.copy(seat.hips);
     const put = (bone: number, at: THREE.Vector3, down: THREE.Vector3, front: THREE.Vector3, long = 1) => {
       const y = down.clone().negate().normalize(), x = new THREE.Vector3().crossVectors(front, y).normalize(), z = new THREE.Vector3().crossVectors(x, y);
       this.bones[bone].matrixWorld.makeBasis(x.multiplyScalar(k), y.multiplyScalar(k * long), z.multiplyScalar(k)).setPosition(at);
@@ -152,21 +160,22 @@ export class Body {
       const side = i ? 1 : -1, want = new THREE.Vector3().copy(feet).lerp(hips, 0.35).addScaledVector(right, side * (HIP + 0.035) * k).addScaledVector(fwd, (i ? 0.05 : -0.03) * k), aim = this.yaw - side * 0.16;
       want.y = feet.y + clamp(this.ground(want.x, want.z) - this.ground(feet.x, feet.z), -0.18, 0.18);
       const behind = Math.hypot(want.x - f.at.x, want.z - f.at.z);
-      if (this.fresh || behind > 0.9) { f.at.copy(want); f.yaw = aim; f.t = 1; }
+      if (seat) { f.at.copy(seat.boots[i]); f.yaw = seat.yaw - side * 0.1; f.t = 1; }
+      else if (this.fresh || behind > 0.9) { f.at.copy(want); f.yaw = aim; f.t = 1; }
       else if (f.t >= 1 && (i ? a : b).t >= 0.75 && (behind > 0.17 * k || Math.abs(turn(f.yaw, aim)) > 0.5)) { f.from.copy(f.at); f.yaw0 = f.yaw; f.t = 0; }
       if (f.t < 1) {
         f.t = Math.min(1, f.t + dt / 0.3);
         const s = smoothstep(0, 1, f.t);
         f.to.copy(want); f.at.lerpVectors(f.from, f.to, s); f.at.y += Math.sin(Math.PI * f.t) * 0.07 * k; f.yaw = f.yaw0 + turn(f.yaw0, aim) * s;
-      } else f.at.y += (want.y - f.at.y) * damp(12, dt);
+      } else if (!seat) f.at.y += (want.y - f.at.y) * damp(12, dt);
       const hip = hips.clone().addScaledVector(right, side * HIP * k), ankle = f.at.clone(), toe = new THREE.Vector3(0, 0, -1).applyAxisAngle(UP, f.yaw);
       ankle.y += ANKLE * k;
       const leg = ankle.clone().sub(hip), far = leg.length(), long = Math.max(1, far / ((THIGH + SHIN) * k * 0.999)), T = THIGH * k * long, S = SHIN * k * long;
       leg.multiplyScalar(1 / far);
-      const along = clamp((far * far + T * T - S * S) / (2 * far), -T, T), out = toe.clone().multiplyScalar(0.8).add(fwd); out.addScaledVector(leg, -out.dot(leg)).normalize();
+      const along = clamp((far * far + T * T - S * S) / (2 * far), -T, T), out = toe.clone().multiplyScalar(0.8).add(fwd); if (seat) out.y += 1.2; out.addScaledVector(leg, -out.dot(leg)).normalize();
       const knee = hip.clone().addScaledVector(leg, along).addScaledVector(out, Math.sqrt(Math.max(0, T * T - along * along)));
       put(1 + i * 3, hip, knee.clone().sub(hip), out, long); put(2 + i * 3, knee, ankle.clone().sub(knee), out, long);
-      put(3 + i * 3, ankle, new THREE.Vector3(0, -1, 0), toe);
+      put(3 + i * 3, ankle, seat ? new THREE.Vector3(0, -1, 0).addScaledVector(toe, -seat.tip) : new THREE.Vector3(0, -1, 0), toe);
     }
     this.fresh = false; this.skin.skeleton.update();
   }

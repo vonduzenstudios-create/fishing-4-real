@@ -190,6 +190,8 @@ class Impostor {
   }
 }
 
+const cell = (x: number, z: number) => Math.floor(x / 4) * 4096 + Math.floor(z / 4);
+
 /** Where the player stands. Levels of detail must agree between the eyes, the mirror and the shadow pass. */
 const viewer = new THREE.Vector3();
 
@@ -200,6 +202,8 @@ export class Scatter {
   private groups: Group[] = [];
   private cards = new Map<string, Impostor>();
   private last = new THREE.Vector3(1e9, 0, 0);
+  /** Trunks and big stones that stand in the water, in cells of four metres. A hull runs into them. */
+  private posts = new Map<number, { x: number; z: number; r: number }[]>();
 
   constructor(private renderer: THREE.WebGLRenderer, private q: Quality, private ground: (x: number, z: number) => number, private snow = 0) {}
 
@@ -225,6 +229,7 @@ export class Scatter {
       items.push(new THREE.Matrix4().compose(new THREE.Vector3(x, (afloat ? 0 : h) - (def.sink ?? 0) * s, z), qa.multiply(qb), new THREE.Vector3(s, s, s)));
     }
     if (!items.length) return;
+    if (def.kind !== 'plant') this.stake(items, def, model);
     const pictured = def.kind === 'tree' || def.impostor;
     const range = def.kind === 'tree' ? this.q.treeMeshDistance : def.impostor ? this.q.treeMeshDistance * 0.7 : (def.far ?? 60) * (this.q.name === 'low' ? 0.6 : 1);
     if (pictured) {
@@ -264,6 +269,21 @@ export class Scatter {
       this.groups.push({ items, pos, meshes, from: lod.from, range: to, near: [], plain: meshes.every((m) => !m.castShadow), mirrored: meshes.some((m) => m.layers.isEnabled(LAYER_REFLECT)), size });
     }
     this.last.x = 1e9;
+  }
+
+  private stake(items: THREE.Matrix4[], def: ScatterDef, model: THREE.Object3D) {
+    const box = new THREE.Box3().setFromObject(model), wide = def.kind === 'tree' ? 0 : Math.min(box.max.x - box.min.x, box.max.z - box.min.z) * 0.4;
+    for (const m of items) {
+      const e = m.elements, s = Math.hypot(e[4], e[5], e[6]), y = e[13];
+      if (y > 0.3 || y + box.max.y * s < -0.12) continue;
+      const key = cell(e[12], e[14]), list = this.posts.get(key), post = { x: e[12], z: e[14], r: def.kind === 'tree' ? Math.min(0.5, 0.05 + 0.022 * box.max.y * s) : wide * s };
+      if (list) list.push(post); else this.posts.set(key, [post]);
+    }
+  }
+  /** Does a trunk or a stone stand in the water here? */
+  blocked(x: number, z: number) {
+    for (const dx of [-2, 2]) for (const dz of [-2, 2]) for (const p of this.posts.get(cell(x + dx, z + dz)) ?? []) if ((p.x - x) ** 2 + (p.z - z) ** 2 < p.r * p.r) return true;
+    return false;
   }
 
   /** Free the pictures of trees. The meshes go with the group. */

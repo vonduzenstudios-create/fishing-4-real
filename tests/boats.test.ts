@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { boats, boatsAt, locations, watersFor } from '../src/content/registry';
 import { EventBus } from '../src/core/events';
 import { Progression } from '../src/progression/save';
-import { bearing, berthsOf } from '../src/sim/dock';
+import { bearing, berthsOf, jettyFloor, JETTY } from '../src/sim/dock';
 
 const player = (o = {}) => { let text: string | null = null; const store = { getItem: () => text, setItem: (_k: string, v: string) => { text = v; } }, p = new Progression(new EventBus(), store); Object.assign(p.profile, o); return { p, again: () => new Progression(new EventBus(), store) }; };
 
@@ -39,5 +39,11 @@ describe('docks', () => {
       expect(Math.max(at(0), at(0.4)), boat.id).toBeLessThan(-0.05);
       expect(Math.hypot(berth.x - l.spawn.x, berth.z - l.spawn.z)).toBeLessThan(45);
     }
+  });
+  it.each([...locations.values()].filter((l) => l.dock?.jetty).map((l) => [l.id, l] as const))('%s: one can walk down to the end of the jetty', (_id, l) => {
+    const j = l.dock!.jetty!, f = bearing(j.heading), shore = l.floor?.(j.x - f.x * 0.9, j.z - f.z * 0.9) ?? l.height(j.x - f.x * 0.9, j.z - f.z * 0.9);
+    let y = shore, last = y;
+    for (let out = -0.4; out < j.length; out += 0.35) { y = jettyFloor(l, j.x + f.x * out, j.z + f.z * out)!; expect(Math.abs(y - last), `${out}`).toBeLessThan(0.45); last = y; }
+    expect(y).toBeCloseTo(JETTY.top);
   });
 });

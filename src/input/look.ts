@@ -11,6 +11,8 @@ export class MouseLook {
   private recent = 0; private ignore = 0;
 
   set(yaw: number, pitch: number) { this.yaw = this.toYaw = yaw; this.pitch = this.toPitch = pitch; }
+  /** What one stands on turns, and the eyes go along. */
+  carry(turn: number) { this.yaw += turn; this.toYaw += turn; }
   /** Call when the pointer gets locked. */
   locked() { this.ignore = 2; this.recent = 0; }
   /** Pixels moved. Returns false when the report was thrown away. */
